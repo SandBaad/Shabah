@@ -27,6 +27,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'x-ui.service'
+      - 'config/version'
 
 # A push to main only builds artifacts, so a newer push makes the older build
 # pointless. Tag and release runs upload to the release and are never cancelled.
@@ -35,7 +36,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
+  # A push to main whose config/version names a release that does not exist
+  # yet publishes that release automatically: no manual tagging needed.
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      - name: Decide whether this push is a new release
+        id: v
+        run: |
+          tag=""
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            v="$(tr -d ' \n\r' < config/version)"
+            if [ -n "$v" ] && ! git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null 2>&1; then
+              tag="$v"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "New release tag: ${tag:-none}"
+
   build:
+    needs: version
     permissions:
       contents: write
     strategy:
@@ -178,10 +202,12 @@ jobs:
         uses: svenstaro/upload-release-action@v2
         if: |
           (github.event_name == 'release' && github.event.action == 'published') ||
-          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          needs.version.outputs.tag != ''
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref }}
+          tag: ${{ needs.version.outputs.tag || github.ref }}
+          release_name: Shabah ${{ needs.version.outputs.tag || github.ref_name }}
           file: x-ui-linux-${{ matrix.platform }}.tar.gz
           asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz
           overwrite: true
@@ -191,6 +217,7 @@ jobs:
   #  Windows Build
   # =================================
   build-windows:
+    needs: version
     name: Build for Windows
     permissions:
       contents: write
@@ -252,10 +279,12 @@ jobs:
         uses: svenstaro/upload-release-action@v2
         if: |
           (github.event_name == 'release' && github.event.action == 'published') ||
-          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          needs.version.outputs.tag != ''
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref }}
+          tag: ${{ needs.version.outputs.tag || github.ref }}
+          release_name: Shabah ${{ needs.version.outputs.tag || github.ref_name }}
           file: x-ui-windows-amd64.zip
           asset_name: x-ui-windows-amd64.zip
           overwrite: true
@@ -269,8 +298,9 @@ jobs:
   # takes the better part of an hour.
   docker:
     name: Docker image
-    needs: build
+    needs: [version, build]
     if: |
+      needs.version.outputs.tag != '' ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
       (github.event_name == 'workflow_dispatch' && inputs.docker)
     permissions:
@@ -313,6 +343,8 @@ jobs:
           tags: |
             type=ref,event=branch
             type=ref,event=tag
+            type=raw,value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.tag != '' }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.tag != '' }}
             type=pep440,pattern={{version}}
 
       # Still needed: the image's apk step runs on each target platform.

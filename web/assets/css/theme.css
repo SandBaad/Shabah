@@ -2684,3 +2684,7 @@ html[lang^="fa"] .tm-nav {
 .pk-link{align-self:center;font-size:13px;color:var(--tm-accent)}
 .pk-or{display:flex;align-items:center;gap:10px;color:var(--tm-muted);font-size:12px;margin:-6px 0 14px}
 .pk-or:before,.pk-or:after{content:"";flex:1;height:1px;background:var(--tm-line)}
+
+/* password eye sits inside the field */
+.pw-eye{cursor:pointer;color:var(--tm-muted);padding:6px;margin:-6px;border-radius:8px;transition:color .15s}
+.pw-eye:hover,.pw-eye:focus{color:var(--tm-ink);outline:none}

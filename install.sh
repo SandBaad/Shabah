@@ -229,6 +229,17 @@ install_x-ui() {
     echo "------------------------------------------"
 }
 
+# --join <code>: install, then join the network of a main Shabah panel
+JOIN_CODE=""
+ARGS=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --join) JOIN_CODE="$2"; shift 2 ;;
+        *) ARGS+=("$1"); shift ;;
+    esac
+done
+set -- "${ARGS[@]}"
+
 echo -e "${green}Running...${plain}"
 install_dependencies
 install_x-ui $1
@@ -250,5 +261,16 @@ if [[ "${XUI_NONINTERACTIVE}" != "1" && -t 0 ]]; then
         /usr/bin/x-ui firewall
     else
         echo -e "You can do it later with: ${green}x-ui firewall${plain}"
+    fi
+fi
+
+if [[ -n "$JOIN_CODE" ]]; then
+    echo
+    echo -e "${green}Joining the server network...${plain}"
+    if /usr/local/x-ui/x-ui node join "$JOIN_CODE"; then
+        systemctl restart x-ui
+        echo -e "${green}This server is now part of the network.${plain}"
+    else
+        echo -e "${red}Joining failed. You can retry later with: x-ui node join <code>${plain}"
     fi
 fi

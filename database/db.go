@@ -73,6 +73,8 @@ func InitDB(dbPath string) error {
 		&model.RoutingRule{},
 		&model.Setting{},
 		&xray.ClientTraffic{},
+		&model.Node{},
+		&model.NodeInvite{},
 	)
 	if err != nil {
 		return err

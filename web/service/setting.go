@@ -74,6 +74,16 @@ var defaultValueMap = map[string]string{
 	"passkeys":              "[]",
 	"passkeyUserHandle":     "",
 	"loginStyle":            "passkey-first",
+	"clusterEnable":         "false",
+	"clusterPort":           "0",
+	"clusterHost":           "",
+	"clusterId":             "",
+	"clusterCAKey":          "",
+	"clusterCACert":         "",
+	"clusterTLSKey":         "",
+	"clusterTLSCert":        "",
+	"nodeSelfName":          "",
+	"nodeSelfRole":          "exit",
 }
 
 type SettingService struct{}

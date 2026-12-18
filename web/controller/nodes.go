@@ -1,0 +1,84 @@
+package controller
+
+import (
+	"net/http"
+
+	"github.com/alireza0/x-ui/web/entity"
+	"github.com/alireza0/x-ui/web/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// NodesController serves the "Servers" page: the multi-server network.
+type NodesController struct {
+	clusterService service.ClusterService
+}
+
+func NewNodesController(g *gin.RouterGroup) *NodesController {
+	a := &NodesController{}
+	n := g.Group("/nodes")
+	n.POST("/list", a.list)
+	n.POST("/invite", a.invite)
+	n.POST("/approve", a.approve)
+	n.POST("/remove", a.remove)
+	n.POST("/update", a.update)
+	n.POST("/self", a.self)
+	return a
+}
+
+type nodeForm struct {
+	ID   int    `json:"id" form:"id"`
+	Name string `json:"name" form:"name"`
+	Role string `json:"role" form:"role"`
+	Host string `json:"host" form:"host"`
+}
+
+func (a *NodesController) list(c *gin.Context) {
+	v, err := a.clusterService.View()
+	jsonObj(c, v, err)
+}
+
+func (a *NodesController) invite(c *gin.Context) {
+	f := &nodeForm{}
+	if err := c.ShouldBind(f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	inv, err := a.clusterService.Invite(f.Name, f.Role, f.Host)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: inv})
+}
+
+func (a *NodesController) approve(c *gin.Context) {
+	f := &nodeForm{}
+	_ = c.ShouldBind(f)
+	err := a.clusterService.Approve(f.ID)
+	jsonMsg(c, I18nWeb(c, "pages.nodes.approved"), err)
+}
+
+func (a *NodesController) remove(c *gin.Context) {
+	f := &nodeForm{}
+	_ = c.ShouldBind(f)
+	err := a.clusterService.Remove(f.ID)
+	jsonMsg(c, I18nWeb(c, "pages.nodes.removed"), err)
+}
+
+func (a *NodesController) update(c *gin.Context) {
+	f := &nodeForm{}
+	_ = c.ShouldBind(f)
+	err := a.clusterService.Rename(f.ID, f.Name, f.Role)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+func (a *NodesController) self(c *gin.Context) {
+	f := &nodeForm{}
+	_ = c.ShouldBind(f)
+	err := a.clusterService.SetSelf(f.Name, f.Role)
+	if err == nil && f.Host != "" {
+		err = a.clusterService.SetHost(f.Host)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}

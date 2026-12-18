@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="{{ .lang }}">
+{{template "head" .}}
+<style>
+    @media (min-width: 769px) { .ant-layout-content { margin: 24px 16px; } }
+    .nd-wrap { max-width: 860px; display: grid; gap: 14px; }
+    .nd-card { border-radius: 22px; border: 1px solid var(--tm-line); background: var(--tm-card); padding: 18px; }
+    .nd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nd-head .nd-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--tm-ink); flex: 1; }
+    .nd-muted { color: var(--tm-muted); font-size: 12.5px; }
+    .nd-map { position: relative; margin-top: 12px; }
+    .nd-map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .nd-link { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .nd-link.ok { stroke: var(--tm-chart, #8fb8e8); }
+    .nd-link.off { stroke: var(--tm-muted); stroke-dasharray: 5 5; opacity: .7; }
+    .nd-link.standby { stroke: var(--tm-muted); stroke-dasharray: 2 6; opacity: .6; }
+    .nd-node { position: absolute; width: 42%; padding: 10px 12px; border-radius: 16px; cursor: pointer;
+        background: var(--tm-surface); border: 1px solid var(--tm-line); color: var(--tm-ink); transition: border-color .15s, transform .1s; }
+    .nd-node:hover { border-color: var(--tm-accent); }
+    .nd-node:active { transform: scale(.98); }
+    .nd-node.is-self { border-color: var(--tm-accent); }
+    .nd-node.is-backup { border-style: dashed; }
+    .nd-node.is-pending { border-color: #e6b450; border-style: dashed; }
+    .nd-node .nm { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .nd-node .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nd-node .mt { font-size: 11.5px; color: var(--tm-muted); margin-top: 3px; }
+    .nd-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--tm-muted); }
+    .nd-dot.on { background: #5cc79a; box-shadow: 0 0 0 4px rgba(92, 199, 154, .16); }
+    .nd-dot.wait { background: #e6b450; box-shadow: 0 0 0 4px rgba(230, 180, 80, .16); }
+    .nd-col-title { position: absolute; top: -2px; font-size: 11.5px; color: var(--tm-muted); }
+    .nd-legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 11.5px; color: var(--tm-muted); margin-top: 10px; }
+    .nd-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--tm-chart, #8fb8e8); vertical-align: middle; margin-inline-end: 6px; }
+    .nd-legend i.off { border-top: 2px dashed var(--tm-muted); }
+    .nd-legend i.standby { border-top: 2px dotted var(--tm-muted); }
+    .nd-add { height: 50px; border-radius: 16px; border: 1px dashed var(--tm-line-strong, var(--tm-line)); display: flex; align-items: center;
+        justify-content: center; gap: 8px; color: var(--tm-accent); font-size: 14px; cursor: pointer; margin-top: 14px; background: transparent; width: 100%; }
+    .nd-pending { border-color: rgba(230, 180, 80, .45); background: rgba(230, 180, 80, .07); }
+    .nd-fp { direction: ltr; font: 600 18px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 1px; color: var(--tm-ink); margin: 8px 0 4px; }
+    .nd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .nd-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
+    .nd-role { padding: 12px 6px; border-radius: 14px; border: 1px solid var(--tm-line); text-align: center; cursor: pointer; color: var(--tm-ink-soft); background: transparent; font: inherit; }
+    .nd-role b { display: block; font-size: 13.5px; color: var(--tm-ink); font-weight: 600; }
+    .nd-role small { display: block; font-size: 11px; color: var(--tm-muted); margin-top: 3px; }
+    .nd-role.on { border-color: var(--tm-accent); background: rgba(140, 190, 255, .12); }
+    .nd-cmd { direction: ltr; text-align: left; background: #070b11; color: #cfe0f2; border-radius: 14px; padding: 12px;
+        font: 12px/1.6 ui-monospace, Menlo, monospace; word-break: break-all; margin-top: 6px; }
+    .nd-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--tm-line); font-size: 13px; }
+    .nd-row span:first-child { color: var(--tm-muted); }
+    .nd-row b { font-weight: 500; color: var(--tm-ink); text-align: end; word-break: break-all; }
+    .nd-lbl { font-size: 12.5px; color: var(--tm-ink-soft); margin: 12px 0 6px; }
+    .nd-empty { text-align: center; padding: 26px 10px 6px; color: var(--tm-muted); font-size: 13.5px; line-height: 1.8; }
+</style>
+<body>
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <div class="nd-wrap">
+                <!-- servers waiting for approval -->
+                <div v-for="n in pending" :key="'p' + n.id" class="nd-card nd-pending">
+                    <div class="nd-head">
+                        <span class="nd-dot wait"></span>
+                        <div class="nd-title">[[ n.name ]] · {{ i18n "pages.nodes.wantsToJoin" }}</div>
+                        <span class="nd-muted">[[ roleName(n.role) ]]</span>
+                    </div>
+                    <div class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.compareFingerprint" }}</div>
+                    <div class="nd-fp">[[ n.fingerprint ]]</div>
+                    <div class="nd-actions">
+                        <a-button type="primary" icon="check" @click="approve(n)">{{ i18n "pages.nodes.approve" }}</a-button>
+                        <a-button @click="remove(n)">{{ i18n "pages.nodes.reject" }}</a-button>
+                    </div>
+                </div>
+
+                <!-- network map -->
+                <div class="nd-card">
+                    <div class="nd-head">
+                        <div class="nd-title">{{ i18n "pages.nodes.network" }}</div>
+                        <span class="nd-muted">[[ summary ]]</span>
+                    </div>
+                    <div v-if="!others.length" class="nd-empty">
+                        {{ i18n "pages.nodes.single" }}
+                    </div>
+                    <div class="nd-map" :style="{ height: mapHeight + 'px' }" ref="map">
+                        <svg :view-box.camel="'0 0 100 ' + mapHeight" preserveAspectRatio="none" aria-hidden="true">
+                            <path v-for="l in links" :key="l.key" :d="l.d" :class="['nd-link', l.cls]"/>
+                        </svg>
+                        <span class="nd-col-title" :style="{ insetInlineStart: '0' }">{{ i18n "pages.nodes.iranEntries" }}</span>
+                        <span class="nd-col-title" :style="{ insetInlineEnd: '0' }">{{ i18n "pages.nodes.exits" }}</span>
+                        <div v-for="p in placed" :key="p.key" class="nd-node"
+                             :class="{ 'is-self': p.self, 'is-backup': p.role === 'backup', 'is-pending': p.status === 'pending' }"
+                             :style="p.style" @click="openNode(p)" role="button" tabindex="0" @keydown.enter="openNode(p)">
+                            <div class="nm"><i class="nd-dot" :class="p.dot"></i><span>[[ p.name ]]</span></div>
+                            <div class="mt">[[ p.meta ]]</div>
+                        </div>
+                    </div>
+                    <div class="nd-legend" v-if="others.length">
+                        <span><i></i>{{ i18n "pages.nodes.legendOnline" }}</span>
+                        <span><i class="off"></i>{{ i18n "pages.nodes.legendOffline" }}</span>
+                        <span><i class="standby"></i>{{ i18n "pages.nodes.legendStandby" }}</span>
+                    </div>
+                    <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
+                </div>
+                <div class="nd-muted" style="padding:0 6px">{{ i18n "pages.nodes.stageNote" }}</div>
+            </div>
+        </a-layout-content>
+    </a-layout>
+
+    <!-- add server -->
+    <a-modal v-model="add.visible" :title='`{{ i18n "pages.nodes.add" }}`' :footer="null" :class="themeSwitcher.currentTheme" width="480px">
+        <template v-if="!add.invite">
+            <div class="nd-muted">{{ i18n "pages.nodes.roleQuestion" }}</div>
+            <div class="nd-roles">
+                <button type="button" class="nd-role" :class="{ on: add.role === 'entry' }" @click="add.role = 'entry'">
+                    <b>{{ i18n "pages.nodes.roleEntry" }}</b><small>{{ i18n "pages.nodes.roleEntryHint" }}</small></button>
+                <button type="button" class="nd-role" :class="{ on: add.role === 'exit' }" @click="add.role = 'exit'">
+                    <b>{{ i18n "pages.nodes.roleExit" }}</b><small>{{ i18n "pages.nodes.roleExitHint" }}</small></button>
+                <button type="button" class="nd-role" :class="{ on: add.role === 'backup' }" @click="add.role = 'backup'">
+                    <b>{{ i18n "pages.nodes.roleBackup" }}</b><small>{{ i18n "pages.nodes.roleBackupHint" }}</small></button>
+            </div>
+            <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
+            <a-input v-model.trim="add.name" maxlength="40" placeholder='{{ i18n "pages.nodes.namePh" }}'></a-input>
+            <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
+            <a-input v-model.trim="add.host" dir="ltr" placeholder="203.0.113.10"></a-input>
+            <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
+            <div class="nd-actions">
+                <a-button type="primary" :loading="add.busy" :disabled="!add.name" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
+            </div>
+        </template>
+        <template v-else>
+            <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.runOnNew" }}</div>
+            <div class="nd-cmd">[[ add.invite.command ]]</div>
+            <div class="nd-actions" style="justify-content:space-between;align-items:center">
+                <span class="nd-muted">{{ i18n "pages.nodes.validUntil" }} <b dir="ltr">[[ inviteLeft ]]</b> · {{ i18n "pages.nodes.singleUse" }}</span>
+                <a-button type="primary" icon="copy" @click="copy(add.invite.command)">{{ i18n "copy" }}</a-button>
+            </div>
+            <a-alert type="info" show-icon style="margin-top:14px" message='{{ i18n "pages.nodes.afterRun" }}'></a-alert>
+        </template>
+    </a-modal>
+
+    <!-- server details -->
+    <a-modal v-model="detail.visible" :title="detail.node ? detail.node.name : ''" :footer="null" :class="themeSwitcher.currentTheme" width="460px">
+        <template v-if="detail.node">
+            <div class="nd-row"><span>{{ i18n "pages.nodes.role" }}</span><b>[[ roleName(detail.node.role) ]]</b></div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.status" }}</span><b>[[ statusText(detail.node) ]]</b></div>
+            <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.address" }}</span><b dir="ltr">[[ detail.node.address || '—' ]]</b></div>
+            <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.version" }}</span><b dir="ltr">[[ detail.node.version || '—' ]]</b></div>
+            <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.fingerprint" }}</span><b dir="ltr" style="font-family:ui-monospace,monospace">[[ detail.node.fingerprint ]]</b></div>
+            <div class="nd-row" v-if="detail.node.self"><span>{{ i18n "pages.nodes.clusterPort" }}</span><b dir="ltr">[[ view.enabled ? view.port : '—' ]]</b></div>
+            <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
+            <a-input v-model.trim="detail.name" maxlength="40"></a-input>
+            <div class="nd-lbl">{{ i18n "pages.nodes.role" }}</div>
+            <a-radio-group v-model="detail.role" button-style="solid">
+                <a-radio-button value="entry">{{ i18n "pages.nodes.roleEntry" }}</a-radio-button>
+                <a-radio-button value="exit">{{ i18n "pages.nodes.roleExit" }}</a-radio-button>
+                <a-radio-button value="backup">{{ i18n "pages.nodes.roleBackup" }}</a-radio-button>
+            </a-radio-group>
+            <template v-if="detail.node.self">
+                <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
+                <a-input v-model.trim="detail.host" dir="ltr"></a-input>
+            </template>
+            <div class="nd-actions">
+                <a-button type="primary" @click="saveNode">{{ i18n "pages.nodes.save" }}</a-button>
+                <a-popconfirm v-if="!detail.node.self" :title='`{{ i18n "pages.nodes.removeAsk" }}`' @confirm="remove(detail.node)"
+                              ok-text='{{ i18n "pages.nodes.remove" }}' cancel-text='{{ i18n "cancel" }}'>
+                    <a-button type="danger" ghost>{{ i18n "pages.nodes.remove" }}</a-button>
+                </a-popconfirm>
+            </div>
+        </template>
+    </a-modal>
+</a-layout>
+{{template "js" .}}
+{{template "component/themeSwitcher" .}}
+<script>
+    const ONLINE_SECONDS = 70;
+    const app = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#app',
+        data: {
+            siderDrawer,
+            themeSwitcher,
+            view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], now: 0 },
+            add: { visible: false, role: 'entry', name: '', host: '', busy: false, invite: null },
+            detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
+            clock: Math.floor(Date.now() / 1000),
+            timer: null,
+        },
+        computed: {
+            others() { return this.view.nodes.filter(n => n.status !== 'pending'); },
+            pending() { return this.view.nodes.filter(n => n.status === 'pending'); },
+            all() {
+                const self = { key: 'self', self: true, id: 0, name: this.view.self.name, role: this.view.self.role, status: 'active' };
+                return [self, ...this.view.nodes.map(n => ({ ...n, key: 'n' + n.id, self: false }))];
+            },
+            entries() { return this.all.filter(n => n.role === 'entry'); },
+            exitsCol() {
+                const main = this.all.filter(n => n.role === 'exit');
+                const backup = this.all.filter(n => n.role === 'backup');
+                return [...main, ...backup];
+            },
+            mapHeight() { return Math.max(this.entries.length, this.exitsCol.length, 1) * 78 + 30; },
+            placed() {
+                const pos = (list, side) => list.map((n, i) => {
+                    const gap = (this.mapHeight - 30) / Math.max(list.length, 1);
+                    const top = 30 + gap * i + (gap - 62) / 2;
+                    const st = { top: top + 'px' };
+                    st[side === 'start' ? 'insetInlineStart' : 'insetInlineEnd'] = '0';
+                    return { ...n, side, cy: top + 31, style: st, dot: this.dotClass(n), meta: this.metaText(n) };
+                });
+                return [...pos(this.entries, 'start'), ...pos(this.exitsCol, 'end')];
+            },
+            links() {
+                const rtl = document.documentElement.classList.contains('is-rtl');
+                const xs = rtl ? 58 : 42, xe = rtl ? 42 : 58;   // inner edges of the two columns (percent)
+                const ents = this.placed.filter(p => p.side === 'start');
+                const exs = this.placed.filter(p => p.side === 'end');
+                const out = [];
+                ents.forEach(a => exs.forEach(b => {
+                    const live = this.isOnline(a) && this.isOnline(b);
+                    const cls = b.role === 'backup' ? 'standby' : (live ? 'ok' : 'off');
+                    const mid = (xs + xe) / 2;
+                    out.push({ key: a.key + b.key, cls, d: `M${xs} ${a.cy} C${mid} ${a.cy} ${mid} ${b.cy} ${xe} ${b.cy}` });
+                }));
+                return out;
+            },
+            summary() {
+                const n = this.others.length + 1;
+                const on = this.others.filter(x => this.isOnline(x)).length + 1;
+                return n === 1 ? '' : `${on}/${n} {{ i18n "pages.nodes.online" }}`;
+            },
+            inviteLeft() {
+                if (!this.add.invite) return '';
+                const s = Math.max(0, this.add.invite.expiresAt - this.clock);
+                return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+            },
+        },
+        methods: {
+            async load() {
+                const msg = await HttpUtil.post('/xui/nodes/list');
+                if (msg.success && msg.obj) {
+                    const hadPending = this.pending.length;
+                    this.view = msg.obj;
+                    this.view.nodes = this.view.nodes || [];
+                    if (this.pending.length > hadPending && this.add.visible && this.add.invite) this.add.visible = false;
+                }
+            },
+            isOnline(n) {
+                if (n.self) return true;
+                return n.status === 'active' && n.lastSeen && (this.view.now - n.lastSeen) < ONLINE_SECONDS;
+            },
+            dotClass(n) { return n.status === 'pending' ? 'wait' : (this.isOnline(n) ? 'on' : ''); },
+            roleName(r) {
+                return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r;
+            },
+            metaText(n) {
+                if (n.self) return this.roleName(n.role) + ' · {{ i18n "pages.nodes.thisServer" }}';
+                return this.roleName(n.role) + ' · ' + this.statusText(n);
+            },
+            statusText(n) {
+                if (n.self) return '{{ i18n "pages.nodes.thisServer" }}';
+                if (n.status === 'pending') return '{{ i18n "pages.nodes.waiting" }}';
+                if (!n.lastSeen) return '{{ i18n "pages.nodes.neverSeen" }}';
+                return this.isOnline(n) ? '{{ i18n "pages.nodes.connected" }}' : '{{ i18n "pages.nodes.offline" }}';
+            },
+            openAdd() {
+                this.add = { visible: true, role: 'entry', name: '', host: this.view.host || '', busy: false, invite: null };
+            },
+            async createInvite() {
+                this.add.busy = true;
+                const msg = await HttpUtil.post('/xui/nodes/invite', { name: this.add.name, role: this.add.role, host: this.add.host });
+                this.add.busy = false;
+                if (msg.success) { this.add.invite = msg.obj; this.load(); }
+            },
+            openNode(p) {
+                const node = p.self ? { ...p } : this.view.nodes.find(n => n.id === p.id);
+                if (!node) return;
+                this.detail = { visible: true, node: { ...node, self: p.self }, name: node.name, role: node.role, host: this.view.host };
+            },
+            async saveNode() {
+                const d = this.detail;
+                const msg = d.node.self
+                    ? await HttpUtil.post('/xui/nodes/self', { name: d.name, role: d.role, host: d.host })
+                    : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.role });
+                if (msg.success) { this.detail.visible = false; this.load(); }
+            },
+            async approve(n) {
+                const msg = await HttpUtil.post('/xui/nodes/approve', { id: n.id });
+                if (msg.success) this.load();
+            },
+            async remove(n) {
+                const msg = await HttpUtil.post('/xui/nodes/remove', { id: n.id });
+                if (msg.success) { this.detail.visible = false; this.load(); }
+            },
+            copy(text) {
+                ClipboardUtil.copyToClipboard(text).then(() => this.$message.success('{{ i18n "copied" }}'));
+            },
+        },
+        mounted() {
+            this.load();
+            this.timer = setInterval(() => {
+                this.clock = Math.floor(Date.now() / 1000);
+                if (this.clock % 5 === 0 && !document.hidden) this.load();
+            }, 1000);
+        },
+        beforeDestroy() { clearInterval(this.timer); },
+    });
+</script>
+</body>
+</html>

@@ -323,6 +323,12 @@ func (s *Server) Start() (err error) {
 	// open the ports of existing inbounds if ufw is active
 	(&service.FirewallService{}).SyncAsync()
 
+	// server network: accept joins/heartbeats (main panel) and report (node)
+	if err := service.StartClusterServer(); err != nil {
+		logger.Warning("server network: ", err)
+	}
+	service.StartNodeAgent()
+
 	ipBlockAfterRemove, _ := s.settingService.GetIpBlockAfterRemove()
 	if err := service.InitOnlineStore(s.ipLimitFw, ipBlockAfterRemove); err != nil {
 		logger.Warning("init online store failed:", err)

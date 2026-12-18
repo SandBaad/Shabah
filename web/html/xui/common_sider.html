@@ -26,6 +26,10 @@
         <a-icon type="branches"></a-icon>
         <span>{{ i18n "menu.routing"}}</span>
     </a-menu-item>
+    <a-menu-item key="{{ .base_path }}xui/nodes">
+        <a-icon type="cluster"></a-icon>
+        <span>{{ i18n "menu.nodes"}}</span>
+    </a-menu-item>
     <a-menu-item key="{{ .base_path }}xui/xray">
         <a-icon type="tool"></a-icon>
         <span>{{ i18n "menu.xray"}}</span>
@@ -70,6 +74,9 @@
             <a class="tm-nav-item{{ if eq $uri (print $b "xui/routing") }} is-active{{ end }}" href="{{ $b }}xui/routing" title='{{ i18n "menu.routing" }}'>
                 <a-icon type="branches"></a-icon><span class="tm-nav-label">{{ i18n "menu.routing" }}</span>
             </a>
+            <a class="tm-nav-item{{ if eq $uri (print $b "xui/nodes") }} is-active{{ end }}" href="{{ $b }}xui/nodes" title='{{ i18n "menu.nodes" }}'>
+                <a-icon type="cluster"></a-icon><span class="tm-nav-label">{{ i18n "menu.nodes" }}</span>
+            </a>
             <a class="tm-nav-item{{ if eq $uri (print $b "xui/xray") }} is-active{{ end }}" href="{{ $b }}xui/xray" title='{{ i18n "menu.xray" }}'>
                 <a-icon type="tool"></a-icon><span class="tm-nav-label">{{ i18n "menu.xray" }}</span>
             </a>
@@ -102,6 +109,7 @@
             {{- else if eq $uri (print $b "xui/outbounds") }}{{ i18n "menu.outbounds" }}
             {{- else if eq $uri (print $b "xui/routing") }}{{ i18n "menu.routing" }}
             {{- else if eq $uri (print $b "xui/xray") }}{{ i18n "menu.xray" }}
+            {{- else if eq $uri (print $b "xui/nodes") }}{{ i18n "menu.nodes" }}
             {{- else if eq $uri (print $b "xui/api") }}{{ i18n "menu.apiDocs" }}
             {{- else if eq $uri (print $b "xui/settings") }}{{ i18n "menu.settings" }}
             {{- else }}Shabah{{ end -}}
@@ -121,7 +129,7 @@
     <a class="tm-tab{{ if eq $uri (print $b "xui/settings") }} is-active{{ end }}" href="{{ $b }}xui/settings">
         <span class="tm-tab-ic"><a-icon type="setting"></a-icon></span><span class="tm-tab-label">{{ i18n "pages.xray.outbound.settings" }}</span>
     </a>
-    <button type="button" class="tm-tab{{ if or (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) }} is-active{{ end }}"
+    <button type="button" class="tm-tab{{ if or (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/nodes")) }} is-active{{ end }}"
             @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'" aria-label='{{ i18n "a11y.openMenu" }}'>
         <span class="tm-tab-ic"><a-icon type="ellipsis"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.more" }}</span>
     </button>

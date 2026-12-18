@@ -1305,6 +1305,7 @@ show_usage() {
     echo "x-ui uninstall    - Uninstall"
     echo "x-ui firewall     - Smart firewall (close unused ports)"
     echo "x-ui access       - Hide the panel, use a domain, or make it public"
+    echo "x-ui node         - Join a server network: node join <code> | status | leave"
     echo "x-ui help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -1470,6 +1471,9 @@ if [[ $# > 0 ]]; then
         ;;
     "firewall")
         check_install 0 && smart_firewall
+        ;;
+    "node")
+        check_install 0 && /usr/local/x-ui/x-ui node "${@:2}" && [[ "$2" == "join" || "$2" == "leave" ]] && restart 0
         ;;
     "access")
         if check_install 0; then

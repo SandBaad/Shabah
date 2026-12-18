@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -287,6 +288,43 @@ func updateSetting(port int, username string, password string, webBasePath strin
 	}
 }
 
+// nodeCommand handles "x-ui node join|status|leave".
+func nodeCommand(args []string) {
+	if len(args) == 0 {
+		fmt.Println("usage: x-ui node join <code> | status | leave")
+		return
+	}
+	switch args[0] {
+	case "join":
+		if len(args) < 2 {
+			fmt.Println("usage: x-ui node join <code>")
+			os.Exit(2)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := service.JoinCluster(ctx, args[1], os.Stdout); err != nil {
+			fmt.Println("Join failed:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Restart the panel to start reporting: x-ui restart")
+	case "status":
+		id := service.LoadNodeIdentity()
+		if id == nil {
+			fmt.Println("This server is not part of a network (single-server mode).")
+			return
+		}
+		fmt.Printf("Name: %s\nRole: %s\nMain panel: %s\nNetwork: %s\n", id.Name, id.Role, id.Addr, id.Cluster)
+	case "leave":
+		if err := service.LeaveCluster(); err != nil {
+			fmt.Println("Failed:", err)
+			os.Exit(1)
+		}
+		fmt.Println("This server left the network. Remove it from the main panel too, then run: x-ui restart")
+	default:
+		fmt.Println("usage: x-ui node join <code> | status | leave")
+	}
+}
+
 func updateListen(listen string) {
 	if listen == "0.0.0.0" || listen == "all" {
 		listen = ""
@@ -446,6 +484,8 @@ func main() {
 
 	runCmd := flag.NewFlagSet("run", flag.ExitOnError)
 
+	nodeCmd := flag.NewFlagSet("node", flag.ExitOnError)
+
 	settingCmd := flag.NewFlagSet("setting", flag.ExitOnError)
 	var port int
 	var username string
@@ -505,6 +545,9 @@ func main() {
 		runWebServer()
 	case "uri":
 		getPanelURI()
+	case "node":
+		_ = nodeCmd.Parse(os.Args[2:])
+		nodeCommand(nodeCmd.Args())
 	case "migrate":
 		migrateDb()
 	case "setting":

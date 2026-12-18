@@ -31,12 +31,18 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g.GET("/settings", a.settings)
 	g.GET("/xray", a.xraySettings)
 	g.GET("/api", a.apiDocs)
+	g.GET("/nodes", a.nodes)
 
 	a.inboundController = NewInboundController(g)
 	a.outboundController = NewOutboundController(g)
 	a.routingRuleController = NewRoutingRuleController(g)
 	a.settingController = NewSettingController(g)
 	a.xraySettingController = NewXraySettingController(g)
+	NewNodesController(g)
+}
+
+func (a *XUIController) nodes(c *gin.Context) {
+	html(c, "nodes.html", "pages.nodes.title", nil)
 }
 
 func (a *XUIController) index(c *gin.Context) {

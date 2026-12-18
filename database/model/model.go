@@ -201,3 +201,31 @@ type VLESSSettings struct {
 	Encryption string   `json:"encryption"`
 	Fallbacks  []any    `json:"fallbacks"`
 }
+
+// Node is another Shabah server that joined this panel's network.
+type Node struct {
+	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name        string `json:"name" gorm:"uniqueIndex"`
+	Role        string `json:"role"`   // entry, exit, backup
+	Status      string `json:"status"` // pending, active, revoked
+	PublicKey   string `json:"-"`
+	Fingerprint string `json:"fingerprint"`
+	Challenge   string `json:"-"`
+	Serial      string `json:"-"`
+	Address     string `json:"address"`
+	Version     string `json:"version"`
+	Info        string `json:"info"` // last heartbeat, JSON
+	LastSeen    int64  `json:"lastSeen"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
+// NodeInvite is a single-use join code (only its hash is stored).
+type NodeInvite struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	CodeHash  string `json:"-" gorm:"uniqueIndex"`
+	ExpiresAt int64  `json:"expiresAt"`
+	UsedBy    string `json:"-"` // public key that redeemed it
+	CreatedAt int64  `json:"createdAt"`
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	stdnet "net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -160,6 +161,11 @@ func showSetting(show bool) {
 		fmt.Println("username:", username)
 		fmt.Println("password:", userpasswd)
 		fmt.Println("port:", port)
+		if listen, _ := settingService.GetListen(); listen != "" {
+			fmt.Println("listen:", listen)
+		} else {
+			fmt.Println("listen: all addresses")
+		}
 		if webBasePath != "" {
 			fmt.Println("webBasePath:", webBasePath)
 		} else {
@@ -278,6 +284,29 @@ func updateSetting(port int, username string, password string, webBasePath strin
 		} else {
 			fmt.Println("Base URI path set successfully")
 		}
+	}
+}
+
+func updateListen(listen string) {
+	if listen == "0.0.0.0" || listen == "all" {
+		listen = ""
+	} else if stdnet.ParseIP(listen) == nil {
+		fmt.Println("Invalid listen address:", listen)
+		return
+	}
+	if err := database.InitDB(config.GetDBPath()); err != nil {
+		fmt.Println("Database initialization failed:", err)
+		return
+	}
+	settingService := service.SettingService{}
+	if err := settingService.SetListen(listen); err != nil {
+		fmt.Println("Failed to set listen address:", err)
+		return
+	}
+	if listen == "" {
+		fmt.Println("Panel now listens on every address (restart x-ui to apply)")
+	} else {
+		fmt.Println("Panel now listens on", listen, "(restart x-ui to apply)")
 	}
 }
 
@@ -428,6 +457,7 @@ func main() {
 	var tgbotchatid string
 	var enabletgbot bool
 	var resetTwoFactor bool
+	var listenIP string
 	var tgbotRuntime string
 	var tgbotproxy string
 	var reset bool
@@ -445,6 +475,7 @@ func main() {
 	settingCmd.StringVar(&tgbotchatid, "tgbotchatid", "", "Set telegram bot chat id")
 	settingCmd.StringVar(&tgbotproxy, "tgbotproxy", "", "Set proxy the telegram bot connects through, e.g. socks5://127.0.0.1:1080 ('none' clears it)")
 	settingCmd.BoolVar(&enabletgbot, "enabletgbot", false, "Enable telegram bot notify")
+	settingCmd.StringVar(&listenIP, "listenIP", "", "Address the panel listens on: 127.0.0.1 for SSH-tunnel or reverse-proxy access, 0.0.0.0 for every address")
 	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Turn off two-step verification and remove all passkeys (use if your phone is lost)")
 
 	oldUsage := flag.Usage
@@ -498,6 +529,9 @@ func main() {
 		}
 		if resetTwoFactor {
 			resetTwoFactorSetting()
+		}
+		if listenIP != "" {
+			updateListen(listenIP)
 		}
 	case "cert":
 		err := settingCmd.Parse(os.Args[2:])

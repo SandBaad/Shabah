@@ -224,6 +224,7 @@ install_x-ui() {
     echo "x-ui install      - Install"
     echo "x-ui uninstall    - Uninstall"
     echo "x-ui firewall     - Smart firewall (close unused ports)"
+    echo "x-ui access       - Hide the panel, use a domain, or make it public"
     echo "x-ui help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -233,6 +234,16 @@ install_dependencies
 install_x-ui $1
 
 if [[ "${XUI_NONINTERACTIVE}" != "1" && -t 0 ]]; then
+    echo
+    echo -e "How should the panel be reached? (you can change it later with: ${green}x-ui access${plain})"
+    echo -e "  1) Public on the server IP, as now (default)"
+    echo -e "  2) Hidden, SSH tunnel only (recommended)"
+    echo -e "  3) HTTPS domain"
+    read -p "Choose [1]: " acc
+    case "$acc" in
+        2) /usr/bin/x-ui access private ;;
+        3) /usr/bin/x-ui access domain ;;
+    esac
     echo
     read -p "Set up the smart firewall now? It keeps only the ports in use and blocks the rest [y/N]: " fw
     if [[ "$fw" == "y" || "$fw" == "Y" ]]; then

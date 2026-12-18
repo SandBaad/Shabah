@@ -497,6 +497,16 @@ Save your changes and restart the Xray Service
 - [Loyalsoldier](https://github.com/Loyalsoldier/v2ray-rules-dat) (License: **GPL-3.0**): _The enhanced version of V2Ray routing rule._
 - [Iran v2ray rules](https://github.com/chocolate4u/Iran-v2ray-rules) (License: **GPL-3.0**): _Enhanced v2ray/xray and v2ray/xray-clients routing rules with built-in Iranian domains and a focus on security and adblocking._
 
+## Hiding the panel
+
+Run `x-ui access` on the server (also offered at the end of the install):
+
+1. **Hidden, SSH tunnel only (recommended).** The panel listens on 127.0.0.1 only. Open it with `ssh -N -L PORT:127.0.0.1:PORT root@SERVER` (or Termius port forwarding) and browse `http://localhost:PORT`.
+2. **HTTPS domain.** Caddy serves the panel on your domain at a secret path with an automatic certificate; every other request gets a plain 404.
+3. **Public on the server IP.** As before; anyone can see the login page.
+
+Passkeys work in modes 1 and 2.
+
 ## Two-step verification
 
 Turn it on in **Panel Settings → Security**: scan the QR code with your authenticator app, enter one code, and save the 10 backup codes somewhere safe.
@@ -522,6 +532,7 @@ x-ui setting -resetTwoFactor
 - ورود با اثر انگشت (Passkey) روی دامنه‌ی HTTPS یا localhost
 - ورود دو مرحله‌ای با Google Authenticator یا Aegis، همراه ۱۰ کد پشتیبان یک‌بارمصرف
 - محافظت از ورود: قفل شدن IP بعد از چند رمز یا کد اشتباه، با امکان آزاد کردن دستی
+- مخفی کردن پنل با `x-ui access`: فقط تانل SSH، یا دامنه‌ی HTTPS که بقیه‌ی درخواست‌ها رو ۴۰۴ می‌ده
 - رمزهای اشتباه دیگر در لاگ ثبت نمی‌شوند
 - بدون تبلیغ و بدون لینک حمایت مالی
 

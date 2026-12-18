@@ -887,6 +887,137 @@ smart_firewall() {
     fi
 }
 
+# ---------- Panel access: public IP, SSH tunnel only, or HTTPS domain ----------
+panel_info() {
+    /usr/local/x-ui/x-ui setting -show true 2>/dev/null
+}
+panel_port() { panel_info | awk '/^port:/{print $2}'; }
+panel_path() { panel_info | awk '/^webBasePath:/{print $2}'; }
+
+server_ip() {
+    local ip
+    ip=$(curl -s4 --max-time 4 https://api.ipify.org 2>/dev/null)
+    [[ -z "$ip" ]] && ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    echo "$ip"
+}
+
+caddy_ensure() {
+    command -v caddy &>/dev/null && return 0
+    echo -e "${yellow}Installing Caddy (automatic HTTPS)...${plain}"
+    if command -v apt-get &>/dev/null; then
+        apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg >/dev/null
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg --yes
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+        apt-get update -qq && apt-get install -y -qq caddy
+    elif command -v dnf &>/dev/null; then
+        dnf install -y -q 'dnf-command(copr)' && dnf copr enable -y @caddy/caddy && dnf install -y -q caddy
+    else
+        echo -e "${red}Please install Caddy manually: https://caddyserver.com/docs/install${plain}"
+        return 1
+    fi
+    command -v caddy &>/dev/null
+}
+
+access_public() {
+    /usr/local/x-ui/x-ui setting -listenIP 0.0.0.0 >/dev/null
+    systemctl restart x-ui
+    local port=$(panel_port) path=$(panel_path)
+    echo -e "${yellow}The panel is now reachable from the internet:${plain} http://$(server_ip):${port}${path}"
+    echo -e "${yellow}Anyone can see the login page. Prefer the SSH tunnel or domain mode.${plain}"
+}
+
+access_private() {
+    /usr/local/x-ui/x-ui setting -listenIP 127.0.0.1 >/dev/null
+    systemctl restart x-ui
+    local port=$(panel_port) path=$(panel_path) ip=$(server_ip)
+    local sshport=$(detect_ssh_ports 2>/dev/null | awk '{print $1}')
+    [[ -z "$sshport" ]] && sshport=22
+    echo -e "${green}The panel is now hidden from the internet.${plain} Open it through an SSH tunnel:"
+    echo
+    echo -e "  On a computer:  ${green}ssh -p ${sshport} -N -L ${port}:127.0.0.1:${port} root@${ip}${plain}"
+    echo -e "  Then browse:    ${green}http://localhost:${port}${path}${plain}"
+    echo
+    echo -e "  In Termius: Port Forwarding > Local, local port ${port}, destination 127.0.0.1:${port}, host ${ip}"
+    echo -e "  Passkeys work on http://localhost:${port} too."
+    echo
+    echo -e "${yellow}To make it public again later, run on the server: x-ui access${plain}"
+}
+
+access_domain() {
+    read -p "Domain for the panel (its DNS A record must point to this server): " domain
+    domain=$(echo "$domain" | tr -d ' ' | tr 'A-Z' 'a-z')
+    if ! [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+        echo -e "${red}That does not look like a domain name.${plain}"; return 1
+    fi
+    local ip=$(server_ip) resolved
+    resolved=$(getent ahostsv4 "$domain" 2>/dev/null | awk 'NR==1{print $1}')
+    if [[ -n "$ip" && "$resolved" != "$ip" ]]; then
+        echo -e "${yellow}Warning: ${domain} points to '${resolved:-nothing}', this server is ${ip}. HTTPS will fail until DNS is fixed.${plain}"
+        confirm "Continue anyway?" "n" || return 1
+    fi
+    caddy_ensure || return 1
+
+    local port=$(panel_port) path=$(panel_path)
+    if [[ -z "$path" || "$path" == "/" ]]; then
+        path="/$(tr -dc 'a-z0-9' </dev/urandom | head -c 18)/"
+        /usr/local/x-ui/x-ui setting -webBasePath "$path" >/dev/null
+    fi
+    [[ "$path" != */ ]] && path="${path}/"
+
+    local cf=/etc/caddy/Caddyfile
+    if [[ -f "$cf" ]] && ! grep -q "managed by shabah" "$cf"; then
+        cp -f "$cf" "${cf}.before-shabah"
+        echo -e "Your previous Caddyfile was saved as ${cf}.before-shabah"
+    fi
+    cat > "$cf" <<CADDY
+# managed by shabah (x-ui access)
+${domain} {
+	encode gzip
+	@panel path ${path}*
+	handle @panel {
+		reverse_proxy 127.0.0.1:${port}
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output discard
+	}
+}
+CADDY
+    if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then
+        ufw allow 80/tcp comment "shabah: https certificate" >/dev/null
+        ufw allow 443/tcp comment "shabah: panel https" >/dev/null
+    fi
+    /usr/local/x-ui/x-ui setting -listenIP 127.0.0.1 >/dev/null
+    systemctl restart x-ui
+    systemctl enable caddy >/dev/null 2>&1
+    if ! caddy validate --config "$cf" >/dev/null 2>&1 || ! systemctl restart caddy; then
+        echo -e "${red}Caddy did not start. Check: journalctl -u caddy -n 50${plain}"
+        echo -e "${yellow}The panel stays reachable through an SSH tunnel.${plain}"
+        return 1
+    fi
+    echo -e "${green}Done.${plain} Open: ${green}https://${domain}${path}${plain}"
+    echo -e "Anything else on ${domain} answers 404. The certificate is issued automatically on first visit."
+    echo -e "Passkeys work on this address."
+}
+
+access_menu() {
+    local listen=$(panel_info | awk '/^listen:/{ $1=""; sub(/^ /,""); print }')
+    echo -e "Current: panel listens on ${green}${listen:-unknown}${plain}"
+    echo -e "${green}\t1.${plain} Hidden, SSH tunnel only (recommended)"
+    echo -e "${green}\t2.${plain} HTTPS domain (Caddy, everything else returns 404)"
+    echo -e "${green}\t3.${plain} Public on the server IP (anyone can see the login page)"
+    echo -e "${green}\t0.${plain} Back"
+    read -p "Choose an option: " choice
+    case "$choice" in
+    1) access_private ;;
+    2) access_domain ;;
+    3) access_public ;;
+    *) return 0 ;;
+    esac
+}
+
 firewall_menu() {
     echo -e "${green}\t1.${plain} Smart firewall (keep only ports in use, recommended)"
     echo -e "${green}\t5.${plain} Install Firewall & open ports manually"
@@ -1173,6 +1304,7 @@ show_usage() {
     echo "x-ui install      - Install"
     echo "x-ui uninstall    - Uninstall"
     echo "x-ui firewall     - Smart firewall (close unused ports)"
+    echo "x-ui access       - Hide the panel, use a domain, or make it public"
     echo "x-ui help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -1211,9 +1343,10 @@ show_menu() {
   ${green}21.${plain} Enable or Disable BBR
   ${green}22.${plain} Update Geo Files
   ${green}23.${plain} Speedtest by Ookla
+  ${green}24.${plain} Panel Access (hide panel / domain / public)
  "
     show_status
-    echo && read -p "Please enter your selection [0-22]: " num
+    echo && read -p "Please enter your selection [0-24]: " num
 
     case "${num}" in
     0)
@@ -1288,8 +1421,11 @@ show_menu() {
     23)
         run_speedtest
         ;;
+    24)
+        check_install && access_menu
+        ;;
     *)
-        LOGE "Please enter the correct number [0-23]"
+        LOGE "Please enter the correct number [0-24]"
         ;;
     esac
 }
@@ -1334,6 +1470,16 @@ if [[ $# > 0 ]]; then
         ;;
     "firewall")
         check_install 0 && smart_firewall
+        ;;
+    "access")
+        if check_install 0; then
+            case "$2" in
+            private) access_private ;;
+            domain) access_domain ;;
+            public) access_public ;;
+            *) access_menu ;;
+            esac
+        fi
         ;;
     *) show_usage ;;
     esac

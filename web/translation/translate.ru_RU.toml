@@ -1006,6 +1006,19 @@
 "locked" = "Too many attempts. Try again in"
 
 [pages.settings.security]
+"passkeyTitle" = "Passkeys"
+"passkeyDesc" = "Sign in with fingerprint, Face ID or your device lock"
+"passkeyNeedsHttps" = "Passkeys work only when the panel is opened over HTTPS with a domain name, or through localhost (SSH tunnel). On a bare IP address, use password and two-step verification."
+"passkeyAdd" = "Add this device"
+"passkeyNamePh" = "Device name"
+"passkeyAdded" = "Passkey added"
+"passkeyFailed" = "Could not add the passkey"
+"passkeyRemoveAsk" = "Remove this passkey?"
+"remove" = "Remove"
+"never" = "never used"
+"loginStyle" = "Login page"
+"styleFirst" = "Passkey first"
+"styleSide" = "Next to password"
 "tab" = "Security"
 "tfTitle" = "Two-step verification"
 "tfDesc" = "Ask for a 6-digit code after the password"
@@ -1042,3 +1055,11 @@
 "disabled" = "Two-step verification is off"
 "failed" = "The code is not valid"
 "newCodes" = "New backup codes created"
+
+[pages.login.passkey]
+"button" = "Sign in with passkey"
+"usePassword" = "Use password instead"
+"or" = "or"
+"unavailable" = "Passkeys are not available on this address"
+"failed" = "Passkey sign-in failed"
+"cancelled" = "Passkey request was cancelled"

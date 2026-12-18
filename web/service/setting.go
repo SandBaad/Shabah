@@ -71,6 +71,9 @@ var defaultValueMap = map[string]string{
 	"loginGuardEnable":      "true",
 	"loginGuardMaxAttempts": "5",
 	"loginGuardLockMinutes": "15",
+	"passkeys":              "[]",
+	"passkeyUserHandle":     "",
+	"loginStyle":            "passkey-first",
 }
 
 type SettingService struct{}

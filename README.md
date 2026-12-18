@@ -21,6 +21,7 @@ Shabah is based on [alireza0/x-ui](https://github.com/alireza0/x-ui) and keeps e
 
 - **New interface:** the "Moonfog" design, dark by default with a light "mist" mode, built for phones first (bottom tab bar, no overlapping elements).
 - **New overview:** a live network chart, resource rings, Xray and server cards, and shortcuts.
+- **Passkeys:** sign in with fingerprint, Face ID or your device lock when the panel is opened over HTTPS with a domain or through localhost (SSH tunnel). Choose passkey-first or side-by-side login.
 - **Two-step verification (TOTP):** works with Google Authenticator, Aegis, Microsoft Authenticator or 1Password. You get 10 one-time backup codes, and a used code can't be reused.
 - **Login protection:** an IP is locked after repeated wrong passwords or codes (5 tries and 15 minutes by default, both adjustable). You can see blocked addresses and unblock them. Fake `X-Forwarded-For` headers can't get around it.
 - **Safer logs:** wrong passwords are no longer written to the log.
@@ -518,6 +519,7 @@ x-ui setting -resetTwoFactor
 
 - ظاهر جدید «Moonfog»، تیره به‌طور پیش‌فرض با حالت روشن، طراحی‌شده اول برای گوشی
 - داشبورد جدید با نمودار زنده‌ی شبکه، مصرف منابع، وضعیت Xray و سرور
+- ورود با اثر انگشت (Passkey) روی دامنه‌ی HTTPS یا localhost
 - ورود دو مرحله‌ای با Google Authenticator یا Aegis، همراه ۱۰ کد پشتیبان یک‌بارمصرف
 - محافظت از ورود: قفل شدن IP بعد از چند رمز یا کد اشتباه، با امکان آزاد کردن دستی
 - رمزهای اشتباه دیگر در لاگ ثبت نمی‌شوند

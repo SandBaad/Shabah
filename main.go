@@ -398,7 +398,12 @@ func resetTwoFactorSetting() {
 		fmt.Println("Failed to turn off two-step verification:", err)
 		return
 	}
-	fmt.Println("Two-step verification is now off. Log in with username and password, then turn it on again in Panel Settings > Security.")
+	passkeyService := service.PasskeyService{}
+	if err := passkeyService.ResetPasskeys(); err != nil {
+		fmt.Println("Failed to remove passkeys:", err)
+		return
+	}
+	fmt.Println("Two-step verification is off and all passkeys were removed. Log in with username and password, then turn it on again in Panel Settings > Security.")
 }
 
 func main() {
@@ -440,7 +445,7 @@ func main() {
 	settingCmd.StringVar(&tgbotchatid, "tgbotchatid", "", "Set telegram bot chat id")
 	settingCmd.StringVar(&tgbotproxy, "tgbotproxy", "", "Set proxy the telegram bot connects through, e.g. socks5://127.0.0.1:1080 ('none' clears it)")
 	settingCmd.BoolVar(&enabletgbot, "enabletgbot", false, "Enable telegram bot notify")
-	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Turn off two-step login verification (use if the authenticator is lost)")
+	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Turn off two-step verification and remove all passkeys (use if your phone is lost)")
 
 	oldUsage := flag.Usage
 	flag.Usage = func() {

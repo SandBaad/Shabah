@@ -50,7 +50,7 @@
     --tm-radius-xl: 24px;
     --tm-radius-lg: 18px;
     --tm-radius: 12px;
-    --tm-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Vazirmatn', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --tm-font: 'Vazirmatn', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 .dark {
@@ -2673,3 +2673,14 @@ html[lang^="fa"] .tm-nav {
 .sec-foot code{font-family:ui-monospace,Menlo,monospace}
 .sec-wrapline{flex-wrap:wrap;row-gap:6px}
 .sec-wrapline .sec-grow{flex:1 1 220px}
+
+/* ===== Passkey login ===== */
+.pk-first{display:flex;flex-direction:column;align-items:stretch;gap:14px;margin:18px 0 22px}
+.pk-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border-radius:16px;cursor:pointer;font:inherit;font-size:15px;transition:opacity .15s,transform .1s}
+.pk-btn:active{transform:scale(.98)}
+.pk-btn:disabled{opacity:.5;cursor:default}
+.pk-main{height:56px;border:0;background:var(--tm-accent);color:var(--tm-on-accent);font-weight:600}
+.pk-alt{height:48px;margin:0 0 18px;background:transparent;border:1px solid var(--tm-line-strong,var(--tm-line));color:var(--tm-ink)}
+.pk-link{align-self:center;font-size:13px;color:var(--tm-accent)}
+.pk-or{display:flex;align-items:center;gap:10px;color:var(--tm-muted);font-size:12px;margin:-6px 0 14px}
+.pk-or:before,.pk-or:after{content:"";flex:1;height:1px;background:var(--tm-line)}

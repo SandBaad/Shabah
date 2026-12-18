@@ -136,7 +136,13 @@
             <a-row type="flex" justify="center">
                 <a-col span="24">
                     <a-form>
-                      <template v-if="step === 'password'">
+                      <template v-if="step === 'password' && pkFirst">
+                        <div class="pk-first">
+                            <button type="button" class="pk-btn pk-main" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="pk-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg><span>{{ i18n "pages.login.passkey.button" }}</span></button>
+                            <a class="pk-link" @click="showPwd = true">{{ i18n "pages.login.passkey.usePassword" }}</a>
+                        </div>
+                      </template>
+                      <template v-if="step === 'password' && !pkFirst">
                         <a-form-item>
                             <a-input v-model.trim="user.username" placeholder='{{ i18n "username" }}'
                                      @keydown.enter.native="login" autofocus :disabled="lockLeft > 0">
@@ -149,7 +155,7 @@
                             </password-input>
                         </a-form-item>
                       </template>
-                      <template v-else>
+                      <template v-if="step === 'code'">
                         <div class="tf-head">
                             <div class="tf-title">{{ i18n "pages.login.twoFactor.title" }}</div>
                             <div class="tf-desc">{{ i18n "pages.login.twoFactor.desc" }} <b>[[ user.username ]]</b></div>
@@ -175,7 +181,7 @@
                             <a-icon type="lock"></a-icon>
                             {{ i18n "pages.login.twoFactor.locked" }} <b dir="ltr">[[ lockText ]]</b>
                         </div>
-                        <a-form-item>
+                        <a-form-item v-if="!(step === 'password' && pkFirst)">
                             <a-row justify="center" class="centered">
                                 <a-button type="primary" :loading="loading" @click="login" :disabled="lockLeft > 0" :icon="loading ? 'poweroff' : undefined"
                             :style="{ fontWeight: 'bold', width: loading ? '50px' : '100%', display: 'inline-block' }">
@@ -183,6 +189,10 @@
                                 </a-button>
                             </a-row>
                         </a-form-item>
+                        <template v-if="step === 'password' && pkReady && !pkFirst">
+                            <div class="pk-or"><span>{{ i18n "pages.login.passkey.or" }}</span></div>
+                            <button type="button" class="pk-btn pk-alt" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="pk-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg><span>{{ i18n "pages.login.passkey.button" }}</span></button>
+                        </template>
                         <div v-if="step === 'code'" class="tf-links">
                             <a @click="toggleBackup">[[ useBackup ? '{{ i18n "pages.login.twoFactor.useApp" }}' : '{{ i18n "pages.login.twoFactor.useBackup" }}' ]]</a>
                             <a @click="backToPassword">{{ i18n "pages.login.twoFactor.back" }}</a>
@@ -213,6 +223,7 @@
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
 {{template "component/password" .}}
+<script src="{{ .base_path }}assets/js/util/passkey.js?{{ .cur_ver }}"></script>
 <script>
     class User {
         constructor() {
@@ -236,11 +247,21 @@
             lockUntil: 0,
             now: Date.now(),
             timer: null,
+            pk: { usable: false, registered: false, style: 'passkey-first' },
+            pkBusy: false,
+            showPwd: false,
         },
         created() {
             this.lang = getLang();
+            this.checkPasskey();
         },
         computed: {
+            pkReady() {
+                return this.pk.usable && this.pk.registered && window.isSecureContext && !!window.PublicKeyCredential;
+            },
+            pkFirst() {
+                return this.pkReady && this.pk.style !== 'side' && !this.showPwd;
+            },
             lockLeft() {
                 return Math.max(0, Math.ceil((this.lockUntil - this.now) / 1000));
             },
@@ -272,6 +293,41 @@
                     this.otp = ['', '', '', '', '', ''];
                     this.backupCode = '';
                     this.$nextTick(() => this.focusCode(first));
+                }
+            },
+            async checkPasskey() {
+                if (!PasskeyUtil.supported()) return;
+                try {
+                    const r = await axios.post('passkey/available');
+                    if (r.data && r.data.success && r.data.obj) this.pk = r.data.obj;
+                } catch (e) { }
+            },
+            async passkeyLogin() {
+                if (this.pkBusy || this.lockLeft > 0) return;
+                this.pkBusy = true;
+                try {
+                    const begin = await HttpUtil.post('passkey/begin');
+                    if (!begin.success) {
+                        if (begin.obj && begin.obj.locked) this.startLock(begin.obj.retryAfter || 60);
+                        return;
+                    }
+                    const pub = PasskeyUtil.prepareRequest(begin.obj.options);
+                    let cred;
+                    try {
+                        cred = await navigator.credentials.get({ publicKey: pub });
+                    } catch (e) {
+                        this.$message.warning('{{ i18n "pages.login.passkey.cancelled" }}');
+                        return;
+                    }
+                    const fin = await PasskeyUtil.postJSON('passkey/finish?token=' + encodeURIComponent(begin.obj.token),
+                        PasskeyUtil.assertionJSON(cred));
+                    if (fin.success) {
+                        location.href = basePath + 'xui/';
+                    } else if (fin.obj && fin.obj.locked) {
+                        this.startLock(fin.obj.retryAfter || 60);
+                    }
+                } finally {
+                    this.pkBusy = false;
                 }
             },
             startLock(sec) {

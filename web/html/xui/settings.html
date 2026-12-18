@@ -411,6 +411,40 @@
                             </a-tab-pane>
                             <a-tab-pane key="6" tab='{{ i18n "pages.settings.security.tab" }}' :force-render="true">
                                 <div class="sec-wrap">
+                                    <!-- Passkeys -->
+                                    <div class="sec-card">
+                                        <div class="sec-row">
+                                            <div class="sec-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg></div>
+                                            <div class="sec-grow">
+                                                <div class="sec-t">{{ i18n "pages.settings.security.passkeyTitle" }}</div>
+                                                <div class="sec-d">{{ i18n "pages.settings.security.passkeyDesc" }}</div>
+                                            </div>
+                                        </div>
+                                        <div v-if="!pkCan" class="sec-warn"><a-icon type="info-circle"></a-icon> {{ i18n "pages.settings.security.passkeyNeedsHttps" }}</div>
+                                        <div class="sec-list" v-if="pk.list.length">
+                                            <div class="sec-item" v-for="k in pk.list" :key="k.id">
+                                                <span style="color:var(--tm-accent);line-height:0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg></span>
+                                                <div class="sec-grow">[[ k.name ]]
+                                                    <div class="sec-muted" dir="ltr" style="text-align:start">[[ k.rpId ]] · [[ k.lastUsedAt ? fmtDate(k.lastUsedAt) : '{{ i18n "pages.settings.security.never" }}' ]]</div></div>
+                                                <a-popconfirm :title='`{{ i18n "pages.settings.security.passkeyRemoveAsk" }}`' @confirm="passkeyDelete(k.id)"
+                                                              ok-text='{{ i18n "pages.settings.security.remove" }}' cancel-text='{{ i18n "pages.settings.security.cancel" }}'>
+                                                    <a-button size="small">{{ i18n "pages.settings.security.remove" }}</a-button>
+                                                </a-popconfirm>
+                                            </div>
+                                        </div>
+                                        <div v-if="pkCan" class="sec-row" style="margin-top:14px;flex-wrap:wrap">
+                                            <a-input v-model.trim="pkName" maxlength="40" style="max-width:220px"
+                                                     placeholder='{{ i18n "pages.settings.security.passkeyNamePh" }}'></a-input>
+                                            <a-button type="primary" icon="plus" :loading="pkBusy" @click="passkeyAdd">{{ i18n "pages.settings.security.passkeyAdd" }}</a-button>
+                                        </div>
+                                        <div v-if="pk.list.length" class="sec-list">
+                                            <div class="sec-lbl">{{ i18n "pages.settings.security.loginStyle" }}</div>
+                                            <a-radio-group :value="pk.style" @change="e => setLoginStyle(e.target.value)" button-style="solid">
+                                                <a-radio-button value="passkey-first">{{ i18n "pages.settings.security.styleFirst" }}</a-radio-button>
+                                                <a-radio-button value="side">{{ i18n "pages.settings.security.styleSide" }}</a-radio-button>
+                                            </a-radio-group>
+                                        </div>
+                                    </div>
                                     <!-- Two-step verification -->
                                     <div class="sec-card">
                                         <div class="sec-row">
@@ -533,6 +567,7 @@
     {{template "component/password" .}}
     {{template "component/setting"}}
     <script src="{{ .base_path }}assets/qrcode/qrious.min.js?{{ .cur_ver }}"></script>
+    <script src="{{ .base_path }}assets/js/util/passkey.js?{{ .cur_ver }}"></script>
 
     <script>
         const app = new Vue({
@@ -560,6 +595,9 @@
                 guard: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardSaved: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardBusy: false,
+                pk: { usable: false, style: 'passkey-first', list: [] },
+                pkName: '',
+                pkBusy: false,
                 defaultMux: {
                     enabled: true,
                     concurrency: 8,
@@ -629,6 +667,42 @@
                 }
             },
             methods: {
+                async loadPasskeys() {
+                    const msg = await HttpUtil.post('/xui/setting/security/passkeys');
+                    if (msg.success && msg.obj) this.pk = msg.obj;
+                },
+                async passkeyAdd() {
+                    if (this.pkBusy) return;
+                    this.pkBusy = true;
+                    try {
+                        const name = this.pkName || (navigator.platform || 'Passkey');
+                        const begin = await HttpUtil.post('/xui/setting/security/passkey/registerBegin', { name });
+                        if (!begin.success) return;
+                        let cred;
+                        try {
+                            cred = await navigator.credentials.create({ publicKey: PasskeyUtil.prepareCreation(begin.obj.options) });
+                        } catch (e) {
+                            this.$message.warning('{{ i18n "pages.login.passkey.cancelled" }}');
+                            return;
+                        }
+                        const fin = await PasskeyUtil.postJSON('xui/setting/security/passkey/registerFinish?token=' +
+                            encodeURIComponent(begin.obj.token), PasskeyUtil.attestationJSON(cred));
+                        if (fin.success) {
+                            this.pkName = '';
+                            await this.loadPasskeys();
+                        }
+                    } finally {
+                        this.pkBusy = false;
+                    }
+                },
+                async passkeyDelete(id) {
+                    const msg = await HttpUtil.post('/xui/setting/security/passkey/delete', { id });
+                    if (msg.success) await this.loadPasskeys();
+                },
+                async setLoginStyle(v) {
+                    const msg = await HttpUtil.post('/xui/setting/security/loginStyle', { name: v });
+                    if (msg.success) this.pk.style = v;
+                },
                 async loadSecurity() {
                     const msg = await HttpUtil.post('/xui/setting/security/status');
                     if (msg.success && msg.obj) {
@@ -795,6 +869,9 @@
                 },
             },
             computed: {
+                pkCan() {
+                    return this.pk.usable && PasskeyUtil.supported();
+                },
                 tfSecretSpaced() {
                     return this.tfSetup ? this.tfSetup.secret.replace(/(.{4})/g, '$1 ').trim() : '';
                 },
@@ -918,6 +995,7 @@
             async mounted() {
                 await this.getAllSetting();
                 this.loadSecurity();
+                this.loadPasskeys();
                 while (true) {
                     await PromiseUtil.sleep(1000);
                     this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);

@@ -36,6 +36,7 @@ type ipForm struct {
 
 type SettingController struct {
 	securityService service.SecurityService
+	passkeyService  service.PasskeyService
 	settingService  service.SettingService
 	userService     service.UserService
 	panelService    service.PanelService
@@ -65,6 +66,11 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	sec.POST("/backupCodes", a.twoFactorBackupCodes)
 	sec.POST("/guard", a.updateGuard)
 	sec.POST("/unblock", a.unblockIp)
+	sec.POST("/passkeys", a.passkeyList)
+	sec.POST("/passkey/registerBegin", a.passkeyRegisterBegin)
+	sec.POST("/passkey/registerFinish", a.passkeyRegisterFinish)
+	sec.POST("/passkey/delete", a.passkeyDelete)
+	sec.POST("/loginStyle", a.setLoginStyle)
 }
 
 // securityFail sends a short, translated error for wrong codes, or the raw error otherwise.
@@ -221,4 +227,51 @@ func (a *SettingController) getDefaultXrayConfig(c *gin.Context) {
 		return
 	}
 	jsonObj(c, defaultJsonConfig, nil)
+}
+
+type nameForm struct {
+	Name string `json:"name" form:"name"`
+	ID   string `json:"id" form:"id"`
+}
+
+func (a *SettingController) passkeyList(c *gin.Context) {
+	usable, _, style := a.passkeyService.Available(c.Request)
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"usable": usable, "style": style, "list": a.passkeyService.List()}})
+}
+
+func (a *SettingController) passkeyRegisterBegin(c *gin.Context) {
+	form := &nameForm{}
+	_ = c.ShouldBind(form)
+	options, token, err := a.passkeyService.BeginRegistration(c.Request, form.Name)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"options": options, "token": token}})
+}
+
+func (a *SettingController) passkeyRegisterFinish(c *gin.Context) {
+	info, err := a.passkeyService.FinishRegistration(c.Request, c.Query("token"))
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.settings.security.passkeyFailed"))
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Msg: I18nWeb(c, "pages.settings.security.passkeyAdded"), Obj: info})
+}
+
+func (a *SettingController) passkeyDelete(c *gin.Context) {
+	form := &nameForm{}
+	if err := c.ShouldBind(form); err != nil || form.ID == "" {
+		pureJsonMsg(c, http.StatusOK, false, "invalid id")
+		return
+	}
+	err := a.passkeyService.Delete(form.ID)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+func (a *SettingController) setLoginStyle(c *gin.Context) {
+	form := &nameForm{}
+	_ = c.ShouldBind(form)
+	err := a.passkeyService.SetLoginStyle(form.Name)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }

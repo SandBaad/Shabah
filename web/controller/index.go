@@ -25,6 +25,7 @@ type IndexController struct {
 	settingService  service.SettingService
 	userService     service.UserService
 	securityService service.SecurityService
+	passkeyService  service.PasskeyService
 	tgbot           service.Tgbot
 }
 
@@ -37,6 +38,9 @@ func NewIndexController(g *gin.RouterGroup) *IndexController {
 func (a *IndexController) initRouter(g *gin.RouterGroup) {
 	g.GET("/", a.index)
 	g.POST("/login", a.login)
+	g.POST("/passkey/available", a.passkeyAvailable)
+	g.POST("/passkey/begin", a.passkeyBegin)
+	g.POST("/passkey/finish", a.passkeyFinish)
 	g.GET("/logout", a.logout)
 }
 
@@ -133,4 +137,58 @@ func (a *IndexController) logout(c *gin.Context) {
 	}
 	session.ClearSession(c)
 	c.Redirect(http.StatusTemporaryRedirect, c.GetString("base_path"))
+}
+
+func (a *IndexController) passkeyAvailable(c *gin.Context) {
+	usable, registered, style := a.passkeyService.Available(c.Request)
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"usable": usable, "registered": registered, "style": style}})
+}
+
+func (a *IndexController) passkeyBegin(c *gin.Context) {
+	ip := loginClientIp(c)
+	if locked, wait := a.securityService.GuardCheck(ip); locked {
+		c.JSON(http.StatusOK, entity.Msg{Success: false, Msg: I18nWeb(c, "pages.login.toasts.tooManyAttempts"),
+			Obj: gin.H{"locked": true, "retryAfter": int(wait.Seconds()) + 1}})
+		return
+	}
+	options, token, err := a.passkeyService.BeginLogin(c.Request)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.passkey.unavailable"))
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"options": options, "token": token}})
+}
+
+func (a *IndexController) passkeyFinish(c *gin.Context) {
+	ip := loginClientIp(c)
+	if locked, wait := a.securityService.GuardCheck(ip); locked {
+		c.JSON(http.StatusOK, entity.Msg{Success: false, Msg: I18nWeb(c, "pages.login.toasts.tooManyAttempts"),
+			Obj: gin.H{"locked": true, "retryAfter": int(wait.Seconds()) + 1}})
+		return
+	}
+	if err := a.passkeyService.FinishLogin(c.Request, c.Query("token")); err != nil {
+		logger.Infof("passkey login failed from %s: %v", ip, err)
+		obj := gin.H{}
+		if a.securityService.GuardFail(ip) {
+			_, wait := a.securityService.GuardCheck(ip)
+			obj = gin.H{"locked": true, "retryAfter": int(wait.Seconds()) + 1}
+		}
+		c.JSON(http.StatusOK, entity.Msg{Success: false, Msg: I18nWeb(c, "pages.login.passkey.failed"), Obj: obj})
+		return
+	}
+	user, err := a.userService.GetFirstUser()
+	if err != nil || user == nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.passkey.failed"))
+		return
+	}
+	a.securityService.GuardSuccess(ip)
+	timeStr := time.Now().Format("2006-01-02 15:04:05")
+	safeUser := template.HTMLEscapeString(user.Username)
+	logger.Infof("%s logged in with a passkey from %s", safeUser, ip)
+	a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 1)
+	if err := session.SetLoginUser(c, user); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, true, I18nWeb(c, "pages.login.toasts.successLogin"))
 }

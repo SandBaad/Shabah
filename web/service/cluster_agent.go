@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mrand "math/rand"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,16 +46,39 @@ func writeSecret(name string, data []byte) error {
 		return err
 	}
 	tmp := filepath.Join(nodeDir(), name+".tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(nodeDir(), name))
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(nodeDir(), name)); err != nil {
+		return err
+	}
+	if d, err := os.Open(nodeDir()); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 func loadOrCreateNodeKey() (ed25519.PrivateKey, error) {
 	p := filepath.Join(nodeDir(), "key.pem")
-	if b, err := os.ReadFile(p); err == nil {
+	b, err := os.ReadFile(p)
+	if err == nil {
 		return parseEd25519Key(string(b))
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err // never replace a key we merely failed to read
 	}
 	_, k, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -171,13 +195,23 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 
 	var jr joinResponse
 	var errBody map[string]string
-	code2, err := postJSON(ctx, client, base+"/v1/join", joinRequest{Code: code, PublicKey: base64.StdEncoding.EncodeToString(pub)}, &jr)
+	var raw json.RawMessage
+	code2, err := postJSON(ctx, client, base+"/v1/join", joinRequest{Code: code, PublicKey: base64.StdEncoding.EncodeToString(pub)}, &raw)
+	if err == nil {
+		if code2 == http.StatusOK {
+			_ = json.Unmarshal(raw, &jr)
+		} else {
+			_ = json.Unmarshal(raw, &errBody)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("cannot reach the main panel at %s: %w", jc.Addr, err)
 	}
 	if code2 != http.StatusOK {
-		_ = json.Unmarshal(nil, &errBody)
-		return fmt.Errorf("the main panel refused the code (HTTP %d)", code2)
+		if errBody["error"] != "" {
+			return fmt.Errorf("the main panel refused the code: %s", errBody["error"])
+		}
+		return fmt.Errorf("the main panel did not accept the code (HTTP %d), try again", code2)
 	}
 	ch, _ := base64.StdEncoding.DecodeString(jr.Challenge)
 	sig := ed25519.Sign(key, append([]byte(proofDomain), ch...))
@@ -213,6 +247,8 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 			return nil
 		case st == http.StatusForbidden:
 			return fmt.Errorf("the main panel refused this server: %s", pr.Error)
+		default:
+			// 202 pending, 429 busy, 503 temporary trouble: keep waiting
 		}
 		select {
 		case <-ctx.Done():
@@ -223,25 +259,62 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 	return errors.New("no approval within 30 minutes; create a new code and try again")
 }
 
-// LeaveCluster deletes this server's network identity.
-func LeaveCluster() error {
-	return os.RemoveAll(nodeDir())
+// LeaveCluster tells the main panel (best effort) and deletes this server's
+// network identity. confirmed=false means the panel could not be reached:
+// the server must then also be removed there by hand.
+func LeaveCluster() (confirmed bool, err error) {
+	StopNodeAgent()
+	if id := LoadNodeIdentity(); id != nil {
+		if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
+			pool := x509.NewCertPool()
+			if caPEM, e := os.ReadFile(filepath.Join(nodeDir(), "ca.pem")); e == nil {
+				pool.AppendCertsFromPEM(caPEM)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			st, e := postJSON(ctx, clusterClient(pinnedTLS(id.Pin, pool, &pair)), "https://"+id.Addr+"/v1/leave", struct{}{}, nil)
+			cancel()
+			confirmed = e == nil && (st == http.StatusOK || st == http.StatusForbidden)
+		}
+	}
+	return confirmed, os.RemoveAll(nodeDir())
 }
 
 // ---------- heartbeat ----------
 
-var agentOnce sync.Once
+var (
+	agentMu     sync.Mutex
+	agentCancel context.CancelFunc
+)
 
 // StartNodeAgent sends heartbeats if this server joined a network.
+// Calling it again (panel reload) restarts the loop with fresh files.
 func StartNodeAgent() {
 	id := LoadNodeIdentity()
+	agentMu.Lock()
+	defer agentMu.Unlock()
+	if agentCancel != nil {
+		agentCancel()
+		agentCancel = nil
+	}
 	if id == nil {
 		return
 	}
-	agentOnce.Do(func() { go runAgent(id) })
+	ctx, cancel := context.WithCancel(context.Background())
+	agentCancel = cancel
+	go runAgent(ctx, id)
 }
 
-func runAgent(id *NodeIdentity) {
+// StopNodeAgent stops the heartbeat loop.
+func StopNodeAgent() {
+	agentMu.Lock()
+	defer agentMu.Unlock()
+	if agentCancel != nil {
+		agentCancel()
+		agentCancel = nil
+	}
+}
+
+func runAgent(ctx context.Context, id *NodeIdentity) {
 	pair, err := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem"))
 	if err != nil {
 		logger.Warning("server network: cannot load node certificate: ", err)
@@ -267,26 +340,36 @@ func runAgent(id *NodeIdentity) {
 			"goMem":  ms.Sys,
 			"xray":   (&XrayService{}).IsXrayRunning(),
 		})
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		var resp map[string]any
-		st, err := postJSON(ctx, client, url, heartbeatRequest{Version: config.GetVersion(), Info: info}, &resp)
+		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		var resp heartbeatResponse
+		st, err := postJSON(rctx, client, url, heartbeatRequest{Version: config.GetVersion(), Info: info}, &resp)
 		cancel()
 		switch {
-		case err == nil && st == http.StatusOK:
+		case ctx.Err() != nil:
+			return
+		case err == nil && st == http.StatusOK && resp.Status == "ok":
+			if fail >= 3 {
+				logger.Info("server network: main panel reachable again")
+			}
 			fail = 0
-		case err == nil && st == http.StatusForbidden:
+		case err == nil && st == http.StatusForbidden && resp.Status == "revoked":
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
 			return
 		default:
 			fail++
 			if fail == 3 {
-				logger.Warning("server network: cannot reach the main panel: ", err)
+				logger.Warningf("server network: cannot reach the main panel (status %d): %v", st, err)
 			}
 		}
 		wait := 20 * time.Second
 		if fail > 0 {
 			wait = time.Duration(min(fail*10, 120)) * time.Second
 		}
-		time.Sleep(wait)
+		wait += time.Duration(mrand.Int63n(int64(5 * time.Second))) // jitter
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 	}
 }

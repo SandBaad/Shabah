@@ -119,7 +119,7 @@ esac
 wget https://github.com/SandBaad/Shabah/releases/latest/download/x-ui-linux-${XUI_ARCH}.tar.gz
 ```
 
-3. Once the compressed package is downloaded, execute the following commands to install or upgrade x-ui:
+3. Once the compressed package is downloaded, execute the following commands to install or upgrade Shabah:
 
 ```sh
 ARCH=$(uname -m)
@@ -131,15 +131,16 @@ case "${ARCH}" in
   *) XUI_ARCH="amd64" ;;
 esac
 cd /root/
-rm x-ui/ /usr/local/x-ui/ /usr/bin/x-ui -rf
+rm -rf x-ui/ /usr/local/shabah/
 tar zxvf x-ui-linux-${XUI_ARCH}.tar.gz
-chmod +x x-ui/x-ui x-ui/bin/xray-linux-* x-ui/x-ui.sh
-cp x-ui/x-ui.sh /usr/bin/x-ui
-cp -f x-ui/x-ui.service /etc/systemd/system/
-mv x-ui/ /usr/local/
+mv x-ui/x-ui x-ui/shabah
+chmod +x x-ui/shabah x-ui/bin/xray-linux-* x-ui/x-ui.sh
+cp x-ui/x-ui.sh /usr/bin/shabah
+cp -f x-ui/shabah.service /etc/systemd/system/
+mv x-ui/ /usr/local/shabah
 systemctl daemon-reload
-systemctl enable x-ui
-systemctl restart x-ui
+systemctl enable shabah
+systemctl restart shabah
 ```
 
 </details>
@@ -177,7 +178,7 @@ mkdir x-ui && cd x-ui
 docker run -itd \
     -p 54321:54321 -p 443:443 -p 80:80 \
     -e XRAY_VMESS_AEAD_FORCED=false \
-    -v $PWD/db/:/etc/x-ui/ \
+    -v $PWD/db/:/etc/shabah/ \
     -v $PWD/cert/:/root/cert/ \
     --name x-ui --restart=unless-stopped \
     ghcr.io/sandbaad/shabah:latest
@@ -351,7 +352,7 @@ The table below is a quick reference for the same endpoints.
 | XUI_LOG_LEVEL  | `"debug"` \| `"info"` \| `"warn"` \| `"error"` | `"info"`      |
 | XUI_DEBUG      |                   `boolean`                    | `false`       |
 | XUI_BIN_FOLDER |                    `string`                    | `"bin"`       |
-| XUI_DB_FOLDER  |                    `string`                    | `"/etc/x-ui"` |
+| XUI_DB_FOLDER  |                    `string`                    | `"/etc/shabah"` |
 
 </details>
 
@@ -499,7 +500,7 @@ Save your changes and restart the Xray Service
 
 ## Hiding the panel
 
-Run `x-ui access` on the server (also offered at the end of the install):
+Run `shabah access` on the server (also offered at the end of the install):
 
 1. **Hidden, SSH tunnel only (recommended).** The panel listens on 127.0.0.1 only. Open it with `ssh -N -L PORT:127.0.0.1:PORT root@SERVER` (or Termius port forwarding) and browse `http://localhost:PORT`.
 2. **HTTPS domain.** Caddy serves the panel on your domain at a secret path with an automatic certificate; every other request gets a plain 404.
@@ -514,7 +515,7 @@ Turn it on in **Panel Settings → Security**: scan the QR code with your authen
 Lost your phone and your backup codes? On the server, run `x-ui` and choose **Reset Username & Password** (it will ask whether to turn off two-step verification too), or run:
 
 ```sh
-x-ui setting -resetTwoFactor
+shabah setting -resetTwoFactor
 ```
 
 ---
@@ -532,7 +533,7 @@ x-ui setting -resetTwoFactor
 - ورود با اثر انگشت (Passkey) روی دامنه‌ی HTTPS یا localhost
 - ورود دو مرحله‌ای با Google Authenticator یا Aegis، همراه ۱۰ کد پشتیبان یک‌بارمصرف
 - محافظت از ورود: قفل شدن IP بعد از چند رمز یا کد اشتباه، با امکان آزاد کردن دستی
-- مخفی کردن پنل با `x-ui access`: فقط تانل SSH، یا دامنه‌ی HTTPS که بقیه‌ی درخواست‌ها رو ۴۰۴ می‌ده
+- مخفی کردن پنل با `shabah access`: فقط تانل SSH، یا دامنه‌ی HTTPS که بقیه‌ی درخواست‌ها رو ۴۰۴ می‌ده
 - رمزهای اشتباه دیگر در لاگ ثبت نمی‌شوند
 - بدون تبلیغ و بدون لینک حمایت مالی
 
@@ -551,5 +552,12 @@ bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.s
 </div>
 
 ```sh
-x-ui setting -resetTwoFactor
+shabah setting -resetTwoFactor
 ```
+
+## Running next to 3x-ui or another x-ui
+
+Shabah installs as its own service (`shabah`) in `/usr/local/shabah`, keeps its data in `/etc/shabah`, and uses its own Xray API and subscription ports, so it can run on a server that already has 3x-ui or x-ui without touching them. Only make sure the two panels do not use the same inbound ports. Installs from version 1.3.0 and older (which used the `x-ui` name) are moved automatically on update; the `x-ui` command keeps working as a shortcut when no other panel owns it.
+
+The smart firewall never resets ufw. If ufw is already active, Shabah only adds its own ports. If the server runs tunnels (GRE, IPIP, WireGuard) or Docker, Shabah will not turn on a block-everything firewall.
+

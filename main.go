@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -291,22 +292,32 @@ func updateSetting(port int, username string, password string, webBasePath strin
 // nodeCommand handles "x-ui node join|status|leave".
 func nodeCommand(args []string) {
 	if len(args) == 0 {
-		fmt.Println("usage: x-ui node join <code> | status | leave")
+		fmt.Println("usage: shabah node join [code] | status | leave")
 		return
 	}
 	switch args[0] {
 	case "join":
-		if len(args) < 2 {
-			fmt.Println("usage: x-ui node join <code>")
+		code := ""
+		if len(args) >= 2 && args[1] != "-" {
+			code = args[1]
+		} else {
+			// read the code from the terminal or a pipe so it stays out of shell history
+			fmt.Fprint(os.Stderr, "Paste the join code from the main panel: ")
+			line, _ := bufio.NewReader(io.LimitReader(os.Stdin, 4096)).ReadString('\n')
+			code = line
+		}
+		code = strings.TrimSpace(code)
+		if code == "" {
+			fmt.Println("usage: shabah node join [code]   (without a code it is read from the keyboard)")
 			os.Exit(2)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := service.JoinCluster(ctx, args[1], os.Stdout); err != nil {
+		if err := service.JoinCluster(ctx, code, os.Stdout); err != nil {
 			fmt.Println("Join failed:", err)
 			os.Exit(1)
 		}
-		fmt.Println("Restart the panel to start reporting: x-ui restart")
+		fmt.Println("Restart the panel to start reporting: shabah restart")
 	case "status":
 		id := service.LoadNodeIdentity()
 		if id == nil {
@@ -315,13 +326,19 @@ func nodeCommand(args []string) {
 		}
 		fmt.Printf("Name: %s\nRole: %s\nMain panel: %s\nNetwork: %s\n", id.Name, id.Role, id.Addr, id.Cluster)
 	case "leave":
-		if err := service.LeaveCluster(); err != nil {
+		confirmed, err := service.LeaveCluster()
+		if err != nil {
 			fmt.Println("Failed:", err)
 			os.Exit(1)
 		}
-		fmt.Println("This server left the network. Remove it from the main panel too, then run: x-ui restart")
+		if confirmed {
+			fmt.Println("This server left the network and the main panel was told.")
+		} else {
+			fmt.Println("This server left the network locally, but the main panel could not be reached.")
+			fmt.Println("Remove it on the main panel too (Servers page).")
+		}
 	default:
-		fmt.Println("usage: x-ui node join <code> | status | leave")
+		fmt.Println("usage: shabah node join [code] | status | leave")
 	}
 }
 
@@ -342,9 +359,37 @@ func updateListen(listen string) {
 		return
 	}
 	if listen == "" {
-		fmt.Println("Panel now listens on every address (restart x-ui to apply)")
+		fmt.Println("Panel now listens on every address (restart Shabah to apply)")
 	} else {
-		fmt.Println("Panel now listens on", listen, "(restart x-ui to apply)")
+		fmt.Println("Panel now listens on", listen, "(restart Shabah to apply)")
+	}
+}
+
+func updateMisc(subPort int, firewallMode string) {
+	if err := database.InitDB(config.GetDBPath()); err != nil {
+		fmt.Println("Database initialization failed:", err)
+		return
+	}
+	s := service.SettingService{}
+	if subPort > 0 {
+		if subPort > 65535 {
+			fmt.Println("Invalid subscription port:", subPort)
+		} else if err := s.SetSubPort(subPort); err != nil {
+			fmt.Println("Failed to set subscription port:", err)
+		} else {
+			fmt.Println("Subscription port set to", subPort)
+		}
+	}
+	switch firewallMode {
+	case "":
+	case "on", "off":
+		if err := s.SetFirewallManaged(firewallMode == "on"); err != nil {
+			fmt.Println("Failed to change firewall mode:", err)
+		} else {
+			fmt.Println("Automatic firewall rules:", firewallMode)
+		}
+	default:
+		fmt.Println("Use -firewall on or -firewall off")
 	}
 }
 
@@ -498,6 +543,8 @@ func main() {
 	var enabletgbot bool
 	var resetTwoFactor bool
 	var listenIP string
+	var subPort int
+	var firewallMode string
 	var tgbotRuntime string
 	var tgbotproxy string
 	var reset bool
@@ -516,6 +563,8 @@ func main() {
 	settingCmd.StringVar(&tgbotproxy, "tgbotproxy", "", "Set proxy the telegram bot connects through, e.g. socks5://127.0.0.1:1080 ('none' clears it)")
 	settingCmd.BoolVar(&enabletgbot, "enabletgbot", false, "Enable telegram bot notify")
 	settingCmd.StringVar(&listenIP, "listenIP", "", "Address the panel listens on: 127.0.0.1 for SSH-tunnel or reverse-proxy access, 0.0.0.0 for every address")
+	settingCmd.IntVar(&subPort, "subPort", 0, "Set subscription port")
+	settingCmd.StringVar(&firewallMode, "firewall", "", "Let Shabah open and close ufw ports for its inbounds: on or off")
 	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Turn off two-step verification and remove all passkeys (use if your phone is lost)")
 
 	oldUsage := flag.Usage
@@ -575,6 +624,9 @@ func main() {
 		}
 		if listenIP != "" {
 			updateListen(listenIP)
+		}
+		if subPort > 0 || firewallMode != "" {
+			updateMisc(subPort, firewallMode)
 		}
 	case "cert":
 		err := settingCmd.Parse(os.Args[2:])

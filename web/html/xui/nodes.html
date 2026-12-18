@@ -44,6 +44,7 @@
     .nd-role.on { border-color: var(--tm-accent); background: rgba(140, 190, 255, .12); }
     .nd-cmd { direction: ltr; text-align: left; background: #070b11; color: #cfe0f2; border-radius: 14px; padding: 12px;
         font: 12px/1.6 ui-monospace, Menlo, monospace; word-break: break-all; margin-top: 6px; }
+    .nd-code { font-size: 11px; max-height: 92px; overflow: auto; }
     .nd-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--tm-line); font-size: 13px; }
     .nd-row span:first-child { color: var(--tm-muted); }
     .nd-row b { font-weight: 500; color: var(--tm-ink); text-align: end; word-break: break-all; }
@@ -100,6 +101,7 @@
                     </div>
                     <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
                 </div>
+                <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
                 <div class="nd-muted" style="padding:0 6px">{{ i18n "pages.nodes.stageNote" }}</div>
             </div>
         </a-layout-content>
@@ -127,12 +129,18 @@
             </div>
         </template>
         <template v-else>
-            <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.runOnNew" }}</div>
+            <div class="nd-lbl" style="margin-top:0">1 · {{ i18n "pages.nodes.runOnNew" }}</div>
             <div class="nd-cmd">[[ add.invite.command ]]</div>
+            <div class="nd-actions">
+                <a-button icon="copy" @click="copy(add.invite.command)">{{ i18n "pages.nodes.copyCommand" }}</a-button>
+            </div>
+            <div class="nd-lbl">2 · {{ i18n "pages.nodes.pasteCode" }}</div>
+            <div class="nd-cmd nd-code">[[ add.invite.code ]]</div>
             <div class="nd-actions" style="justify-content:space-between;align-items:center">
                 <span class="nd-muted">{{ i18n "pages.nodes.validUntil" }} <b dir="ltr">[[ inviteLeft ]]</b> · {{ i18n "pages.nodes.singleUse" }}</span>
-                <a-button type="primary" icon="copy" @click="copy(add.invite.command)">{{ i18n "copy" }}</a-button>
+                <a-button type="primary" icon="copy" @click="copy(add.invite.code)">{{ i18n "pages.nodes.copyCode" }}</a-button>
             </div>
+            <div class="nd-muted" style="margin-top:10px">{{ i18n "pages.nodes.alreadyShabah" }} <code dir="ltr" style="white-space:nowrap">[[ add.invite.joinCommand ]]</code></div>
             <a-alert type="info" show-icon style="margin-top:14px" message='{{ i18n "pages.nodes.afterRun" }}'></a-alert>
         </template>
     </a-modal>
@@ -148,12 +156,15 @@
             <div class="nd-row" v-if="detail.node.self"><span>{{ i18n "pages.nodes.clusterPort" }}</span><b dir="ltr">[[ view.enabled ? view.port : '—' ]]</b></div>
             <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
             <a-input v-model.trim="detail.name" maxlength="40"></a-input>
-            <div class="nd-lbl">{{ i18n "pages.nodes.role" }}</div>
-            <a-radio-group v-model="detail.role" button-style="solid">
-                <a-radio-button value="entry">{{ i18n "pages.nodes.roleEntry" }}</a-radio-button>
-                <a-radio-button value="exit">{{ i18n "pages.nodes.roleExit" }}</a-radio-button>
-                <a-radio-button value="backup">{{ i18n "pages.nodes.roleBackup" }}</a-radio-button>
-            </a-radio-group>
+            <template v-if="detail.node.self">
+                <div class="nd-lbl">{{ i18n "pages.nodes.role" }}</div>
+                <a-radio-group v-model="detail.role" button-style="solid">
+                    <a-radio-button value="entry">{{ i18n "pages.nodes.roleEntry" }}</a-radio-button>
+                    <a-radio-button value="exit">{{ i18n "pages.nodes.roleExit" }}</a-radio-button>
+                    <a-radio-button value="backup">{{ i18n "pages.nodes.roleBackup" }}</a-radio-button>
+                </a-radio-group>
+            </template>
+            <div v-else class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.roleFixed" }}</div>
             <template v-if="detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
                 <a-input v-model.trim="detail.host" dir="ltr"></a-input>
@@ -183,8 +194,21 @@
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
             clock: Math.floor(Date.now() / 1000),
             timer: null,
+            loadedAt: 0,      // performance.now() of the last good answer
+            tick: 0,          // bumps every second so time-based views refresh
+            seq: 0,
+            inFlight: false,
         },
         computed: {
+            // server time now, estimated from the last answer plus time passed on this device
+            serverNow() {
+                this.tick;
+                return this.view.now + (this.loadedAt ? (performance.now() - this.loadedAt) / 1000 : 0);
+            },
+            stale() {
+                this.tick;
+                return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
+            },
             others() { return this.view.nodes.filter(n => n.status !== 'pending'); },
             pending() { return this.view.nodes.filter(n => n.status === 'pending'); },
             all() {
@@ -235,17 +259,27 @@
         },
         methods: {
             async load() {
-                const msg = await HttpUtil.post('/xui/nodes/list');
-                if (msg.success && msg.obj) {
-                    const hadPending = this.pending.length;
-                    this.view = msg.obj;
-                    this.view.nodes = this.view.nodes || [];
-                    if (this.pending.length > hadPending && this.add.visible && this.add.invite) this.add.visible = false;
+                if (this.inFlight) return;
+                this.inFlight = true;
+                const my = ++this.seq;
+                try {
+                    const msg = await HttpUtil.post('/xui/nodes/list');
+                    if (my !== this.seq || !msg.success || !msg.obj) return;
+                    const view = msg.obj;
+                    view.nodes = view.nodes || [];
+                    this.view = view;
+                    this.loadedAt = performance.now();
+                    // the server we invited showed up: close the code window
+                    const inv = this.add.invite;
+                    if (this.add.visible && inv && view.nodes.some(n => n.status === 'pending' && n.name === inv.name)) this.add.visible = false;
+                } finally {
+                    this.inFlight = false;
                 }
             },
             isOnline(n) {
                 if (n.self) return true;
-                return n.status === 'active' && n.lastSeen && (this.view.now - n.lastSeen) < ONLINE_SECONDS;
+                if (this.stale) return false;
+                return n.status === 'active' && n.lastSeen && (this.serverNow - n.lastSeen) < ONLINE_SECONDS;
             },
             dotClass(n) { return n.status === 'pending' ? 'wait' : (this.isOnline(n) ? 'on' : ''); },
             roleName(r) {
@@ -268,7 +302,7 @@
                 this.add.busy = true;
                 const msg = await HttpUtil.post('/xui/nodes/invite', { name: this.add.name, role: this.add.role, host: this.add.host });
                 this.add.busy = false;
-                if (msg.success) { this.add.invite = msg.obj; this.load(); }
+                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(); }
             },
             openNode(p) {
                 const node = p.self ? { ...p } : this.view.nodes.find(n => n.id === p.id);
@@ -279,7 +313,7 @@
                 const d = this.detail;
                 const msg = d.node.self
                     ? await HttpUtil.post('/xui/nodes/self', { name: d.name, role: d.role, host: d.host })
-                    : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.role });
+                    : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.node.role });
                 if (msg.success) { this.detail.visible = false; this.load(); }
             },
             async approve(n) {
@@ -298,8 +332,10 @@
             this.load();
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
+                this.tick++;
                 if (this.clock % 5 === 0 && !document.hidden) this.load();
             }, 1000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) this.load(); });
         },
         beforeDestroy() { clearInterval(this.timer); },
     });

@@ -165,12 +165,14 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	sessionOptions := sessions.Options{
 		Path:     basePath,
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 	}
 	if sessionMaxAge > 0 {
 		sessionOptions.MaxAge = sessionMaxAge * 60
 	}
 	store.Options(sessionOptions)
-	engine.Use(sessions.Sessions("x-ui", store))
+	engine.Use(sessions.Sessions("shabah", store))
+	engine.Use(middleware.SameOriginGuard(basePath))
 	iplimitSupported := "true"
 	if !s.ipLimitFw.Supported() {
 		iplimitSupported = "false"
@@ -408,6 +410,8 @@ func (s *Server) Start() (err error) {
 
 func (s *Server) Stop() error {
 	s.cancel()
+	service.StopNodeAgent()
+	service.StopClusterServer()
 	s.xrayService.StopXray()
 	if s.ipLimitFw != nil {
 		if err := s.ipLimitFw.Stop(); err != nil {

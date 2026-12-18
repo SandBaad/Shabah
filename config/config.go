@@ -86,7 +86,7 @@ func GetDBFolderPath() string {
 	if runtime.GOOS == "windows" {
 		return getBaseDir()
 	}
-	return "/etc/x-ui"
+	return "/etc/shabah"
 }
 
 func GetDBPath() string {

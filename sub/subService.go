@@ -33,8 +33,14 @@ func NewSubService(showInfo bool, remarkModel string) *SubService {
 	}
 }
 
+// GetSubs renders one subscription. The service is shared by all requests,
+// so each request works on its own copy carrying that request's host.
 func (s *SubService) GetSubs(subId string, host string) ([]string, string, error) {
-	s.address = host
+	r := &SubService{address: host, showInfo: s.showInfo, remarkModel: s.remarkModel}
+	return r.getSubs(subId)
+}
+
+func (s *SubService) getSubs(subId string) ([]string, string, error) {
 	var result []string
 	var header string
 	var traffic xray.ClientTraffic

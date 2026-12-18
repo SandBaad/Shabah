@@ -53,32 +53,54 @@ func (a *NodesController) invite(c *gin.Context) {
 }
 
 func (a *NodesController) approve(c *gin.Context) {
-	f := &nodeForm{}
-	_ = c.ShouldBind(f)
+	f, ok := bindNode(c, true)
+	if !ok {
+		return
+	}
 	err := a.clusterService.Approve(f.ID)
 	jsonMsg(c, I18nWeb(c, "pages.nodes.approved"), err)
 }
 
 func (a *NodesController) remove(c *gin.Context) {
-	f := &nodeForm{}
-	_ = c.ShouldBind(f)
+	f, ok := bindNode(c, true)
+	if !ok {
+		return
+	}
 	err := a.clusterService.Remove(f.ID)
 	jsonMsg(c, I18nWeb(c, "pages.nodes.removed"), err)
 }
 
 func (a *NodesController) update(c *gin.Context) {
-	f := &nodeForm{}
-	_ = c.ShouldBind(f)
+	f, ok := bindNode(c, true)
+	if !ok {
+		return
+	}
 	err := a.clusterService.Rename(f.ID, f.Name, f.Role)
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
 func (a *NodesController) self(c *gin.Context) {
-	f := &nodeForm{}
-	_ = c.ShouldBind(f)
+	f, ok := bindNode(c, false)
+	if !ok {
+		return
+	}
 	err := a.clusterService.SetSelf(f.Name, f.Role)
 	if err == nil && f.Host != "" {
 		err = a.clusterService.SetHost(f.Host)
 	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+// bindNode reads the form and refuses bad input instead of acting on zero values.
+func bindNode(c *gin.Context, needID bool) (*nodeForm, bool) {
+	f := &nodeForm{}
+	if err := c.ShouldBind(f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return nil, false
+	}
+	if needID && f.ID <= 0 {
+		pureJsonMsg(c, http.StatusOK, false, "missing server id")
+		return nil, false
+	}
+	return f, true
 }

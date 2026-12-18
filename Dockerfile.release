@@ -12,5 +12,5 @@ ARG TARGETARCH
 ARG TARGETVARIANT
 COPY ${TARGETARCH}${TARGETVARIANT}/ /app/
 
-VOLUME [ "/etc/x-ui" ]
+VOLUME [ "/etc/shabah" ]
 CMD [ "./x-ui" ]

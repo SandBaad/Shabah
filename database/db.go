@@ -76,6 +76,13 @@ func InitDB(dbPath string) error {
 		&model.Node{},
 		&model.NodeInvite{},
 	)
+	if err == nil {
+		// a removed server's name may be used again: uniqueness only among live servers
+		err = db.Exec("DROP INDEX IF EXISTS idx_nodes_name").Error
+	}
+	if err == nil {
+		err = db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_nodes_live_name ON nodes(name) WHERE status <> 'revoked'").Error
+	}
 	if err != nil {
 		return err
 	}

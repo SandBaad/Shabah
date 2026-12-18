@@ -18,5 +18,5 @@ RUN apk add --no-cache ca-certificates tzdata libcap nftables
 
 COPY --from=builder /app/build/ /app/
 
-VOLUME [ "/etc/x-ui" ]
+VOLUME [ "/etc/shabah" ]
 CMD [ "./x-ui" ]

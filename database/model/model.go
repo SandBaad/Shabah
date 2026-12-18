@@ -205,13 +205,14 @@ type VLESSSettings struct {
 // Node is another Shabah server that joined this panel's network.
 type Node struct {
 	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	Name        string `json:"name" gorm:"uniqueIndex"`
+	Name        string `json:"name"`   // unique among live servers (partial index)
 	Role        string `json:"role"`   // entry, exit, backup
 	Status      string `json:"status"` // pending, active, revoked
 	PublicKey   string `json:"-"`
 	Fingerprint string `json:"fingerprint"`
 	Challenge   string `json:"-"`
 	Serial      string `json:"-"`
+	CertPEM     string `json:"-"` // issued certificate, re-sent if the first reply got lost
 	Address     string `json:"address"`
 	Version     string `json:"version"`
 	Info        string `json:"info"` // last heartbeat, JSON

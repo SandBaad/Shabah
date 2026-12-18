@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/tls"
 	"encoding/base64"
@@ -14,13 +15,75 @@ import (
 	"time"
 
 	"github.com/alireza0/x-ui/config"
+	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 )
 
 var (
-	clusterSrvMu sync.Mutex
-	clusterSrv   *http.Server
+	clusterSrvMu   sync.Mutex
+	clusterSrv     *http.Server
+	clusterCleanup context.CancelFunc
 )
+
+// ---------- request budgets (separate from the admin login guard) ----------
+
+type budget struct {
+	mu     sync.Mutex
+	hits   map[string]*window
+	limit  int
+	period time.Duration
+}
+
+type window struct {
+	start time.Time
+	n     int
+}
+
+func newBudget(limit int, period time.Duration) *budget {
+	return &budget{hits: map[string]*window{}, limit: limit, period: period}
+}
+
+// take records one use for key and reports whether it is still within budget.
+func (b *budget) take(key string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	if len(b.hits) > 10000 { // never grow without bound
+		b.hits = map[string]*window{}
+	}
+	w := b.hits[key]
+	if w == nil || now.Sub(w.start) > b.period {
+		w = &window{start: now}
+		b.hits[key] = w
+	}
+	w.n++
+	return w.n <= b.limit
+}
+
+func (b *budget) exceeded(key string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	w := b.hits[key]
+	return w != nil && time.Since(w.start) <= b.period && w.n >= b.limit
+}
+
+var (
+	joinBudget     = newBudget(20, time.Minute)   // join requests per IP
+	joinFailBudget = newBudget(5, 15*time.Minute) // wrong codes per IP
+	pollBudget     = newBudget(40, time.Minute)   // polls per IP (one every 4 s is 15)
+	globalBudget   = newBudget(600, time.Minute)  // all unauthenticated requests
+)
+
+func tooMany(w http.ResponseWriter, seconds int) {
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"status": "busy"})
+}
+
+func unavailable(w http.ResponseWriter, err error) {
+	logger.Warning("server network: temporary error: ", err)
+	w.Header().Set("Retry-After", "30")
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+}
 
 // StartClusterServer opens the cluster port if the network is enabled.
 // It is safe to call more than once.
@@ -47,6 +110,7 @@ func StartClusterServer() error {
 	mux.HandleFunc("/v1/join", h.join)
 	mux.HandleFunc("/v1/join/poll", h.poll)
 	mux.HandleFunc("/v1/heartbeat", h.heartbeat)
+	mux.HandleFunc("/v1/leave", h.leave)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	srv := &http.Server{
 		Addr:    ":" + strconv.Itoa(cs.Port()),
@@ -68,6 +132,20 @@ func StartClusterServer() error {
 		return err
 	}
 	clusterSrv = srv
+	ctx, cancel := context.WithCancel(context.Background())
+	clusterCleanup = cancel
+	go func() {
+		t := time.NewTicker(5 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				cs.Cleanup()
+			}
+		}
+	}()
 	go func() {
 		if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Warning("server network listener stopped: ", err)
@@ -80,6 +158,10 @@ func StartClusterServer() error {
 func StopClusterServer() {
 	clusterSrvMu.Lock()
 	defer clusterSrvMu.Unlock()
+	if clusterCleanup != nil {
+		clusterCleanup()
+		clusterCleanup = nil
+	}
 	if clusterSrv != nil {
 		_ = clusterSrv.Close()
 		clusterSrv = nil
@@ -104,8 +186,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	body := http.MaxBytesReader(w, r.Body, 16<<10)
-	dec := json.NewDecoder(body)
-	dec.DisallowUnknownFields()
+	dec := json.NewDecoder(body) // unknown fields are ignored so newer nodes can talk to older panels
 	if err := dec.Decode(v); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return false
@@ -132,10 +213,9 @@ type joinResponse struct {
 }
 
 func (h *clusterHandler) join(w http.ResponseWriter, r *http.Request) {
-	sec := &SecurityService{}
 	ip := remoteIP(r)
-	if locked, _ := sec.GuardCheck(ip); locked {
-		http.Error(w, "too many attempts", http.StatusTooManyRequests)
+	if !globalBudget.take("all") || !joinBudget.take(ip) || joinFailBudget.exceeded(ip) {
+		tooMany(w, 60)
 		return
 	}
 	var req joinRequest
@@ -149,9 +229,13 @@ func (h *clusterHandler) join(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := h.cs.Redeem(req.Code, ed25519.PublicKey(pub))
 	if err != nil {
-		sec.GuardFail(ip)
+		if !IsRefusal(err) {
+			unavailable(w, err)
+			return
+		}
+		joinFailBudget.take(ip)
 		logger.Infof("server network: join refused from %s: %v", ip, err)
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusForbidden, map[string]string{"status": "refused", "error": err.Error()})
 		return
 	}
 	logger.Infof("server network: %q (%s) is waiting for approval, fingerprint %s", node.Name, ip, node.Fingerprint)
@@ -172,6 +256,10 @@ type pollResponse struct {
 }
 
 func (h *clusterHandler) poll(w http.ResponseWriter, r *http.Request) {
+	if !globalBudget.take("all") || !pollBudget.take(remoteIP(r)) {
+		tooMany(w, 20)
+		return
+	}
 	var req pollRequest
 	if !readJSON(w, r, &req) {
 		return
@@ -184,8 +272,10 @@ func (h *clusterHandler) poll(w http.ResponseWriter, r *http.Request) {
 	}
 	cert, ca, ok, err := h.cs.Collect(req.NodeID, ed25519.PublicKey(pub), sig)
 	switch {
-	case err != nil:
+	case err != nil && IsRefusal(err):
 		writeJSON(w, http.StatusForbidden, pollResponse{Status: "refused", Error: err.Error()})
+	case err != nil:
+		unavailable(w, err)
 	case !ok:
 		writeJSON(w, http.StatusAccepted, pollResponse{Status: "pending"})
 	default:
@@ -198,23 +288,64 @@ type heartbeatRequest struct {
 	Info    json.RawMessage `json:"info"`
 }
 
-func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
+type heartbeatResponse struct {
+	Status  string `json:"status"` // ok | revoked
+	Name    string `json:"name,omitempty"`
+	Role    string `json:"role,omitempty"`
+	Version string `json:"version,omitempty"`
+}
+
+// verifiedNode returns the node behind the client certificate, or writes
+// the answer itself: 401 without a certificate, 403 only when the server was
+// really removed, 503 when the panel cannot tell right now.
+func (h *clusterHandler) verifiedNode(w http.ResponseWriter, r *http.Request) *nodeRef {
 	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
 		http.Error(w, "client certificate required", http.StatusUnauthorized)
-		return
+		return nil
 	}
 	node, err := h.cs.NodeFromCert(r.TLS.VerifiedChains[0][0])
+	if errors.Is(err, ErrNodeRevoked) {
+		writeJSON(w, http.StatusForbidden, heartbeatResponse{Status: "revoked"})
+		return nil
+	}
 	if err != nil {
-		writeJSON(w, http.StatusForbidden, map[string]string{"status": "revoked"})
+		unavailable(w, err)
+		return nil
+	}
+	return &nodeRef{node}
+}
+
+func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
+	ref := h.verifiedNode(w, r)
+	if ref == nil {
 		return
 	}
 	var req heartbeatRequest
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := h.cs.RecordHeartbeat(node, remoteIP(r), req.Version, req.Info); err != nil {
-		http.Error(w, "storage error", http.StatusInternalServerError)
+	if err := h.cs.RecordHeartbeat(ref.Node, remoteIP(r), req.Version, req.Info); err != nil {
+		unavailable(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "name": node.Name, "role": node.Role, "version": config.GetVersion()})
+	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion()})
 }
+
+func (h *clusterHandler) leave(w http.ResponseWriter, r *http.Request) {
+	ref := h.verifiedNode(w, r)
+	if ref == nil {
+		return
+	}
+	var req struct{}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := h.cs.Leave(ref.Node); err != nil {
+		unavailable(w, err)
+		return
+	}
+	logger.Infof("server network: %q left the network", ref.Name)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "left"})
+}
+
+type nodeRef struct{ *model.Node }

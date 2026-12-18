@@ -76,6 +76,8 @@ var defaultValueMap = map[string]string{
 	"loginStyle":            "passkey-first",
 	"clusterEnable":         "false",
 	"clusterPort":           "0",
+	"xrayApiPort":           "0",
+	"firewallManaged":       "",
 	"clusterHost":           "",
 	"clusterId":             "",
 	"clusterCAKey":          "",
@@ -621,4 +623,42 @@ func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 	}
 
 	return result, nil
+}
+
+// SetSubPort changes the subscription server port.
+func (s *SettingService) SetSubPort(port int) error {
+	return s.setInt("subPort", port)
+}
+
+// FirewallManaged reports whether the owner let Shabah manage ufw rules on
+// this server. Older installs that already carry Shabah's own ufw rules are
+// treated as opted in.
+func (s *SettingService) FirewallManaged() bool {
+	v, _ := s.getString("firewallManaged")
+	switch v {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	on := ufwHasShabahRules()
+	_ = s.setString("firewallManaged", strconv.FormatBool(on))
+	return on
+}
+
+// SetFirewallManaged turns automatic ufw rule management on or off.
+func (s *SettingService) SetFirewallManaged(on bool) error {
+	return s.setString("firewallManaged", strconv.FormatBool(on))
+}
+
+// XrayAPIPort returns this install's private Xray API port. The upstream
+// default (62789) is shared by every x-ui flavour, so two panels on one
+// server would fight over it; each Shabah install picks its own once.
+func (s *SettingService) XrayAPIPort() int {
+	if p, _ := s.getInt("xrayApiPort"); p > 0 {
+		return p
+	}
+	p := pickFreeLocalPort(20000, 40000)
+	_ = s.setInt("xrayApiPort", p)
+	return p
 }

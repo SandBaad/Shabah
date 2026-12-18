@@ -7,6 +7,7 @@ package service
 
 import (
 	"fmt"
+	mrand "math/rand"
 	"net"
 	"os/exec"
 	"regexp"
@@ -85,7 +86,7 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 func (s *FirewallService) Sync() {
 	fwMu.Lock()
 	defer fwMu.Unlock()
-	if !ufwActive() {
+	if !ufwActive() || !(&SettingService{}).FirewallManaged() {
 		return
 	}
 	want, err := s.wantedRules()
@@ -141,4 +142,27 @@ func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
 		stale = append(stale, n)
 	}
 	return have, stale
+}
+
+// ufwHasShabahRules reports whether ufw already carries rules added by Shabah.
+func ufwHasShabahRules() bool {
+	if !ufwActive() {
+		return false
+	}
+	out, err := exec.Command("ufw", "status").CombinedOutput()
+	return err == nil && strings.Contains(string(out), "shabah")
+}
+
+// pickFreeLocalPort returns a random loopback TCP port in [base, base+span)
+// that nothing listens on right now.
+func pickFreeLocalPort(base, span int) int {
+	for i := 0; i < 50; i++ {
+		p := base + mrand.Intn(span)
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+		if err == nil {
+			l.Close()
+			return p
+		}
+	}
+	return base + mrand.Intn(span)
 }

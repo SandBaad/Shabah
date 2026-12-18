@@ -52,6 +52,16 @@ func (s *InboundService) checkPortExist(inbound *model.Inbound, ignoreId int) (b
 	if err != nil {
 		return false, err
 	}
+	// the server network port belongs to Shabah itself
+	if cs := (&ClusterService{}); cs.Enabled() {
+		if cp := cs.Port(); cp > 0 {
+			for _, r := range ports {
+				if r[0] <= cp && cp <= r[1] {
+					return true, nil
+				}
+			}
+		}
+	}
 	db := database.GetDB().Model(model.Inbound{})
 	if listen := inbound.Listen; !(listen == "" || listen == "0.0.0.0" || listen == "::" || listen == "::0") {
 		db = db.Where("listen IN ?", []string{listen, "", "0.0.0.0", "::", "::0"})

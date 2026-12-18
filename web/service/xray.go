@@ -3,7 +3,9 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +130,11 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	err = json.Unmarshal([]byte(templateConfig), xrayConfig)
 	if err != nil {
 		return nil, err
+	}
+
+	// own API port so Shabah can run beside 3x-ui or another x-ui
+	if host, port, err := net.SplitHostPort(xrayConfig.API.Listen); err == nil && port == "62789" {
+		xrayConfig.API.Listen = net.JoinHostPort(host, strconv.Itoa(s.settingService.XrayAPIPort()))
 	}
 
 	err = s.xraySettingService.ensureLocalLogFile(xrayConfig, false)

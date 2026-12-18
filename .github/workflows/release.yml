@@ -26,7 +26,7 @@ on:
       - '**.woff2'
       - 'go.mod'
       - 'go.sum'
-      - 'x-ui.service'
+      - 'shabah.service'
       - 'config/version'
 
 # A push to main only builds artifacts, so a newer push makes the older build
@@ -133,7 +133,7 @@ jobs:
           
           mkdir x-ui
           cp xui-release x-ui/
-          cp x-ui.service x-ui/
+          cp shabah.service x-ui/
           cp x-ui.sh x-ui/
           mv x-ui/xui-release x-ui/x-ui
           mkdir x-ui/bin

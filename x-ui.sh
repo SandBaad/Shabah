@@ -123,13 +123,17 @@ uninstall() {
         fi
         return 0
     fi
-    systemctl stop x-ui
-    systemctl disable x-ui
-    rm /etc/systemd/system/x-ui.service -f
+    systemctl stop shabah
+    systemctl disable shabah
+    rm /etc/systemd/system/shabah.service -f
     systemctl daemon-reload
     systemctl reset-failed
-    rm /etc/x-ui/ -rf
-    rm /usr/local/x-ui/ -rf
+    rm /etc/shabah/ -rf
+    rm /usr/local/shabah/ -rf
+    if [[ -L /usr/bin/x-ui && "$(readlink -f /usr/bin/x-ui)" == "/usr/bin/shabah" ]]; then
+        rm -f /usr/bin/x-ui
+    fi
+    rm -f /usr/bin/shabah
     echo -e "\nUninstalled Successfully."
     echo ""
     echo -e "If you need to install this panel again, you can use below command:"
@@ -153,14 +157,14 @@ reset_user() {
     [[ -z $config_account ]] && config_account=$(gen_random_string 10)
     read -rp "Please set the login password [default is a random password]: " config_password
     [[ -z $config_password ]] && config_password=$(gen_random_string 18)
-    /usr/local/x-ui/x-ui setting -username "${config_account}" -password "${config_password}"
+    /usr/local/shabah/shabah setting -username "${config_account}" -password "${config_password}"
     
     echo -e "Panel login username has been reset to: ${green} ${config_account} ${plain}"
     echo -e "Panel login password has been reset to: ${green} ${config_password} ${plain}"
-    echo -e "${green} Please use the new login username and password to access the X-UI panel. Also remember them! ${plain}"
+    echo -e "${green} Please use the new login username and password to access the Shabah panel. Also remember them! ${plain}"
     confirm "Also turn off two-step verification (use this if you lost your authenticator app)?" "n"
     if [[ $? == 0 ]]; then
-        /usr/local/x-ui/x-ui setting -resetTwoFactor
+        /usr/local/shabah/shabah setting -resetTwoFactor
     fi
 
     confirm_restart
@@ -184,7 +188,7 @@ reset_webbasepath() {
     config_webBasePath=$(gen_random_string 10)
 
     # Apply the new web base path setting
-    /usr/local/x-ui/x-ui setting -webBasePath "${config_webBasePath}" >/dev/null 2>&1
+    /usr/local/shabah/shabah setting -webBasePath "${config_webBasePath}" >/dev/null 2>&1
 
     echo -e "Web base path has been reset to: ${green}${config_webBasePath}${plain}"
     echo -e "${green}Please use the new web base path to access the panel.${plain}"
@@ -199,13 +203,13 @@ reset_config() {
         fi
         return 0
     fi
-    /usr/local/x-ui/x-ui setting -reset
+    /usr/local/shabah/shabah setting -reset
     echo -e "All panel settings have been reset to default. Please restart the panel now, and use the default ${green}54321${plain} Port to Access the web Panel"
     confirm_restart
 }
 
 check_config() {
-    info=$(/usr/local/x-ui/x-ui setting -show true)
+    info=$(/usr/local/shabah/shabah setting -show true)
     if [[ $? != 0 ]]; then
         LOGE "Get current settings error, please check logs"
         show_menu
@@ -214,7 +218,7 @@ check_config() {
 }
 
 get_uri() {
-    info=$(/usr/local/x-ui/x-ui uri)
+    info=$(/usr/local/shabah/shabah uri)
     if [[ $? != 0 ]]; then
         LOGE "Get current uri error"
         show_menu
@@ -232,7 +236,7 @@ set_port() {
         LOGD "Cancelled"
         before_show_menu
     else
-        /usr/local/x-ui/x-ui setting -port ${port}
+        /usr/local/shabah/shabah setting -port ${port}
         echo -e "The port is set, Please restart the panel now, and use the new port ${green}${port}${plain} to access web panel"
         confirm_restart
     fi
@@ -244,11 +248,11 @@ start() {
         echo ""
         LOGI "Panel is running, No need to start again, If you need to restart, please select restart"
     else
-        systemctl start x-ui
+        systemctl start shabah
         sleep 2
         check_status
         if [[ $? == 0 ]]; then
-            LOGI "x-ui Started Successfully"
+            LOGI "Shabah Started Successfully"
         else
             LOGE "panel Failed to start, Probably because it takes longer than two seconds to start, Please check the log information later"
         fi
@@ -265,11 +269,11 @@ stop() {
         echo ""
         LOGI "Panel stopped, No need to stop again!"
     else
-        systemctl stop x-ui
+        systemctl stop shabah
         sleep 2
         check_status
         if [[ $? == 1 ]]; then
-            LOGI "x-ui and xray stopped successfully"
+            LOGI "Shabah and xray stopped successfully"
         else
             LOGE "Panel stop failed, Probably because the stop time exceeds two seconds, Please check the log information later"
         fi
@@ -281,11 +285,11 @@ stop() {
 }
 
 restart() {
-    systemctl restart x-ui
+    systemctl restart shabah
     sleep 2
     check_status
     if [[ $? == 0 ]]; then
-        LOGI "x-ui and xray Restarted successfully"
+        LOGI "Shabah and xray Restarted successfully"
     else
         LOGE "Panel restart failed, Probably because it takes longer than two seconds to start, Please check the log information later"
     fi
@@ -295,7 +299,7 @@ restart() {
 }
 
 restart_xray() {
-    systemctl reload x-ui
+    systemctl reload shabah
     LOGI "xray-core Restart signal sent successfully, Please check the log information to confirm whether xray restarted successfully"
     sleep 2
     show_xray_status
@@ -305,18 +309,18 @@ restart_xray() {
 }
 
 status() {
-    systemctl status x-ui -l
+    systemctl status shabah -l
     if [[ $# == 0 ]]; then
         before_show_menu
     fi
 }
 
 enable() {
-    systemctl enable x-ui
+    systemctl enable shabah
     if [[ $? == 0 ]]; then
-        LOGI "x-ui Set to boot automatically on startup successfully"
+        LOGI "Shabah Set to boot automatically on startup successfully"
     else
-        LOGE "x-ui Failed to set Autostart"
+        LOGE "Shabah Failed to set Autostart"
     fi
 
     if [[ $# == 0 ]]; then
@@ -325,11 +329,11 @@ enable() {
 }
 
 disable() {
-    systemctl disable x-ui
+    systemctl disable shabah
     if [[ $? == 0 ]]; then
-        LOGI "x-ui Autostart Cancelled successfully"
+        LOGI "Shabah Autostart Cancelled successfully"
     else
-        LOGE "x-ui Failed to cancel autostart"
+        LOGE "Shabah Failed to cancel autostart"
     fi
 
     if [[ $# == 0 ]]; then
@@ -348,7 +352,7 @@ show_log() {
         return
         ;;
     1)
-        journalctl -u x-ui -e --no-pager -f -p debug
+        journalctl -u shabah -e --no-pager -f -p debug
         if [[ $# == 0 ]]; then
         before_show_menu
         fi
@@ -366,23 +370,23 @@ show_log() {
 }
 
 update_shell() {
-    wget -O /usr/bin/x-ui -N --no-check-certificate https://github.com/SandBaad/Shabah/raw/main/x-ui.sh
+    wget -O /usr/bin/shabah -N --no-check-certificate https://github.com/SandBaad/Shabah/raw/main/x-ui.sh
     if [[ $? != 0 ]]; then
         echo ""
         LOGE "Failed to download script, Please check whether the machine can connect Github"
         before_show_menu
     else
-        chmod +x /usr/bin/x-ui
+        chmod +x /usr/bin/shabah
         LOGI "Upgrade script succeeded, Please rerun the script" && exit 0
     fi
 }
 
 # 0: running, 1: not running, 2: not installed
 check_status() {
-    if [[ ! -f /etc/systemd/system/x-ui.service ]]; then
+    if [[ ! -f /etc/systemd/system/shabah.service ]]; then
         return 2
     fi
-    temp=$(systemctl status x-ui | grep Active | awk '{print $3}' | cut -d "(" -f2 | cut -d ")" -f1)
+    temp=$(systemctl status shabah | grep Active | awk '{print $3}' | cut -d "(" -f2 | cut -d ")" -f1)
     if [[ x"${temp}" == x"running" ]]; then
         return 0
     else
@@ -391,7 +395,7 @@ check_status() {
 }
 
 check_enabled() {
-    temp=$(systemctl is-enabled x-ui)
+    temp=$(systemctl is-enabled shabah)
     if [[ x"${temp}" == x"enabled" ]]; then
         return 0
     else
@@ -574,7 +578,7 @@ ssl_cert_issue_main() {
                 local webKeyFile="/root/cert/${domain}/privkey.pem"
 
                 if [[ -f "${webCertFile}" && -f "${webKeyFile}" ]]; then
-                    /usr/local/x-ui/x-ui cert -webCert "$webCertFile" -webCertKey "$webKeyFile"
+                    /usr/local/shabah/shabah cert -webCert "$webCertFile" -webCertKey "$webKeyFile"
                     echo "Panel paths set for domain: $domain"
                     echo "  - Certificate File: $webCertFile"
                     echo "  - Private Key File: $webKeyFile"
@@ -709,7 +713,7 @@ ssl_cert_issue() {
         local webKeyFile="/root/cert/${domain}/privkey.pem"
 
         if [[ -f "$webCertFile" && -f "$webKeyFile" ]]; then
-            /usr/local/x-ui/x-ui cert -webCert "$webCertFile" -webCertKey "$webKeyFile"
+            /usr/local/shabah/shabah cert -webCert "$webCertFile" -webCertKey "$webKeyFile"
             LOGI "Panel paths set for domain: $domain"
             LOGI "  - Certificate File: $webCertFile"
             LOGI "  - Private Key File: $webKeyFile"
@@ -823,8 +827,23 @@ detect_public_listeners() {
     }' | sort -u | sort -t/ -k1,1n
 }
 
+# Servers that already run tunnels or containers get no host firewall from us:
+# a default-deny policy could cut GRE/IPIP/WireGuard or Docker traffic.
+other_network_tools() {
+    local found=""
+    ip -d link show 2>/dev/null | grep -Eq '\b(gre|gretap|ipip|sit|ip6tnl|vxlan|wireguard)\b' && found+=" tunnels"
+    command -v docker &>/dev/null && found+=" docker"
+    echo "$found"
+}
+
 smart_firewall() {
     if ! command -v ufw &>/dev/null; then
+        local others=$(other_network_tools)
+        if [[ -n "$others" ]]; then
+            echo -e "${yellow}ufw is not installed and this server also runs:${others}.${plain}"
+            echo -e "${yellow}Shabah will not install a host firewall here, so nothing else gets cut off.${plain}"
+            return 0
+        fi
         echo -e "${yellow}Installing ufw...${plain}"
         if command -v apt-get &>/dev/null; then apt-get update -qq && apt-get install -y -qq ufw
         elif command -v dnf &>/dev/null; then dnf install -y -q ufw
@@ -832,8 +851,29 @@ smart_firewall() {
         else echo -e "${red}Could not install ufw on this system.${plain}"; return 1; fi
     fi
 
+    local panel_port=$(/usr/local/shabah/shabah setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
+
+    # ufw already on: someone else owns the policy. Only add Shabah's own ports.
+    if ufw status 2>/dev/null | grep -q "Status: active"; then
+        echo -e "${green}ufw is already active on this server.${plain} Its policy and other rules stay as they are."
+        echo -e "Shabah will only open its own panel port and the ports of its inbounds (rules marked 'shabah')."
+        confirm "Let Shabah manage its own ports in ufw?" "y" || return 0
+        [[ -n "$panel_port" ]] && ufw allow "$panel_port/tcp" comment "shabah: panel" >/dev/null
+        /usr/local/shabah/shabah setting -firewall on >/dev/null
+        systemctl restart shabah 2>/dev/null
+        echo -e "${green}Done.${plain} Turn it off any time with: ${green}shabah setting -firewall off${plain} (in the menu: firewall)"
+        return 0
+    fi
+
+    local others=$(other_network_tools)
+    if [[ -n "$others" ]]; then
+        echo -e "${yellow}This server also runs:${others}.${plain}"
+        echo -e "${yellow}Turning on a block-everything firewall here could cut that traffic, so Shabah will not do it.${plain}"
+        echo -e "If you manage ufw yourself, turn it on first and run this again: Shabah will then only add its own ports."
+        return 0
+    fi
+
     local ssh_ports=$(detect_ssh_ports)
-    local panel_port=$(/usr/local/x-ui/x-ui setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
     declare -A keep
     local p
     for p in $ssh_ports; do keep["$p/tcp"]="ssh"; done
@@ -859,7 +899,7 @@ smart_firewall() {
     fi
     confirm "Apply this firewall now?" "y" || return 0
 
-    ufw --force reset >/dev/null
+    # no reset: existing rules are kept, ufw is simply off right now
     ufw default deny incoming >/dev/null
     ufw default allow outgoing >/dev/null
     for p in "${!keep[@]}"; do ufw allow "$p" comment "shabah: ${keep[$p]}" >/dev/null; done
@@ -870,7 +910,7 @@ smart_firewall() {
         ufw allow "${p/-/:}/udp" comment "shabah: extra" >/dev/null
     done
 
-    # safety net: turn the firewall off again unless the admin confirms
+    # safety net: ufw was off before, so turning it off again restores the old state
     (sleep 75; ufw --force disable >/dev/null 2>&1) &
     local guard=$!
     ufw --force enable >/dev/null
@@ -879,8 +919,9 @@ smart_firewall() {
     read -t 60 -p "Type yes within 60 seconds to keep it (otherwise it turns off by itself): " ok
     if [[ "$ok" == "yes" ]]; then
         kill $guard 2>/dev/null
+        /usr/local/shabah/shabah setting -firewall on >/dev/null
         echo -e "${green}Done. Firewall kept.${plain}"
-        systemctl restart x-ui 2>/dev/null   # re-sync inbound ports
+        systemctl restart shabah 2>/dev/null   # re-sync inbound ports
     else
         echo
         echo -e "${yellow}No confirmation. The firewall will turn off in a few seconds; nothing is locked.${plain}"
@@ -889,7 +930,7 @@ smart_firewall() {
 
 # ---------- Panel access: public IP, SSH tunnel only, or HTTPS domain ----------
 panel_info() {
-    /usr/local/x-ui/x-ui setting -show true 2>/dev/null
+    /usr/local/shabah/shabah setting -show true 2>/dev/null
 }
 panel_port() { panel_info | awk '/^port:/{print $2}'; }
 panel_path() { panel_info | awk '/^webBasePath:/{print $2}'; }
@@ -919,16 +960,16 @@ caddy_ensure() {
 }
 
 access_public() {
-    /usr/local/x-ui/x-ui setting -listenIP 0.0.0.0 >/dev/null
-    systemctl restart x-ui
+    /usr/local/shabah/shabah setting -listenIP 0.0.0.0 >/dev/null
+    systemctl restart shabah
     local port=$(panel_port) path=$(panel_path)
     echo -e "${yellow}The panel is now reachable from the internet:${plain} http://$(server_ip):${port}${path}"
     echo -e "${yellow}Anyone can see the login page. Prefer the SSH tunnel or domain mode.${plain}"
 }
 
 access_private() {
-    /usr/local/x-ui/x-ui setting -listenIP 127.0.0.1 >/dev/null
-    systemctl restart x-ui
+    /usr/local/shabah/shabah setting -listenIP 127.0.0.1 >/dev/null
+    systemctl restart shabah
     local port=$(panel_port) path=$(panel_path) ip=$(server_ip)
     local sshport=$(detect_ssh_ports 2>/dev/null | awk '{print $1}')
     [[ -z "$sshport" ]] && sshport=22
@@ -940,7 +981,7 @@ access_private() {
     echo -e "  In Termius: Port Forwarding > Local, local port ${port}, destination 127.0.0.1:${port}, host ${ip}"
     echo -e "  Passkeys work on http://localhost:${port} too."
     echo
-    echo -e "${yellow}To make it public again later, run on the server: x-ui access${plain}"
+    echo -e "${yellow}To make it public again later, run on the server: shabah access${plain}"
 }
 
 access_domain() {
@@ -960,7 +1001,7 @@ access_domain() {
     local port=$(panel_port) path=$(panel_path)
     if [[ -z "$path" || "$path" == "/" ]]; then
         path="/$(tr -dc 'a-z0-9' </dev/urandom | head -c 18)/"
-        /usr/local/x-ui/x-ui setting -webBasePath "$path" >/dev/null
+        /usr/local/shabah/shabah setting -webBasePath "$path" >/dev/null
     fi
     [[ "$path" != */ ]] && path="${path}/"
 
@@ -970,7 +1011,7 @@ access_domain() {
         echo -e "Your previous Caddyfile was saved as ${cf}.before-shabah"
     fi
     cat > "$cf" <<CADDY
-# managed by shabah (x-ui access)
+# managed by shabah (shabah access)
 ${domain} {
 	encode gzip
 	@panel path ${path}*
@@ -989,8 +1030,8 @@ CADDY
         ufw allow 80/tcp comment "shabah: https certificate" >/dev/null
         ufw allow 443/tcp comment "shabah: panel https" >/dev/null
     fi
-    /usr/local/x-ui/x-ui setting -listenIP 127.0.0.1 >/dev/null
-    systemctl restart x-ui
+    /usr/local/shabah/shabah setting -listenIP 127.0.0.1 >/dev/null
+    systemctl restart shabah
     systemctl enable caddy >/dev/null 2>&1
     if ! caddy validate --config "$cf" >/dev/null 2>&1 || ! systemctl restart caddy; then
         echo -e "${red}Caddy did not start. Check: journalctl -u caddy -n 50${plain}"
@@ -1023,7 +1064,8 @@ firewall_menu() {
     echo -e "${green}\t5.${plain} Install Firewall & open ports manually"
     echo -e "${green}\t2.${plain} Allowed List"
     echo -e "${green}\t3.${plain} Delete Ports from List"
-    echo -e "${green}\t4.${plain} Disable Firewall"
+    echo -e "${green}\t4.${plain} Turn ufw off completely"
+    echo -e "${green}\t6.${plain} Stop Shabah from changing ufw (keeps current rules)"
     echo -e "${green}\t0.${plain} Back to Main Menu"
     read -p "Choose an option: " choice
     case "$choice" in
@@ -1044,6 +1086,9 @@ firewall_menu() {
         ;;
     4)
         sudo ufw disable
+        ;;
+    6)
+        /usr/local/shabah/shabah setting -firewall off
         ;;
     *) echo "Invalid choice" ;;
     esac
@@ -1066,7 +1111,7 @@ open_ports() {
         for p in $(detect_ssh_ports); do ufw allow "${p}/tcp"; done
         ufw allow http
         ufw allow https
-        local pp=$(/usr/local/x-ui/x-ui setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
+        local pp=$(/usr/local/shabah/shabah setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
         [[ -n "$pp" ]] && ufw allow "${pp}/tcp"
 
         # Enable the firewall
@@ -1216,7 +1261,7 @@ enable_bbr() {
 }
 
 update_geo() {
-    cd /usr/local/x-ui/bin
+    cd /usr/local/shabah/bin
     echo -e "${green}\t1.${plain} Update Geofiles [Recommended choice] "
     echo -e "${green}\t2.${plain} Download from optional jsDelivr CDN "
     echo -e "${green}\t0.${plain} Back To Main Menu "
@@ -1287,32 +1332,32 @@ run_speedtest() {
 }
 
 show_usage() {
-    echo "X-UI Control Menu Usage"
+    echo "Shabah Control Menu Usage"
     echo "------------------------------------------"
     echo "SUBCOMMANDS:"
-    echo "x-ui              - Admin Management Script"
-    echo "x-ui start        - Start"
-    echo "x-ui stop         - Stop"
-    echo "x-ui restart      - Restart"
-    echo "x-ui restart-xray - Restart xray-core"
-    echo "x-ui status       - Current Status"
-    echo "x-ui settings     - Current Settings"
-    echo "x-ui enable       - Enable Autostart on OS Startup"
-    echo "x-ui disable      - Disable Autostart on OS Startup"
-    echo "x-ui log          - Check Logs"
-    echo "x-ui update       - Update"
-    echo "x-ui install      - Install"
-    echo "x-ui uninstall    - Uninstall"
-    echo "x-ui firewall     - Smart firewall (close unused ports)"
-    echo "x-ui access       - Hide the panel, use a domain, or make it public"
-    echo "x-ui node         - Join a server network: node join <code> | status | leave"
-    echo "x-ui help         - Control Menu Usage"
+    echo "shabah              - Admin Management Script"
+    echo "shabah start        - Start"
+    echo "shabah stop         - Stop"
+    echo "shabah restart      - Restart"
+    echo "shabah restart-xray - Restart xray-core"
+    echo "shabah status       - Current Status"
+    echo "shabah settings     - Current Settings"
+    echo "shabah enable       - Enable Autostart on OS Startup"
+    echo "shabah disable      - Disable Autostart on OS Startup"
+    echo "shabah log          - Check Logs"
+    echo "shabah update       - Update"
+    echo "shabah install      - Install"
+    echo "shabah uninstall    - Uninstall"
+    echo "shabah firewall     - Smart firewall (close unused ports)"
+    echo "shabah access       - Hide the panel, use a domain, or make it public"
+    echo "shabah node         - Join a server network: node join <code> | status | leave"
+    echo "shabah help         - Control Menu Usage"
     echo "------------------------------------------"
 }
 
 show_menu() {
     echo -e "
-  ${green}X-UI Admin Management Script ${plain}
+  ${green}Shabah Admin Management Script ${plain}
 ————————————————
   ${green}0.${plain} Exit 
 ————————————————
@@ -1473,7 +1518,7 @@ if [[ $# > 0 ]]; then
         check_install 0 && smart_firewall
         ;;
     "node")
-        check_install 0 && /usr/local/x-ui/x-ui node "${@:2}" && [[ "$2" == "join" || "$2" == "leave" ]] && restart 0
+        check_install 0 && /usr/local/shabah/shabah node "${@:2}" && [[ "$2" == "join" || "$2" == "leave" ]] && restart 0
         ;;
     "access")
         if check_install 0; then

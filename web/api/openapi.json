@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "x-ui panel API",
+    "title": "Shabah panel API",
     "version": "1.0.0",
-    "description": "The JSON API behind the x-ui panel, the same one the web UI calls.\n\n**Base URL.** Every path below is relative to the panel's own base path. With a panel on `https://example.com:2053/mypanel/`, the inbound list is at `https://example.com:2053/mypanel/xui/API/inbounds/`.\n\n**Authentication.** Post your credentials to `{basePath}login`, keep the `x-ui` cookie it returns and send it with every later call. There is no API token.\n\n**Errors.** Almost every endpoint answers HTTP 200 with `{success, msg, obj}`; check `success` rather than the status code. Only an unauthenticated request returns 401.",
+    "description": "The JSON API behind the Shabah panel, the same one the web UI calls.\n\n**Base URL.** Every path below is relative to the panel's own base path. With a panel on `https://example.com:2053/mypanel/`, the inbound list is at `https://example.com:2053/mypanel/xui/API/inbounds/`.\n\n**Authentication.** Post your credentials to `{basePath}login`, keep the `shabah` cookie it returns and send it with every later call. There is no API token.\n\n**Errors.** Almost every endpoint answers HTTP 200 with `{success, msg, obj}`; check `success` rather than the status code. Only an unauthenticated request returns 401.",
     "license": {
       "name": "GPL-3.0"
     }
@@ -49,7 +49,7 @@
           "Session"
         ],
         "summary": "Log in and receive the session cookie",
-        "description": "Every other endpoint requires the `x-ui` cookie this returns. Send the credentials as a form post or JSON and keep the cookie for subsequent calls. Note this path sits directly under the panel base path, not under the API group.",
+        "description": "Every other endpoint requires the `shabah` cookie this returns. Send the credentials as a form post or JSON and keep the cookie for subsequent calls. Note this path sits directly under the panel base path, not under the API group.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2577,7 +2577,7 @@
       "sessionCookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "x-ui",
+        "name": "shabah",
         "description": "the cookie returned by POST {basePath}login"
       }
     },

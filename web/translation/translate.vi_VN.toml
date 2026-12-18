@@ -138,6 +138,7 @@
 "importDatabase" = "Khôi phục"
 
 [pages.inbounds]
+"selectDate" = "Select date"
 "authentication" = "Authentication"
 "title" = "Điểm vào (Inbounds)"
 "totalUsage" = "Tổng sử dụng"
@@ -1054,7 +1055,7 @@
 "unblock" = "Unblock"
 "noBlocks" = "No blocked addresses"
 "save" = "Save"
-"recovery" = "Lost your phone? Run x-ui on the server and choose Reset Username and Password, or run: x-ui setting -resetTwoFactor"
+"recovery" = "Lost your phone? Run x-ui on the server and choose Reset Username and Password, or run: shabah setting -resetTwoFactor"
 
 [pages.settings.security.toasts]
 "enabled" = "Two-step verification is on"

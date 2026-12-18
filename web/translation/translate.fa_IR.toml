@@ -138,6 +138,7 @@
 "importDatabase" = "بازیابی"
 
 [pages.inbounds]
+"selectDate" = "انتخاب تاریخ"
 "authentication" = "احراز هویت"
 "title" = "کاربران"
 "totalUsage" = "‌‌‌مصرف کل"
@@ -302,7 +303,7 @@
 "last" = "تا"
 "prefix" = "پیشوند"
 "postfix" = "پسوند"
-"delayedStart" = "شروع‌پس‌از‌اولین‌استفاده"
+"delayedStart" = "شروع پس از اولین استفاده"
 "expireDays" = "مدت زمان"
 "days" = "(روز)"
 "renew" = "تمدید خودکار"
@@ -1054,7 +1055,7 @@
 "unblock" = "آزاد کردن"
 "noBlocks" = "هیچ آدرسی قفل نشده"
 "save" = "ذخیره"
-"recovery" = "گوشی را گم کردید؟ روی سرور x-ui را اجرا کنید و Reset Username and Password را بزنید، یا اجرا کنید: x-ui setting -resetTwoFactor"
+"recovery" = "گوشی را گم کردید؟ روی سرور این دستور را اجرا کنید: shabah setting -resetTwoFactor"
 
 [pages.settings.security.toasts]
 "enabled" = "ورود دو مرحله‌ای روشن شد"

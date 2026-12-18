@@ -1,4 +1,18 @@
 {{define "js"}}
+<script>
+    // Persian pages: let every text field pick its direction from its own content
+    // (and placeholder), so IPs, paths and lists are never shown backwards.
+    (function () {
+        if (!document.documentElement.classList.contains('is-rtl')) return;
+        const sel = 'input:not([dir]):not([type=checkbox]):not([type=radio]), textarea:not([dir])';
+        const fix = root => { if (root.matches && root.matches(sel)) root.setAttribute('dir', 'auto');
+            if (root.querySelectorAll) root.querySelectorAll(sel).forEach(e => e.setAttribute('dir', 'auto')); };
+        new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && fix(n))))
+            .observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', () => fix(document));
+    })();
+</script>
+
 <script src="{{ .base_path }}assets/vue/vue.min.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/moment/moment.min.js"></script>
 <script src="{{ .base_path }}assets/ant-design-vue@1.7.8/antd.min.js"></script>

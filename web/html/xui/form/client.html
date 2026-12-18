@@ -206,7 +206,7 @@
                 <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-date-picker :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss"
+        <a-date-picker :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss" placeholder='{{ i18n "pages.inbounds.selectDate" }}' 
                         :dropdown-class-name="themeSwitcher.currentTheme"
                         v-model="client._expiryTime"></a-date-picker>
         <a-tag color="red" v-if="isEdit && isExpiry">Expired</a-tag>

@@ -1317,9 +1317,17 @@ textarea.ant-input {
     color: var(--tm-bad) !important;
 }
 
+/* tags coloured by code (usage, expiry): neutral chip, readable text; red and orange keep their meaning */
 .ant-tag-has-color[style*="background-color"] {
-    color: #fff !important;
+    color: var(--tm-ink) !important;
 }
+.ant-tag-has-color[style*="rgb(224, 65, 65)"], .ant-tag-has-color[style*="#e04141"] {
+    background: var(--tm-bad-bg) !important; color: var(--tm-bad) !important;
+}
+.ant-tag-has-color[style*="rgb(243, 123, 36)"], .ant-tag-has-color[style*="#f37b24"] {
+    background: color-mix(in srgb, #f37b24 16%, transparent) !important; color: #c25a0c !important;
+}
+.dark .ant-tag-has-color[style*="rgb(243, 123, 36)"], .dark .ant-tag-has-color[style*="#f37b24"] { color: #ffb27a !important; }
 
 /* ---------- Badges ---------- */
 
@@ -2836,7 +2844,7 @@ input[type="password"]:not(:placeholder-shown) {
     .ant-input, .ant-input-number-input, textarea.ant-input { font-size: 16px !important; }
 }
 /* Persian text fields start at the right, next to their icon */
-.is-rtl .ant-input:not([dir="ltr"]) { direction: rtl; text-align: right; }
+.is-rtl .ant-input:not([dir="ltr"]) { text-align: right; }
 .is-rtl .ant-input:not([dir="ltr"])::placeholder { text-align: right; }
 /* settings rows: the field sits under its text, full width, until the two-column desktop layout */
 @media (max-width: 1199px) {
@@ -2863,3 +2871,37 @@ input[type="password"]:not(:placeholder-shown) {
 #content-layout .ant-table-row-expand-icon { margin: 0 8px !important; vertical-align: middle; }
 /* rows inside one list item stack instead of sitting side by side */
 #content-layout .ant-list-item > .ant-row { width: 100%; }
+
+/* ===== Full audit fixes ===== */
+/* tabs in Persian: the sliding strip of panels must stay left-to-right, or every tab but the first slides off screen */
+.is-rtl .ant-tabs-content { direction: ltr; }
+.is-rtl .ant-tabs-content > .ant-tabs-tabpane { direction: rtl; }
+/* Latin values and placeholders (IPs, paths, lists) keep their own order inside right-aligned fields */
+/* fields get dir="auto" from js.html, so Latin values and placeholders keep their order */
+/* logs and the API page are English: always left to right */
+.log-view { direction: ltr !important; text-align: left !important; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; }
+.is-rtl .api-page .ant-card, .is-rtl .api-page .ant-collapse { direction: ltr; text-align: left; }
+.api-page code { overflow-wrap: anywhere; white-space: normal; }
+/* forms in windows: number fields fill the row, with their unit (GB) beside them */
+.ant-modal .ant-form-item-children:has(> .ant-input-number) { display: flex; align-items: center; gap: 8px; }
+.ant-modal .ant-form-item-children > .ant-input-number { flex: 1; width: auto !important; min-width: 0; }
+.ant-modal .ant-form-item-control .ant-input-number { width: 100%; }
+.ant-modal .ant-calendar-picker { width: 100% !important; }
+/* the panel strip moves with margin-left, which an RTL parent ignores; keep the tabs box LTR and only the bar RTL */
+.is-rtl .ant-tabs { direction: ltr; }
+.is-rtl .ant-tabs > .ant-tabs-bar { direction: rtl; }
+.is-rtl .ant-form-item-label { text-align: right; }
+.is-rtl .ant-form-vertical .ant-form-item-label, .is-rtl .ant-col-24.ant-form-item-label { text-align: right; }
+/* numbers with units ("1.22 GB / 7.84 GB", "94.42 MB") keep their order in Persian */
+.is-rtl #app :is(b, strong, small, em, .ant-tag, .tm-chip, .tm-legend span, .tm-host),
+.is-rtl .ant-modal :is(b, strong, small, .ant-tag),
+.is-rtl .ant-popover :is(b, strong, small, .ant-tag, td, span) { unicode-bidi: plaintext; }
+/* inbounds/outbounds summary: the page indents its columns from the left; indent from the right in Persian */
+.is-rtl #content-layout .ant-col-sm-24 { margin: .5rem 2rem .5rem -2rem; }
+/* space between a button's icon and its text, on the correct side */
+.is-rtl .ant-btn > .anticon + span, .is-rtl .ant-btn > span + .anticon { margin-left: 0; margin-right: 8px; }
+.is-rtl .ant-btn > .anticon + span { margin-right: 8px; }
+
+/* code editors are always left to right */
+.is-rtl .CodeMirror, .is-rtl .CodeMirror * { direction: ltr; text-align: left; }
+.is-rtl .ant-table-tbody td, .is-rtl .ant-table-tbody td span { unicode-bidi: plaintext; }

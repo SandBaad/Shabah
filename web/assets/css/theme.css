@@ -1881,6 +1881,13 @@ html[lang^="fa"] .tm-nav {
         padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     }
 
+    /* the scrolling area is the content itself, so the gap must live inside it */
+    #content-layout > .ant-layout-content::after {
+        content: "";
+        display: block;
+        height: calc(112px + env(safe-area-inset-bottom, 0px));
+    }
+
     #message .ant-message,
     .ant-message {
         bottom: calc(100px + env(safe-area-inset-bottom, 0px)) !important;

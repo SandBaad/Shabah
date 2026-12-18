@@ -21,10 +21,13 @@
     align-items: center;
 }
 .qr-panel-canvas canvas {
-    max-width: 100%;
+    width: min(100%, 360px) !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
     display: block;
     margin: 0 auto;
-    border-radius: 0px;
+    border-radius: 14px;
+    background: #fff;
     cursor: pointer;
 }
 </style>
@@ -145,10 +148,14 @@
                 if (!canvas) return;
                 new QRious({
                     element: canvas,
-                    size: 510,
+                    size: 520,
                     value: content,
-                    padding: 0,
-                    
+                    // let QRious centre the code with an even quiet zone;
+                    // padding 0 left a blank strip on the right and bottom
+                    padding: null,
+                    background: '#ffffff',
+                    foreground: '#0c1118',
+
                 });
             },
             genSubLink(subID) {

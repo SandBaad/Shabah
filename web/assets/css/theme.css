@@ -2254,18 +2254,17 @@ html[lang^="fa"] .tm-nav {
 .tm-chart {
     position: relative; height: 150px; margin: 0 -22px; color: var(--tm-on-ink);
 }
-.tm-chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.tm-chart svg { width: calc(100% - 22px); height: 100%; display: block; overflow: visible; }
 .tm-grid { stroke: color-mix(in srgb, var(--tm-on-ink) 9%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 3 5; }
-.tm-area { fill: url(#tmFill); transition: d .6s ease; }
+.tm-area { fill: url(#tmFill); }
 .tm-line {
     fill: none; stroke: var(--tm-on-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
-    vector-effect: non-scaling-stroke; transition: d .6s ease;
+    vector-effect: non-scaling-stroke;
 }
 .tm-line.is-up { stroke: color-mix(in srgb, var(--tm-on-ink) 55%, transparent); stroke-width: 1.6; stroke-dasharray: 4 4; }
 .tm-chart-dot {
     position: absolute; right: 22px; width: 11px; height: 11px; margin: -5.5px -5.5px 0 0; border-radius: 50%;
     background: var(--tm-on-ink); box-shadow: 0 0 0 5px color-mix(in srgb, var(--tm-on-ink) 18%, transparent);
-    transition: top .6s ease;
 }
 
 .tm-net-foot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -2398,6 +2397,7 @@ html[lang^="fa"] .tm-nav {
     .tm-net-val.is-up strong { font-size: 26px; }
     .tm-net-peak { display: none; }
     .tm-chart { height: 110px; margin: 0 -18px; }
+    .tm-chart svg { width: calc(100% - 18px); }
     .tm-chart-dot { right: 18px; }
     .tm-net-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tm-res-body { gap: 16px; }

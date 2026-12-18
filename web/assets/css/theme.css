@@ -2747,3 +2747,39 @@ html[lang^="fa"] .tm-nav {
 @media (min-width: 1200px) {
     #content-layout .ant-list-item-meta-description { margin-bottom: 0; }
 }
+
+/* ===== Persian: grid, forms, modals, date picker ===== */
+.is-rtl .ant-modal-content,
+.is-rtl .ant-modal-header,
+.is-rtl .ant-modal-footer,
+.is-rtl .ant-collapse,
+.is-rtl .ant-tabs-tabpane { direction: rtl; text-align: right; }
+.is-rtl .ant-modal-footer { text-align: left; }
+.is-rtl .ant-modal-close { right: auto; left: 0; }
+.is-rtl .ant-modal-title { padding-left: 40px; }
+/* antd 1.x grid floats columns to the left; mirror it */
+.is-rtl #content-layout .ant-col,
+.is-rtl .ant-modal .ant-col,
+.is-rtl .ant-drawer .ant-col { float: right; }
+.is-rtl .ant-form-item-label { text-align: right; }
+.is-rtl .ant-form-item-label > label::after { margin: 0 2px 0 8px; }
+.is-rtl .ant-form-item-label > label .anticon,
+.is-rtl .ant-form-item-label .ant-tooltip-open { margin-right: 0; margin-left: 4px; }
+.is-rtl .ant-form-item-control { text-align: right; }
+.is-rtl .ant-input-group-addon:first-child { border-radius: 0 var(--tm-radius) var(--tm-radius) 0 !important; }
+.is-rtl .ant-input-group-addon:last-child { border-radius: var(--tm-radius) 0 0 var(--tm-radius) !important; }
+.is-rtl .ant-divider-inner-text { direction: rtl; }
+.is-rtl .ant-select-selection__rendered { margin-left: 24px; margin-right: 11px; }
+.is-rtl .ant-select-arrow { right: auto; left: 11px; }
+.is-rtl .ant-select-selection-selected-value { float: right; }
+.is-rtl .ant-input-number-handler-wrap { right: auto; left: 0; }
+.is-rtl .ant-checkbox-wrapper + span,
+.is-rtl .ant-checkbox + span,
+.is-rtl .ant-radio + span { padding: 0 8px; }
+/* date picker: icon on the left, text never runs under it */
+.is-rtl .ant-calendar-picker-icon,
+.is-rtl .ant-calendar-picker-clear { right: auto !important; left: 12px !important; }
+.is-rtl .ant-calendar-picker-input.ant-input { padding-left: 38px !important; padding-right: 14px !important; text-align: right; }
+.ant-calendar-picker-input.ant-input { padding-right: 38px; }
+.is-rtl .ant-calendar-picker-container { direction: rtl; }
+.is-rtl .ant-table-pagination.ant-pagination { float: left; }

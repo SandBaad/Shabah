@@ -13,8 +13,9 @@ import (
 )
 
 type InboundController struct {
-	inboundService service.InboundService
-	xrayService    service.XrayService
+	firewallService service.FirewallService
+	inboundService  service.InboundService
+	xrayService     service.XrayService
 }
 
 func NewInboundController(g *gin.RouterGroup) *InboundController {
@@ -101,6 +102,9 @@ func (a *InboundController) addInbound(c *gin.Context) {
 
 	inbound, needRestart, err := a.inboundService.AddInbound(inbound)
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.create"), inbound, err)
+	if err == nil {
+		a.firewallService.SyncAsync()
+	}
 	if err == nil && needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
@@ -114,6 +118,9 @@ func (a *InboundController) delInbound(c *gin.Context) {
 	}
 	needRestart, err := a.inboundService.DelInbound(id)
 	jsonMsgObj(c, I18nWeb(c, "delete"), id, err)
+	if err == nil {
+		a.firewallService.SyncAsync()
+	}
 	if err == nil && needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
@@ -135,6 +142,9 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 	}
 	inbound, needRestart, err := a.inboundService.UpdateInbound(inbound)
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.update"), inbound, err)
+	if err == nil {
+		a.firewallService.SyncAsync()
+	}
 	if err == nil && needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
@@ -283,6 +293,9 @@ func (a *InboundController) importInbound(c *gin.Context) {
 
 	inbound, needRestart, err := a.inboundService.AddInbound(inbound)
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.create"), inbound, err)
+	if err == nil {
+		a.firewallService.SyncAsync()
+	}
 	if err == nil && needRestart {
 		a.xrayService.SetToNeedRestart()
 	}

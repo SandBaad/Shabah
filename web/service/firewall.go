@@ -1,0 +1,141 @@
+package service
+
+// Keeps the host firewall in step with the inbounds: when ufw is active, every
+// enabled inbound's port is opened, and ports Shabah opened earlier for
+// inbounds that no longer exist are closed again. Rules Shabah adds carry the
+// comment "shabah-inbound", so rules the admin added by hand are never touched.
+
+import (
+	"fmt"
+	"net"
+	"os/exec"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/alireza0/x-ui/logger"
+)
+
+const fwComment = "shabah-inbound"
+
+var (
+	fwMu       sync.Mutex
+	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+)(?:\s+\(v6\))?\s+ALLOW IN\s+.*#\s*` + fwComment + `\s*$`)
+)
+
+type FirewallService struct {
+	inboundService InboundService
+}
+
+func ufwActive() bool {
+	if _, err := exec.LookPath("ufw"); err != nil {
+		return false
+	}
+	out, err := exec.Command("ufw", "status").CombinedOutput()
+	return err == nil && strings.Contains(string(out), "Status: active")
+}
+
+// wantedRules returns ufw port specs ("443", "20000:20010/udp") for enabled
+// inbounds that listen on a public address.
+func (s *FirewallService) wantedRules() (map[string]bool, error) {
+	inbounds, err := s.inboundService.GetAllInbounds()
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, in := range inbounds {
+		if !in.Enable || in.Port <= 0 {
+			continue
+		}
+		if ip := net.ParseIP(strings.TrimSpace(in.Listen)); ip != nil && ip.IsLoopback() {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(in.Listen), "/") || strings.HasPrefix(strings.TrimSpace(in.Listen), "@") {
+			continue // unix socket
+		}
+		want[strconv.Itoa(in.Port)] = true // tcp and udp
+		for _, part := range strings.Split(in.ExtraPorts, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			if lo, hi, ok := strings.Cut(part, "-"); ok {
+				a, e1 := strconv.Atoi(strings.TrimSpace(lo))
+				b, e2 := strconv.Atoi(strings.TrimSpace(hi))
+				if e1 == nil && e2 == nil && a > 0 && b >= a && b <= 65535 {
+					want[fmt.Sprintf("%d:%d/udp", a, b)] = true
+					want[fmt.Sprintf("%d:%d/tcp", a, b)] = true
+				}
+				continue
+			}
+			if p, err := strconv.Atoi(part); err == nil && p > 0 && p <= 65535 {
+				want[strconv.Itoa(p)] = true
+			}
+		}
+	}
+	return want, nil
+}
+
+// Sync opens and closes inbound ports. It does nothing unless ufw is active.
+func (s *FirewallService) Sync() {
+	fwMu.Lock()
+	defer fwMu.Unlock()
+	if !ufwActive() {
+		return
+	}
+	want, err := s.wantedRules()
+	if err != nil {
+		logger.Warning("firewall sync: ", err)
+		return
+	}
+	out, err := exec.Command("ufw", "status", "numbered").CombinedOutput()
+	if err != nil {
+		logger.Warning("firewall sync: ufw status: ", err)
+		return
+	}
+	have, stale := parseUfwRules(string(out), want)
+	// delete from the highest number down so numbering stays valid
+	sort.Sort(sort.Reverse(sort.IntSlice(stale)))
+	for _, n := range stale {
+		if o, err := exec.Command("ufw", "--force", "delete", strconv.Itoa(n)).CombinedOutput(); err != nil {
+			logger.Warning("firewall: delete rule ", n, ": ", strings.TrimSpace(string(o)))
+		}
+	}
+	for spec := range want {
+		if have[spec] {
+			continue
+		}
+		if o, err := exec.Command("ufw", "allow", spec, "comment", fwComment).CombinedOutput(); err != nil {
+			logger.Warning("firewall: allow ", spec, ": ", strings.TrimSpace(string(o)))
+		} else {
+			logger.Info("firewall: opened ", spec, " for an inbound")
+		}
+	}
+}
+
+// SyncAsync runs Sync in the background so API responses are not delayed.
+func (s *FirewallService) SyncAsync() {
+	go s.Sync()
+}
+
+// parseUfwRules finds Shabah's own rules in "ufw status numbered" output.
+// It returns the specs still wanted and the rule numbers to delete.
+func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
+	have := map[string]bool{}
+	var stale []int
+	for _, line := range strings.Split(out, "\n") {
+		m := fwRuleLine.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
+			continue
+		}
+		if want[m[2]] {
+			have[m[2]] = true
+			continue
+		}
+		n, _ := strconv.Atoi(m[1])
+		stale = append(stale, n)
+	}
+	return have, stale
+}

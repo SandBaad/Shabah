@@ -223,6 +223,7 @@ install_x-ui() {
     echo "x-ui update       - Update"
     echo "x-ui install      - Install"
     echo "x-ui uninstall    - Uninstall"
+    echo "x-ui firewall     - Smart firewall (close unused ports)"
     echo "x-ui help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -230,3 +231,13 @@ install_x-ui() {
 echo -e "${green}Running...${plain}"
 install_dependencies
 install_x-ui $1
+
+if [[ "${XUI_NONINTERACTIVE}" != "1" && -t 0 ]]; then
+    echo
+    read -p "Set up the smart firewall now? It keeps only the ports in use and blocks the rest [y/N]: " fw
+    if [[ "$fw" == "y" || "$fw" == "Y" ]]; then
+        /usr/bin/x-ui firewall
+    else
+        echo -e "You can do it later with: ${green}x-ui firewall${plain}"
+    fi
+fi

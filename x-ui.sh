@@ -799,8 +799,97 @@ ssl_cert_issue_CF() {
     fi
 }
 
+# ---------- Smart firewall ----------
+detect_ssh_ports() {
+    local ports=""
+    if command -v sshd &>/dev/null; then
+        ports=$(sshd -T 2>/dev/null | awk '/^port /{print $2}')
+    fi
+    [[ -z "$ports" ]] && ports=$(grep -Ei '^\s*Port\s+[0-9]+' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | awk '{print $NF}')
+    # the port of the SSH session running this script
+    [[ -n "$SSH_CONNECTION" ]] && ports="$ports $(echo $SSH_CONNECTION | awk '{print $4}')"
+    [[ -z "$ports" ]] && ports=22
+    echo $ports | tr ' ' '\n' | sort -un | tr '\n' ' '
+}
+
+# prints "port/proto process" for every port listening on a public address
+detect_public_listeners() {
+    ss -Htulnp 2>/dev/null | awk '{
+        proto=$1; addr=$5; proc=$7
+        n=split(addr, a, ":"); port=a[n]; host=substr(addr, 1, length(addr)-length(port)-1)
+        if (host ~ /^(127\.|\[?::1\]?$|localhost)/) next
+        gsub(/users:\(\("/, "", proc); gsub(/".*/, "", proc)
+        print port "/" proto " " (proc == "" ? "-" : proc)
+    }' | sort -u | sort -t/ -k1,1n
+}
+
+smart_firewall() {
+    if ! command -v ufw &>/dev/null; then
+        echo -e "${yellow}Installing ufw...${plain}"
+        if command -v apt-get &>/dev/null; then apt-get update -qq && apt-get install -y -qq ufw
+        elif command -v dnf &>/dev/null; then dnf install -y -q ufw
+        elif command -v yum &>/dev/null; then yum install -y -q epel-release && yum install -y -q ufw
+        else echo -e "${red}Could not install ufw on this system.${plain}"; return 1; fi
+    fi
+
+    local ssh_ports=$(detect_ssh_ports)
+    local panel_port=$(/usr/local/x-ui/x-ui setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
+    declare -A keep
+    local p
+    for p in $ssh_ports; do keep["$p/tcp"]="ssh"; done
+    [[ -n "$panel_port" ]] && keep["$panel_port/tcp"]="Shabah panel"
+    while read -r spec proc; do
+        [[ -z "$spec" ]] && continue
+        [[ -z "${keep[$spec]}" ]] && keep["$spec"]="$proc"
+    done < <(detect_public_listeners)
+
+    echo
+    echo -e "${green}These ports are in use on this server and will stay open:${plain}"
+    for p in $(printf '%s\n' "${!keep[@]}" | sort -t/ -k1,1n); do
+        printf "   %-14s %s\n" "$p" "${keep[$p]}"
+    done
+    echo -e "${yellow}Everything else coming in from the internet will be blocked.${plain}"
+    echo -e "Ports of inbounds you create later in the panel are opened automatically."
+    echo
+    read -p "Extra ports to keep open, e.g. a tunnel port (443,8443 or 2000-2010), or Enter for none: " extra
+    if [[ -n "$extra" ]]; then
+        if ! [[ $extra =~ ^([0-9]+|[0-9]+-[0-9]+)(,([0-9]+|[0-9]+-[0-9]+))*$ ]]; then
+            echo -e "${red}Invalid port list.${plain}"; return 1
+        fi
+    fi
+    confirm "Apply this firewall now?" "y" || return 0
+
+    ufw --force reset >/dev/null
+    ufw default deny incoming >/dev/null
+    ufw default allow outgoing >/dev/null
+    for p in "${!keep[@]}"; do ufw allow "$p" comment "shabah: ${keep[$p]}" >/dev/null; done
+    IFS=',' read -ra EXTRA <<<"$extra"
+    for p in "${EXTRA[@]}"; do
+        [[ -z "$p" ]] && continue
+        ufw allow "${p/-/:}/tcp" comment "shabah: extra" >/dev/null
+        ufw allow "${p/-/:}/udp" comment "shabah: extra" >/dev/null
+    done
+
+    # safety net: turn the firewall off again unless the admin confirms
+    (sleep 75; ufw --force disable >/dev/null 2>&1) &
+    local guard=$!
+    ufw --force enable >/dev/null
+    echo
+    echo -e "${green}Firewall is on.${plain} Open a NEW SSH connection to this server now to make sure you can still get in."
+    read -t 60 -p "Type yes within 60 seconds to keep it (otherwise it turns off by itself): " ok
+    if [[ "$ok" == "yes" ]]; then
+        kill $guard 2>/dev/null
+        echo -e "${green}Done. Firewall kept.${plain}"
+        systemctl restart x-ui 2>/dev/null   # re-sync inbound ports
+    else
+        echo
+        echo -e "${yellow}No confirmation. The firewall will turn off in a few seconds; nothing is locked.${plain}"
+    fi
+}
+
 firewall_menu() {
-    echo -e "${green}\t1.${plain} Install Firewall & open ports"
+    echo -e "${green}\t1.${plain} Smart firewall (keep only ports in use, recommended)"
+    echo -e "${green}\t5.${plain} Install Firewall & open ports manually"
     echo -e "${green}\t2.${plain} Allowed List"
     echo -e "${green}\t3.${plain} Delete Ports from List"
     echo -e "${green}\t4.${plain} Disable Firewall"
@@ -811,6 +900,9 @@ firewall_menu() {
         show_menu
         ;;
     1)
+        smart_firewall
+        ;;
+    5)
         open_ports
         ;;
     2)
@@ -839,11 +931,12 @@ open_ports() {
     if ufw status | grep -q "Status: active"; then
         echo "firewall is already active"
     else
-        # Open the necessary ports
-        ufw allow ssh
+        # Open the necessary ports (SSH port detected, not assumed to be 22)
+        for p in $(detect_ssh_ports); do ufw allow "${p}/tcp"; done
         ufw allow http
         ufw allow https
-        ufw allow 54321/tcp
+        local pp=$(/usr/local/x-ui/x-ui setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
+        [[ -n "$pp" ]] && ufw allow "${pp}/tcp"
 
         # Enable the firewall
         ufw --force enable
@@ -1079,6 +1172,7 @@ show_usage() {
     echo "x-ui update       - Update"
     echo "x-ui install      - Install"
     echo "x-ui uninstall    - Uninstall"
+    echo "x-ui firewall     - Smart firewall (close unused ports)"
     echo "x-ui help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -1237,6 +1331,9 @@ if [[ $# > 0 ]]; then
         ;;
     "uninstall")
         check_install 0 && uninstall 0
+        ;;
+    "firewall")
+        check_install 0 && smart_firewall
         ;;
     *) show_usage ;;
     esac

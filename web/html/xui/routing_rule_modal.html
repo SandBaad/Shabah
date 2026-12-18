@@ -1,0 +1,370 @@
+{{define "ruleModal"}}
+<a-modal id="rule-modal" v-model="ruleModal.visible" :title="ruleModal.title" @ok="ruleModal.ok"
+         :confirm-loading="ruleModal.confirmLoading" :closable="true" :mask-closable="false"
+         :ok-text="ruleModal.okText" cancel-text='{{ i18n "close" }}' :class="themeSwitcher.currentTheme">
+    <a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+        <a-form-item label='{{ i18n "pages.routingRules.ruleTag" }}'>
+            <a-input v-model.trim="ruleModal.tag" placeholder='{{ i18n "pages.routingRules.ruleTagDesc" }}'></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Source IPs <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.source"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Source Port <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.sourcePort"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Local IP <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.localIP" placeholder="127.0.0.1, 10.0.0.0/8"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Local Port <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.localPort" placeholder="443, 1000-2000"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.rules.process" }} <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.process" placeholder="curl, self/"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    VLESS Route <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.vlessRoute" placeholder="1, 100-200"></a-input>
+        </a-form-item>
+        <a-form-item label='Webhook'>
+            <a-input v-model.trim="ruleModal.rule.webhookUrl" placeholder="https://example.com/hook"></a-input>
+        </a-form-item>
+        <a-form-item v-if="ruleModal.rule.webhookUrl" label='{{ i18n "pages.xray.rules.webhookDedup" }}'>
+            <a-input-number v-model.number="ruleModal.rule.webhookDedup" :min="0" placeholder="0"></a-input-number>
+        </a-form-item>
+        <a-form-item label='{{ i18n "network" }}'>
+            <a-select v-model="ruleModal.rule.network" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="x in ['','tcp','udp','tcp,udp']" :value="x">[[ x ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item label='{{ i18n "protocol" }}'>
+            <a-select v-model="ruleModal.rule.protocol" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="x in ['http','tls','quic','bittorrent']" :value="x">[[ x ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.rule.attributes" }}'>
+            <a-button size="small" style="margin-left: 10px" @click="ruleModal.rule.attrs.push(['', ''])">+</a-button>
+        </a-form-item>
+        <a-form-item :wrapper-col="{span: 24}">
+            <a-input-group compact v-for="(attr,index) in ruleModal.rule.attrs">
+                <a-input style="width: 50%" v-model="attr[0]" placeholder='{{ i18n "pages.inbounds.stream.general.name" }}'>
+                    <template slot="addonBefore" style="margin: 0;">[[ index+1 ]]</template>
+                </a-input>
+                <a-input style="width: 50%" v-model="attr[1]" placeholder='{{ i18n "pages.inbounds.stream.general.value" }}'>
+                    <a-button slot="addonAfter" size="small" @click="ruleModal.rule.attrs.splice(index,1)">-</a-button>
+                </a-input>
+            </a-input-group>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    IP <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.ip"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Domain <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.domain"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    User <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.user"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rules.useComma" }}</span>
+                    </template>
+                    Port <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-input v-model.trim="ruleModal.rule.port"></a-input>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.rule.localOSDesc" }}</span>
+                    </template>
+                    {{ i18n "pages.xray.rule.localOS" }} <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-select v-model="ruleModal.rule.localOS" mode="tags" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="os in ['linux','windows','darwin','android','ios','freebsd','openbsd']" :value="os">[[ os ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.rule.inboundTags" }}'>
+            <a-select v-model="ruleModal.rule.inboundTag" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="tag in ruleModal.inboundTags" :value="tag">[[ tag ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item label='{{ i18n "pages.xray.rule.outboundTag" }}'>
+            <a-select v-model="ruleModal.rule.outboundTag" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="tag in ruleModal.outboundTags" :value="tag">[[ tag ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item>
+            <template slot="label">
+                <a-tooltip>
+                    <template slot="title">
+                        <span>{{ i18n "pages.xray.balancer.balancerDesc" }}</span>
+                    </template>
+                    Balancer Tag <a-icon type="question-circle"></a-icon>
+                </a-tooltip>
+            </template>
+            <a-select v-model="ruleModal.rule.balancerTag" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="tag in ruleModal.balancerTags" :value="tag">[[ tag ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+    </table>
+    </a-form>
+</a-modal>
+<script>
+
+    const ruleModal = {
+        title: '',
+        visible: false,
+        confirmLoading: false,
+        okText: '{{ i18n "confirm" }}',
+        isEdit: false,
+        confirm: null,
+        tag: '',
+        // keys of a rule this form has no field for, kept as they are
+        extra: {},
+        rule: {
+            type: "field",
+            domain: "",
+            ip: "",
+            port: "",
+            sourcePort: "",
+            network: "",
+            source: "",
+            user: "",
+            inboundTag: [],
+            protocol: [],
+            localOS: [],
+            attrs: [],
+            outboundTag: "",
+            balancerTag: "",
+            localIP: "",
+            localPort: "",
+            process: "",
+            vlessRoute: "",
+            webhookUrl: "",
+            webhookDedup: 0,
+        },
+        formKeys: ['type', 'domainMatcher', 'domain', 'domains', 'ip', 'port', 'sourcePort', 'network', 'source', 'sourceIP',
+            'user', 'inboundTag', 'protocol', 'localOS', 'attrs', 'outboundTag', 'balancerTag', 'ruleTag',
+            'localIP', 'localPort', 'process', 'vlessRoute', 'webhook'],
+        inboundTags: [],
+        outboundTags: [],
+        users: [],
+        balancerTag: [],
+        ok() {
+            newRule = ruleModal.getResult();
+            ObjectUtil.execute(ruleModal.confirm, newRule, ruleModal.tag);
+        },
+        show({ title='', okText='{{ i18n "confirm" }}', rule, tag='', confirm=(rule, tag)=>{}, isEdit=false  }) {
+            this.title = title;
+            this.okText = okText;
+            this.confirm = confirm;
+            this.tag = tag || '';
+            this.visible = true;
+            if(isEdit) {
+                const join = list => Array.isArray(list) ? list.join(',') : (list ?? '');
+                this.extra = Object.fromEntries(Object.entries(rule).filter(([key]) => !ruleModal.formKeys.includes(key)));
+                this.rule = {
+                    type: "field",
+                    domain: join(rule.domain ?? rule.domains),
+                    ip: join(rule.ip),
+                    port: rule.port ?? "",
+                    sourcePort: rule.sourcePort ?? "",
+                    network: rule.network ?? "",
+                    source: join(rule.source ?? rule.sourceIP),
+                    user: join(rule.user),
+                    inboundTag: rule.inboundTag || [],
+                    protocol: rule.protocol || [],
+                    localOS: rule.localOS || [],
+                    attrs: rule.attrs ? Object.entries(rule.attrs) : [],
+                    outboundTag: rule.outboundTag ?? "",
+                    balancerTag: rule.balancerTag ?? "",
+                    localIP: join(rule.localIP),
+                    localPort: rule.localPort ?? "",
+                    process: join(rule.process),
+                    vlessRoute: rule.vlessRoute ?? "",
+                    webhookUrl: rule.webhook?.url ?? "",
+                    webhookDedup: rule.webhook?.deduplication ?? 0,
+                };
+                // the form edits the webhook's URL and deduplication; its headers stay
+                this.webhookHeaders = rule.webhook?.headers;
+            } else {
+                this.extra = {};
+                this.webhookHeaders = undefined;
+                this.rule = {
+                    type: "field",
+                    domain: "",
+                    ip: "",
+                    port: "",
+                    sourcePort: "",
+                    network: "",
+                    source: "",
+                    user: "",
+                    inboundTag: [],
+                    protocol: [],
+                    localOS: [],
+                    attrs: [],
+                    outboundTag: "",
+                    balancerTag: "",
+                    localIP: "",
+                    localPort: "",
+                    process: "",
+                    vlessRoute: "",
+                    webhookUrl: "",
+                    webhookDedup: 0,
+                }
+            }
+            this.isEdit = isEdit;
+            const page = typeof routingRulesApp !== 'undefined' ? routingRulesApp : app;
+            this.inboundTags = [...(page.inboundTags || [])];
+            if (page.outboundReverseTags) {
+                page.outboundReverseTags.forEach(tag => {
+                    if (tag && !this.inboundTags.includes(tag)) this.inboundTags.push(tag);
+                });
+            }
+            this.outboundTags = ["", ...(page.outboundTags || [])];
+            if (page.clientReverseTags) {
+                page.clientReverseTags.forEach(tag => {
+                    if (tag && !this.outboundTags.includes(tag)) {
+                        this.outboundTags.push(tag);
+                    }
+                });
+            }
+            const balancers = page.routingMeta?.balancers || page.templateSettings?.routing?.balancers || [];
+            this.balancerTags = ["", ...balancers.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag)];
+        },
+        close() {
+            ruleModal.visible = false;
+            ruleModal.loading(false);
+        },
+        loading(loading=true) {
+            ruleModal.confirmLoading = loading;
+        },
+        getResult() {
+            value = ruleModal.rule;
+            rule = {};
+            newRule = { ...ruleModal.extra };
+            rule.type = "field";
+            rule.domain = value.domain.length>0 ? value.domain.split(',').map(s => s.trim()) : [];
+            rule.ip = value.ip.length>0 ? value.ip.split(',').map(s => s.trim()) : [];
+            rule.port = value.port;
+            rule.sourcePort = value.sourcePort;
+            rule.network = value.network;
+            rule.source = value.source.length>0 ? value.source.split(',').map(s => s.trim()) : [];
+            rule.user = value.user.length>0 ? value.user.split(',').map(s => s.trim()) : [];
+            rule.inboundTag = value.inboundTag;
+            rule.protocol = value.protocol;
+            rule.localOS = value.localOS;
+            rule.attrs = Object.fromEntries(value.attrs);
+            rule.outboundTag = value.outboundTag == "" ? undefined : value.outboundTag;
+            rule.balancerTag = value.balancerTag == "" ? undefined : value.balancerTag;
+            const list = text => text && text.length > 0 ? text.split(',').map(s => s.trim()).filter(Boolean) : [];
+            rule.localIP = list(value.localIP);
+            rule.localPort = value.localPort;
+            rule.process = list(value.process);
+            rule.vlessRoute = value.vlessRoute;
+            if (value.webhookUrl) {
+                rule.webhook = { url: value.webhookUrl };
+                if (value.webhookDedup) rule.webhook.deduplication = value.webhookDedup;
+                if (ruleModal.webhookHeaders && Object.keys(ruleModal.webhookHeaders).length > 0) rule.webhook.headers = ruleModal.webhookHeaders;
+            }
+
+            for (const [key, value] of Object.entries(rule)) {
+                if (
+                value !== null &&
+                value !== undefined &&
+                !(Array.isArray(value) && value.length === 0) &&
+                !(typeof value === 'object' && Object.keys(value).length === 0) &&
+                value !== ''
+                ) {
+                    newRule[key] = value;
+                }
+            }
+            return newRule;
+        }
+    };
+
+    new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#rule-modal',
+        data: {
+            ruleModal: ruleModal,
+        }
+    });
+
+</script>
+{{end}}

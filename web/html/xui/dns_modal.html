@@ -1,0 +1,140 @@
+{{define "dnsModal"}}
+<a-modal id="dns-modal" v-model="dnsModal.visible" :title="dnsModal.title" @ok="dnsModal.ok" :closable="true"
+  :mask-closable="false" :ok-text="dnsModal.okText" cancel-text='{{ i18n "close" }}'
+  :class="themeSwitcher.currentTheme">
+  <a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+    <a-form-item>
+      <template slot="label">
+        <a-tooltip>
+          <template slot="title">
+            <span>{{ i18n "pages.xray.dns.idDesc" }}</span>
+          </template>
+          ID <a-icon type="question-circle"></a-icon>
+        </a-tooltip>
+      </template>
+      <a-input v-model.trim="dnsModal.dnsServer.id"></a-input>
+    </a-form-item>
+    <a-form-item label='{{ i18n "address" }}'>
+      <a-input v-model.trim="dnsModal.dnsServer.address"></a-input>
+    </a-form-item>
+    <!-- a DNS script picks the server itself; the core refuses domains and skipFallback next to it -->
+    <a-form-item label='{{ i18n "pages.xray.dns.domains" }}' v-if="!dnsModal.scriptActive">
+      <a-button icon="plus" size="small" type="primary" @click="dnsModal.dnsServer.domains.push('')"></a-button>
+      <template v-for="(domain, index) in dnsModal.dnsServer.domains">
+        <a-input v-model.trim="dnsModal.dnsServer.domains[index]">
+          <a-button icon="minus" size="small" slot="addonAfter"
+            @click="dnsModal.dnsServer.domains.splice(index,1)"></a-button>
+        </a-input>
+      </template>
+    </a-form-item>
+    <a-form-item label='{{ i18n "pages.xray.dns.strategy" }}' v-if="isAdvanced">
+      <a-select v-model="dnsModal.dnsServer.queryStrategy" style="width: 100%"
+        :dropdown-class-name="themeSwitcher.currentTheme">
+        <a-select-option :value="l" :label="l" v-for="l in ['UseIP', 'UseIPv4', 'UseIPv6']"> [[ l ]] </a-select-option>
+      </a-select>
+    </a-form-item>
+    <a-form-item label='{{ i18n "pages.xray.dns.skipFallback" }}' v-if="isAdvanced">
+      <a-switch v-model="dnsModal.dnsServer.skipFallback"></a-switch>
+    </a-form-item>
+    <a-form-item label='{{ i18n "pages.xray.dns.expectIPs"}}'>
+      <a-button icon="plus" size="small" type="primary" @click="dnsModal.dnsServer.expectIPs.push('')"></a-button>
+      <template v-for="(domain, index) in dnsModal.dnsServer.expectIPs">
+        <a-input v-model.trim="dnsModal.dnsServer.expectIPs[index]">
+          <a-button icon="minus" size="small" slot="addonAfter"
+            @click="dnsModal.dnsServer.expectIPs.splice(index,1)"></a-button>
+        </a-input>
+      </template>
+    </a-form-item>
+  </a-form>
+</a-modal>
+<script>
+  const dnsModal = {
+    title: '',
+    visible: false,
+    okText: '{{ i18n "confirm" }}',
+    isEdit: false,
+    confirm: null,
+    scriptActive: false,
+    dnsServer: {
+      id: '',
+      address: "localhost",
+      domains: [],
+      expectIPs: [],
+      queryStrategy: 'UseIP',
+      skipFallback: false,
+    },
+    // The server is saved with every key it was loaded with: port, clientIp,
+    // tag and the rest have no field here. It stays a bare address only when
+    // nothing else is set.
+    ok() {
+      const server = { ...dnsModal.dnsServer };
+      const domains = dnsModal.scriptActive ? [] : server.domains.filter(d => d.length > 0);
+      const expectedIPs = server.expectIPs.filter(ip => ip.length > 0);
+      delete server.expectIPs;
+      delete server.expectedIPs;
+      if (expectedIPs.length > 0) server.expectedIPs = expectedIPs;
+      if (domains.length > 0) {
+        server.domains = domains;
+      } else {
+        // a server without domains only answers as a fallback, which
+        // skipFallback would turn off altogether
+        delete server.domains;
+        delete server.skipFallback;
+      }
+      if (!server.id) delete server.id;
+      if (!server.skipFallback) delete server.skipFallback;
+      if (!server.queryStrategy || server.queryStrategy === 'UseIP') delete server.queryStrategy;
+      if (dnsModal.scriptActive) {
+        delete server.skipFallback;
+        delete server.finalQuery;
+      }
+      const onlyAddress = Object.keys(server).every(key => key === 'address');
+      ObjectUtil.execute(dnsModal.confirm, onlyAddress ? server.address : server);
+    },
+
+    show({
+      title = '',
+      okText = '{{ i18n "confirm" }}',
+      dnsServer,
+      confirm = (dnsServer) => { },
+      isEdit = false,
+      scriptActive = false,
+    }) {
+      this.scriptActive = scriptActive;
+      this.title = title;
+      this.okText = okText;
+      this.confirm = confirm;
+      this.visible = true;
+      const blank = { id: '', address: "localhost", domains: [], expectIPs: [], queryStrategy: 'UseIP', skipFallback: false };
+      if (isEdit && typeof dnsServer == 'object' && dnsServer) {
+        // "expectedIPs" is what the core reads; "expectIPs" its older alias
+        const expectIPs = [...(dnsServer.expectedIPs ?? dnsServer.expectIPs ?? [])];
+        this.dnsServer = { ...blank, ...dnsServer, domains: [...(dnsServer.domains ?? [])], expectIPs };
+        delete this.dnsServer.expectedIPs;
+      } else if (isEdit) {
+        this.dnsServer = { ...blank, address: dnsServer ?? "" };
+      } else {
+        this.dnsServer = { ...blank };
+      }
+      this.isEdit = isEdit;
+    },
+    close() {
+      dnsModal.visible = false;
+    },
+  };
+  new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#dns-modal',
+    data: {
+      dnsModal: dnsModal,
+    },
+    computed: {
+      isAdvanced: {
+        get: function () {
+          return dnsModal.dnsServer.domains.length > 0;
+        }
+      }
+    }
+  });
+</script>
+{{end}}

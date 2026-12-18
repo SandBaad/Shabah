@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="{{ .lang }}">
+{{template "head" .}}
+<style>
+    @media (min-width: 769px) {
+        .ant-layout-content {
+            margin: 24px 16px;
+        }
+        .ant-card-hoverable {
+            margin-inline: 0.3rem;
+        }
+    }
+
+
+    .ant-card-dark h2 {
+        color: hsla(0,0%,100%,.65);
+    }
+</style>
+<body>
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <a-spin :spinning="spinning" :delay="200" :tip="loadingTip"/>
+            <transition name="list" appear>
+                <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
+                message='{{ i18n "secAlertTitle" }}'
+                color="red"
+                description='{{ i18n "secAlertSsl" }}'
+                show-icon closable
+                >
+                </a-alert>
+            </transition>
+            <transition name="list" appear>
+            <div class="tm-wg">
+                <!-- network: live chart -->
+                <section class="tm-w tm-net">
+                    <header class="tm-w-head">
+                        <span class="tm-w-title"><span class="tm-live"><i></i></span>Network</span>
+                        <div class="tm-seg" role="tablist" aria-label="Range">
+                            <button type="button" v-for="r in [{k:30,l:'1m'},{k:150,l:'5m'}]" :key="r.k"
+                                    :class="{ 'is-on': chartRange === r.k }" @click="chartRange = r.k">[[ r.l ]]</button>
+                        </div>
+                    </header>
+                    <div class="tm-net-now">
+                        <a-tooltip title='{{ i18n "pages.index.downSpeed" }}'>
+                            <div class="tm-net-val">
+                                <span class="tm-net-key"><i class="is-down"></i>Down</span>
+                                <strong>[[ speedParts(status.netIO.down)[0] ]]<small>[[ speedParts(status.netIO.down)[1] ]]/s</small></strong>
+                            </div>
+                        </a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.upSpeed" }}'>
+                            <div class="tm-net-val is-up">
+                                <span class="tm-net-key"><i class="is-up"></i>Up</span>
+                                <strong>[[ speedParts(status.netIO.up)[0] ]]<small>[[ speedParts(status.netIO.up)[1] ]]/s</small></strong>
+                            </div>
+                        </a-tooltip>
+                        <div class="tm-net-peak">peak<b>[[ sizeFormat(netChart.peak) ]]/s</b></div>
+                    </div>
+                    <div class="tm-chart">
+                        <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="tmFill" x1="0" x2="0" y1="0" y2="1">
+                                    <stop offset="0" stop-color="currentColor" stop-opacity=".16"/>
+                                    <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+                                </linearGradient>
+                            </defs>
+                            <line v-for="y in [25,50,75]" :key="y" x1="0" x2="300" :y1="y" :y2="y" class="tm-grid"/>
+                            <path :d="netChart.downArea" class="tm-area"/>
+                            <path :d="netChart.down" class="tm-line"/>
+                            <path :d="netChart.up" class="tm-line is-up"/>
+                        </svg>
+                        <span class="tm-chart-dot" :style="{ top: netChart.lastY + '%' }"></span>
+                    </div>
+                    <footer class="tm-net-foot">
+                        <a-tooltip title='{{ i18n "pages.index.totalReceive" }}'><div><span>Total in</span><b>[[ sizeFormat(status.netTraffic.recv) ]]</b></div></a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.totalSent" }}'><div><span>Total out</span><b>[[ sizeFormat(status.netTraffic.sent) ]]</b></div></a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.connectionTcpCountDesc" }}'><div><span>TCP</span><b>[[ status.tcpCount ]]</b></div></a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.connectionUdpCountDesc" }}'><div><span>UDP</span><b>[[ status.udpCount ]]</b></div></a-tooltip>
+                    </footer>
+                </section>
+
+                <!-- resources: rings -->
+                <section class="tm-w tm-res">
+                    <header class="tm-w-head">
+                        <span class="tm-w-title">Resources</span>
+                        <a-tooltip title='{{ i18n "pages.index.systemLoadDesc" }}'>
+                            <span class="tm-pill-soft">load [[ status.loads[0] ]]</span>
+                        </a-tooltip>
+                    </header>
+                    <div class="tm-res-body">
+                        <div class="tm-rings">
+                            <svg viewBox="0 0 160 160" aria-hidden="true">
+                                <g v-for="(r, i) in rings" :key="r.key">
+                                    <circle cx="80" cy="80" :r="r.radius" class="tm-ring-track"/>
+                                    <circle cx="80" cy="80" :r="r.radius" class="tm-ring" :class="'is-' + r.level + ' is-r' + i"
+                                            :stroke-dasharray="r.dash" transform="rotate(-90 80 80)"/>
+                                </g>
+                            </svg>
+                            <div class="tm-rings-center"><b>[[ Math.round(status.cpu.percent) ]]%</b><span>CPU</span></div>
+                        </div>
+                        <ul class="tm-legend">
+                            <li v-for="(r, i) in rings" :key="r.key" :class="'is-' + r.level">
+                                <i :class="'is-r' + i"></i>
+                                <b>[[ Math.round(r.pct) ]]%</b>
+                                <span><em>[[ r.label ]]</em>[[ r.detail ]]</span>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+
+                <!-- xray -->
+                <section class="tm-w tm-xray">
+                    <header class="tm-w-head">
+                        <span class="tm-badge"><a-icon type="api"></a-icon></span>
+                        <div class="tm-w-stack">
+                            <span class="tm-w-title">Xray core</span>
+                            <span class="tm-state" :class="'is-' + status.xray.color"><i></i>[[ status.xray.state ]]</span>
+                        </div>
+                        <a-popover v-if="status.xray.state === State.Error" :overlay-class-name="themeSwitcher.currentTheme">
+                            <span slot="title" style="font-size: 12pt">An error occurred while running Xray
+                                <a-tag color="purple" style="cursor: pointer; float: right;" @click="openLogs()">{{ i18n "pages.index.logs" }}</a-tag>
+                            </span>
+                            <template slot="content">
+                                <p style="max-width: 400px" v-for="line in status.xray.errorMsg.split('\n')">[[ line ]]</p>
+                            </template>
+                            <a-icon type="exclamation-circle" class="tm-err"></a-icon>
+                        </a-popover>
+                    </header>
+                    <div class="tm-chips">
+                        <a-tooltip title='{{ i18n "pages.index.xraySwitch" }}'>
+                            <button type="button" class="tm-chip is-ink" @click="openSelectV2rayVersion">v[[ status.xray.version ]] <a-icon type="swap"></a-icon></button>
+                        </a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.xrayoperationHoursDesc" }}'>
+                            <span class="tm-chip"><a-icon type="clock-circle"></a-icon>[[ formatSecond(status.appStats.uptime) ]]</span>
+                        </a-tooltip>
+                        <span class="tm-chip"><a-icon type="database"></a-icon>[[ sizeFormat(status.appStats.mem) ]]</span>
+                    </div>
+                    <div class="tm-btns">
+                        <button type="button" class="tm-btn" @click="restartXrayService"><a-icon type="reload"></a-icon>{{ i18n "pages.index.restartXray" }}</button>
+                        <button type="button" class="tm-btn is-danger" @click="stopXrayService"><a-icon type="poweroff"></a-icon>{{ i18n "pages.index.stopXray" }}</button>
+                    </div>
+                </section>
+
+                <!-- server -->
+                <section class="tm-w tm-server">
+                    <header class="tm-w-head">
+                        <span class="tm-badge is-soft"><a-icon type="cloud-server"></a-icon></span>
+                        <div class="tm-w-stack">
+                            <span class="tm-w-title">{{ i18n "pages.index.serverInfo" }}</span>
+                            <a-tooltip title='{{ i18n "pages.index.hostname" }}'>
+                                <span class="tm-host">[[ status.hostInfo.hostname ]]</span>
+                            </a-tooltip>
+                        </div>
+                    </header>
+                    <div class="tm-chips">
+                        <a-tooltip v-if="status.hostInfo.ipv4" :title="status.hostInfo.ipv4"><span class="tm-chip"><i class="tm-ok"></i>IPv4</span></a-tooltip>
+                        <a-tooltip v-if="status.hostInfo.ipv6" :title="status.hostInfo.ipv6"><span class="tm-chip"><i class="tm-ok"></i>IPv6</span></a-tooltip>
+                        <a-tooltip title='{{ i18n "pages.index.operationHoursDesc" }}'>
+                            <span class="tm-chip"><a-icon type="clock-circle"></a-icon>OS [[ formatSecond(status.uptime) ]]</span>
+                        </a-tooltip>
+                    </div>
+                    <div class="tm-loads">
+                        <a-tooltip title='{{ i18n "pages.index.systemLoadDesc" }}'>
+                            <div class="tm-load-bars">
+                                <div v-for="(l, i) in status.loads" :key="i">
+                                    <i :style="{ height: Math.max(8, Math.min(100, l / Math.max(1, status.cpuCount) * 100)) + '%' }"></i>
+                                    <span>[[ ['1m','5m','15m'][i] ]]</span>
+                                </div>
+                            </div>
+                        </a-tooltip>
+                        <div class="tm-load-txt"><span>{{ i18n "pages.index.systemLoad" }}</span><b>[[ status.loads[0] ]] · [[ status.loads[1] ]] · [[ status.loads[2] ]]</b></div>
+                    </div>
+                </section>
+
+                <!-- shortcuts -->
+                <section class="tm-w tm-quick">
+                    <header class="tm-w-head"><span class="tm-w-title">Shortcuts</span></header>
+                    <div class="tm-apps">
+                        <button type="button" class="tm-app" @click="openLogs()"><i><a-icon type="file-text"></a-icon></i><span>{{ i18n "pages.index.logs" }}</span></button>
+                        <button type="button" class="tm-app" @click="openConfig"><i><a-icon type="code"></a-icon></i><span>{{ i18n "pages.index.config" }}</span></button>
+                        <button type="button" class="tm-app" @click="openBackup"><i><a-icon type="cloud-sync"></a-icon></i><span>{{ i18n "pages.index.backup" }}</span></button>
+                        <a class="tm-app" href="https://github.com/SandBaad/Shabah/releases" target="_blank" rel="noopener"><i><a-icon type="tag"></a-icon></i><span>v{{ .cur_ver }}</span></a>
+                    </div>
+                </section>
+            </div>
+            </transition>
+        </a-layout-content>
+    </a-layout>
+
+    <a-modal id="version-modal" v-model="versionModal.visible" title='{{ i18n "pages.index.xraySwitch" }}'
+             :closable="true" @ok="() => versionModal.visible = false"
+             :class="themeSwitcher.currentTheme"
+             footer="">
+        <a-alert type="warning" style="margin-bottom: 12px; width: fit-content"
+        :message='`{{ i18n "pages.index.xraySwitchClick" }}\n{{ i18n "pages.index.xraySwitchClickDesk" }}`'
+        show-icon
+        ></a-alert>
+        <template v-for="version, index in versionModal.versions">
+            <a-tag :color="index % 2 == 0 ? 'purple' : 'blue'"
+                   style="margin: 10px" @click="switchV2rayVersion(version)">
+                [[ version ]]
+            </a-tag>
+        </template>
+    </a-modal>
+
+    <a-modal id="log-modal" v-model="logModal.visible"
+             :closable="true" @cancel="() => logModal.visible = false"
+             :class="themeSwitcher.currentTheme"
+             width="800px" footer="">
+        <template slot="title">
+            {{ i18n "pages.index.logs" }}
+            <a-icon :spin="logModal.loading"
+                    type="sync"
+                    style="vertical-align: middle; margin-left: 10px;"
+                    :disabled="logModal.loading"
+                    aria-label='{{ i18n "a11y.refresh" }}'
+                    @click="openLogs()">
+            </a-icon>
+        </template>
+        <a-form layout="inline">
+            <a-form-item>
+                <a-input-group compact>
+                    <a-select v-model="logModal.rows" style="width:70px;"
+                    @change="openLogs()" :dropdown-class-name="themeSwitcher.currentTheme">
+                        <a-select-option value="10">10</a-select-option>
+                        <a-select-option value="20">20</a-select-option>
+                        <a-select-option value="50">50</a-select-option>
+                        <a-select-option value="100">100</a-select-option>
+                        <a-select-option value="500">500</a-select-option>
+                    </a-select>
+                    <a-select v-model="logModal.level" style="width:100px;"
+                    @change="openLogs()" :dropdown-class-name="themeSwitcher.currentTheme">
+                        <a-select-option value="debug">Debug</a-select-option>
+                        <a-select-option value="info">Info</a-select-option>
+                        <a-select-option value="warning">Warning</a-select-option>
+                        <a-select-option value="err">Error</a-select-option>
+                    </a-select>
+                </a-input-group>
+            </a-form-item>
+            <a-form-item>
+                <a-checkbox v-model="logModal.syslog" @change="openLogs()">SysLog</a-checkbox>
+            </a-form-item>
+            <a-form-item style="float: right;">
+                <a-button type="primary" icon="download"
+                :href="'data:application/text;charset=utf-8,' + encodeURIComponent(logModal.logs?.join('\n'))" download="x-ui.log">
+                </a-button>
+            </a-form-item>
+        </a-form>
+        <div class="ant-input" style="height: auto; max-height: 500px; overflow: auto;" v-html="logModal.formattedLogs"></div>
+    </a-modal>
+
+    <a-modal id="backup-modal" v-model="backupModal.visible" :title="backupModal.title"
+            :closable="true" footer=""
+            :class="themeSwitcher.currentTheme">
+            <a-alert type="warning" style="margin-bottom: 10px; width: fit-content"
+            :message="backupModal.description"
+            show-icon
+            ></a-alert>
+        <a-space direction="horizontal" style="text-align: center" style="margin-bottom: 10px;">
+            <a-button type="primary" @click="exportDatabase()">
+                [[ backupModal.exportText ]]
+            </a-button>
+            <a-button type="primary" @click="importDatabase()">
+                [[ backupModal.importText ]]
+            </a-button>
+        </a-space>
+    </a-modal>
+
+</a-layout>
+{{template "js" .}}
+{{template "component/themeSwitcher" .}}
+{{template "textModal"}}
+<script>
+    const State = {
+        Running: "Running",
+        Stop: "Stop",
+        Error: "Error",
+    }
+    Object.freeze(State);
+
+    class CurTotal {
+
+        constructor(current, total) {
+            this.current = current;
+            this.total = total;
+        }
+
+        get percent() {
+            if (this.total === 0) {
+                return 0;
+            }
+            return toFixed(this.current / this.total * 100, 2);
+        }
+
+        get color() {
+            const percent = this.percent;
+            if (percent < 80) {
+                return '#0e49b5';
+            } else if (percent < 90) {
+                return '#ffa031';
+            } else {
+                return '#e04141';
+            }
+        }
+    }
+
+    class Status {
+        constructor(data) {
+            this.cpu = new CurTotal(0, 0);
+            this.cpuCount = 0;
+            this.disk = new CurTotal(0, 0);
+            this.loads = [0, 0, 0];
+            this.mem = new CurTotal(0, 0);
+            this.netIO = {up: 0, down: 0};
+            this.netTraffic = {sent: 0, recv: 0};
+            this.swap = new CurTotal(0, 0);
+            this.tcpCount = 0;
+            this.udpCount = 0;
+            this.uptime = 0;
+            this.appUptime = 0;
+            this.appStats = {threads: 0, mem: 0, uptime: 0};
+            this.hostInfo = {hostname:"", ipv4: "", ipv6: ""};
+            this.xray = {state: State.Stop, errorMsg: "", version: "", color: ""};
+
+            if (data == null) {
+                return;
+            }
+            this.cpu = new CurTotal(data.cpu, 100);
+            this.cpuCount = data.cpuCount;
+            this.disk = new CurTotal(data.disk.current, data.disk.total);
+            this.loads = data.loads.map(load => toFixed(load, 2));
+            this.mem = new CurTotal(data.mem.current, data.mem.total);
+            this.netIO = data.netIO;
+            this.netTraffic = data.netTraffic;
+            this.swap = new CurTotal(data.swap.current, data.swap.total);
+            this.tcpCount = data.tcpCount;
+            this.udpCount = data.udpCount;
+            this.uptime = data.uptime;
+            this.appUptime = data.appUptime;
+            this.appStats = data.appStats;
+            this.hostInfo = data.hostInfo;
+            this.xray = data.xray;
+            switch (this.xray.state) {
+                case State.Running:
+                    this.xray.color = 'blue';
+                    break;
+                case State.Stop:
+                    this.xray.color = "orange";
+                    break;
+                case State.Error:
+                    this.xray.color = "red";
+                    break;
+                default:
+                    this.xray.color = "gray";
+            }
+        }
+    }
+
+    const versionModal = {
+        visible: false,
+        versions: [],
+        show(versions) {
+            this.visible = true;
+            this.versions = versions;
+        },
+        hide() {
+            this.visible = false;
+        },
+    };
+
+    const logModal = {
+        visible: false,
+        logs: [],
+        rows: 20,
+        level: 'info',
+        syslog: false,
+        loading: false,
+        show(logs) {
+            this.visible = true;
+            this.logs = logs; 
+            this.formattedLogs = this.logs?.length > 0 ? this.formatLogs(this.logs) : "No Record...";
+        },
+        formatLogs(logs) {
+            let formattedLogs = '';
+            const levels = ["DEBUG","INFO","WARNING","ERROR"];
+            const levelColors = ["#3c89e8","#008771","#f37b24","#e04141","#bcbcbc"];
+
+            logs.forEach((log, index) => {
+                let [data, message] = log.split(" - ",2);
+                const parts = data.split(" ")
+                if(index>0) formattedLogs += '<br>';
+
+                if (parts.length === 3) {
+                    const d = parts[0];
+                    const t = parts[1];
+                    const level = parts[2];
+                    const levelIndex = levels.indexOf(level,levels) || 4;
+
+                    //formattedLogs += `<span style="color: gray;">${index + 1}.</span>`;
+                    formattedLogs += `<span style="color: ${levelColors[0]};">${d} ${t}</span> `;
+                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${level}</span>`;
+                } else {
+                    const levelIndex = levels.indexOf(data,levels) || 4;
+                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${data}</span>`;
+                }
+
+                if(message){
+                    if(message.startsWith("XRAY:"))
+                        message = "<b>XRAY: </b>" + message.substring(5);
+                    else
+                        message = "<b>Shabah: </b>" + message;
+                }
+
+                formattedLogs += message ? ' - ' + message : '';
+            });
+
+            return formattedLogs;
+        },
+        hide() {
+            this.visible = false;
+        },
+    };
+
+    const backupModal = {
+        visible: false,
+        title: '',
+        description: '',
+        exportText: '',
+        importText: '',
+        show({
+            title = '{{ i18n "pages.index.backupTitle" }}',
+            description = '{{ i18n "pages.index.backupDescription" }}',
+            exportText = '{{ i18n "pages.index.exportDatabase" }}',
+            importText = '{{ i18n "pages.index.importDatabase" }}',
+        }) {
+            this.title = title;
+            this.description = description;
+            this.exportText = exportText;
+            this.importText = importText;
+            this.visible = true;
+        },
+        hide() {
+            this.visible = false;
+        },
+    };
+
+    const app = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#app',
+        data: {
+            siderDrawer,
+            themeSwitcher,
+            status: new Status(),
+            versionModal,
+            logModal,
+            backupModal,
+            spinning: false,
+            loadingTip: '{{ i18n "loading"}}',
+            showAlert: false,
+            netHistory: [],
+            chartRange: 30,
+        },
+        computed: {
+            netChart() {
+                const pts = this.netHistory.slice(-this.chartRange);
+                const n = this.chartRange;
+                const peak = pts.reduce((m, p) => Math.max(m, p.down, p.up), 0);
+                const max = Math.max(peak, 1024) * 1.15;
+                const x = i => (300 * (n - pts.length + i) / Math.max(1, n - 1)).toFixed(1);
+                const y = v => (96 - (v / max) * 88).toFixed(1);
+                const line = key => {
+                    if (pts.length === 0) return 'M0 96 L300 96';
+                    if (pts.length === 1) return `M0 ${y(pts[0][key])} L300 ${y(pts[0][key])}`;
+                    let d = `M${x(0)} ${y(pts[0][key])}`;
+                    for (let i = 1; i < pts.length; i++) {
+                        const cx = ((+x(i - 1) + +x(i)) / 2).toFixed(1);
+                        d += ` C${cx} ${y(pts[i - 1][key])} ${cx} ${y(pts[i][key])} ${x(i)} ${y(pts[i][key])}`;
+                    }
+                    return d;
+                };
+                const down = line('down');
+                const startX = pts.length > 1 ? x(0) : 0;
+                const last = pts.length ? pts[pts.length - 1].down : 0;
+                return {
+                    down,
+                    up: line('up'),
+                    downArea: `${down} L300 100 L${startX} 100 Z`,
+                    peak,
+                    lastY: +y(last),
+                };
+            },
+            rings() {
+                const s = this.status;
+                const lvl = p => p < 80 ? 'ok' : (p < 90 ? 'warn' : 'bad');
+                const items = [
+                    { key: 'cpu', label: 'CPU', pct: +s.cpu.percent || 0, detail: cpuCoreFormat(s.cpuCount) },
+                    { key: 'mem', label: '{{ i18n "pages.index.memory"}}', pct: +s.mem.percent || 0, detail: sizeFormat(s.mem.current) + ' / ' + sizeFormat(s.mem.total) },
+                    { key: 'swap', label: 'Swap', pct: +s.swap.percent || 0, detail: sizeFormat(s.swap.current) + ' / ' + sizeFormat(s.swap.total) },
+                    { key: 'disk', label: '{{ i18n "pages.index.hard"}}', pct: +s.disk.percent || 0, detail: sizeFormat(s.disk.current) + ' / ' + sizeFormat(s.disk.total) },
+                ];
+                return items.map((it, i) => {
+                    const radius = 70 - i * 16;
+                    const c = 2 * Math.PI * radius;
+                    const pct = Math.min(100, Math.max(0, it.pct));
+                    return Object.assign(it, { radius, dash: `${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}`, level: lvl(pct) });
+                });
+            },
+        },
+        methods: {
+            speedParts(v) {
+                const t = sizeFormat(v || 0).split(' ');
+                return [t[0], ' ' + (t[1] || 'B')];
+            },
+            loading(spinning, tip = '{{ i18n "loading"}}') {
+                this.spinning = spinning;
+                this.loadingTip = tip;
+            },
+            async getStatus() {
+                const msg = await HttpUtil.get('/server/status');
+                if (msg.success) {
+                    this.setStatus(msg.obj);
+                }
+            },
+            setStatus(data) {
+                this.status = new Status(data);
+                if (data && data.netIO) {
+                    this.netHistory.push({ up: data.netIO.up || 0, down: data.netIO.down || 0 });
+                    if (this.netHistory.length > 150) this.netHistory.splice(0, this.netHistory.length - 150);
+                }
+            },
+            async openSelectV2rayVersion() {
+                this.loading(true);
+                const msg = await HttpUtil.get('server/getXrayVersion');
+                this.loading(false);
+                if (!msg.success) {
+                    return;
+                }
+                versionModal.show(msg.obj);
+            },
+            switchV2rayVersion(version) {
+                this.$confirm({
+                    title: '{{ i18n "pages.index.xraySwitchVersionDialog"}}',
+                    content: '{{ i18n "pages.index.xraySwitchVersionDialogDesc"}}' + ` ${version}?`,
+                    class: themeSwitcher.currentTheme,
+                    okText: '{{ i18n "confirm"}}',
+                    cancelText: '{{ i18n "cancel"}}',
+                    onOk: async () => {
+                        versionModal.hide();
+                        this.loading(true, '{{ i18n "pages.index.dontRefresh"}}');
+                        await HttpUtil.post(`/server/installXray/${version}`);
+                        this.loading(false);
+                    },
+                });
+            },
+            async stopXrayService() {
+                this.loading(true);
+                const msg = await HttpUtil.post('server/stopXrayService');
+                this.loading(false);
+                if (!msg.success) {
+                    return;
+                }
+            },
+            async restartXrayService() {
+                this.loading(true);
+                const msg = await HttpUtil.post('server/restartXrayService');
+                this.loading(false);
+                if (!msg.success) {
+                    return;
+                }
+            },
+            async openLogs(){
+                logModal.loading = true;
+                const msg = await HttpUtil.post('server/logs/'+logModal.rows,{level: logModal.level, syslog: logModal.syslog});
+                if (!msg.success) {
+                    return;
+                }
+                logModal.show(msg.obj);
+                await PromiseUtil.sleep(500);
+                logModal.loading = false;
+            },
+            async openConfig() {
+                this.loading(true);
+                const msg = await HttpUtil.get('server/getConfigJson');
+                this.loading(false);
+                if (!msg.success) {
+                    return;
+                }
+                txtModal.show('config.json', JSON.stringify(msg.obj, null, 2), 'config.json');
+            },
+            openBackup() {
+                backupModal.show({
+                    title: '{{ i18n "pages.index.backupTitle" }}',
+                    description: '{{ i18n "pages.index.backupDescription" }}',
+                    exportText: '{{ i18n "pages.index.exportDatabase" }}',
+                    importText: '{{ i18n "pages.index.importDatabase" }}',
+                });
+            },
+            exportDatabase() {
+                window.location = basePath + 'server/getDb';
+            },
+            importDatabase() {
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.accept = '.db';
+                fileInput.addEventListener('change', async (event) => {
+                    const dbFile = event.target.files[0];
+                    if (dbFile) {
+                        const formData = new FormData();
+                        formData.append('db', dbFile);
+                        backupModal.hide();
+                        this.loading(true);
+                        const uploadMsg = await HttpUtil.post('server/importDB', formData, {
+                            headers: {
+                                'Content-Type': 'multipart/form-data',
+                            }
+                        });
+                        this.loading(false);
+                        if (!uploadMsg.success) {
+                            return;
+                        }
+                        this.loading(true);
+                        const restartMsg = await HttpUtil.post("/xui/setting/restartPanel");
+                        this.loading(false);
+                        if (restartMsg.success) {
+                            this.loading(true);
+                            await PromiseUtil.sleep(5000);
+                            location.reload();
+                        }
+                    }
+                });
+                fileInput.click();
+            },
+        },
+        async mounted() {
+            if (window.location.protocol !== "https:") {
+                this.showAlert = true;
+            }
+            while (true) {
+                try {
+                    await this.getStatus();
+                } catch (e) {
+                    console.error(e);
+                }
+                await PromiseUtil.sleep(2000);
+            }
+        },
+    });
+
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+{{define "form/tun"}}
+<a-form :colon="false" :label-col="{ md: {span:8} }"
+    :wrapper-col="{ md: {span:14} }">
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.nameDesc" }}</span>
+                </template>
+                Interface Name
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="inbound.settings.name"
+            placeholder="xray0"></a-input>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.mtuDesc" }}</span>
+                </template>
+                MTU
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input-number v-model.number="inbound.settings.mtu" :min="1"
+            :max="9000" placeholder="1500"></a-input-number>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.gatewayDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.gateway" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-select mode="tags" v-model="inbound.settings.gateway"
+            placeholder="10.0.0.1/16"
+            :dropdown-class-name="themeSwitcher.currentTheme"
+            :token-separators="[',']" style="width: 100%;">
+        </a-select>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.dnsDesc" }}</span>
+                </template>
+                DNS
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-select mode="tags" v-model="inbound.settings.dns"
+            placeholder="1.1.1.1"
+            :dropdown-class-name="themeSwitcher.currentTheme"
+            :token-separators="[',']" style="width: 100%;">
+        </a-select>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.userLevelDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.userLevel" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input-number v-model.number="inbound.settings.userLevel" :min="0"
+            placeholder="0"></a-input-number>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.outboundInterfaceDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.outboundInterface" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input v-model.trim="inbound.settings.autoOutboundsInterface"
+            placeholder="auto"></a-input>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.autoSystemRoutingTableDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.autoSystemRoutingTable" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-select mode="tags" v-model="inbound.settings.autoSystemRoutingTable"
+            placeholder="0.0.0.0/0, ::/0"
+            :dropdown-class-name="themeSwitcher.currentTheme"
+            :token-separators="[',', ' ']" style="width: 100%;">
+        </a-select>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.autoSystemDnsToGatewayDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.autoSystemDnsToGateway" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-switch v-model="inbound.settings.autoSystemDnsToGateway"></a-switch>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">
+                    <span>{{ i18n "pages.xray.tun.autoSystemWfpBlockLeakDesc" }}</span>
+                </template>
+                {{ i18n "pages.xray.tun.autoSystemWfpBlockLeak" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <!-- besides the names, the core takes "tcp" or "udp" with a port or range, such
+             ports alone, and a CIDR in front of any of them, such as "1.1.1.0/24:53" -->
+        <a-select mode="tags" v-model="inbound.settings.autoSystemWfpBlockLeak" :token-separators="[',', ' ']"
+            :dropdown-class-name="themeSwitcher.currentTheme" style="width: 100%;" placeholder="tcp/853, udp/10-20, 53">
+            <a-select-option v-for="v in ['dns', 'windnsclient', 'misconfigtun', 'all', 'allexceptlan', 'icmp', 'tcp', 'udp']" :value="v">[[ v ]]</a-select-option>
+        </a-select>
+    </a-form-item>
+</a-form>
+{{end}}

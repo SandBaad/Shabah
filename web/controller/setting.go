@@ -1,0 +1,224 @@
+package controller
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/alireza0/x-ui/web/entity"
+	"github.com/alireza0/x-ui/web/service"
+	"github.com/alireza0/x-ui/web/session"
+
+	"github.com/gin-gonic/gin"
+)
+
+type updateUserForm struct {
+	OldUsername string `json:"oldUsername" form:"oldUsername"`
+	OldPassword string `json:"oldPassword" form:"oldPassword"`
+	NewUsername string `json:"newUsername" form:"newUsername"`
+	NewPassword string `json:"newPassword" form:"newPassword"`
+}
+
+type codeForm struct {
+	Code string `json:"code" form:"code"`
+}
+
+type guardForm struct {
+	Enable      bool `json:"enable" form:"enable"`
+	MaxAttempts int  `json:"maxAttempts" form:"maxAttempts"`
+	LockMinutes int  `json:"lockMinutes" form:"lockMinutes"`
+}
+
+type ipForm struct {
+	IP string `json:"ip" form:"ip"`
+}
+
+type SettingController struct {
+	securityService service.SecurityService
+	settingService  service.SettingService
+	userService     service.UserService
+	panelService    service.PanelService
+}
+
+func NewSettingController(g *gin.RouterGroup) *SettingController {
+	a := &SettingController{}
+	a.initRouter(g)
+	return a
+}
+
+func (a *SettingController) initRouter(g *gin.RouterGroup) {
+	g = g.Group("/setting")
+
+	g.POST("/all", a.getAllSetting)
+	g.POST("/defaultSettings", a.getDefaultSettings)
+	g.POST("/update", a.updateSetting)
+	g.POST("/updateUser", a.updateUser)
+	g.POST("/restartPanel", a.restartPanel)
+	g.GET("/getDefaultJsonConfig", a.getDefaultXrayConfig)
+
+	sec := g.Group("/security")
+	sec.POST("/status", a.securityStatus)
+	sec.POST("/setup", a.twoFactorSetup)
+	sec.POST("/confirm", a.twoFactorConfirm)
+	sec.POST("/disable", a.twoFactorDisable)
+	sec.POST("/backupCodes", a.twoFactorBackupCodes)
+	sec.POST("/guard", a.updateGuard)
+	sec.POST("/unblock", a.unblockIp)
+}
+
+// securityFail sends a short, translated error for wrong codes, or the raw error otherwise.
+func (a *SettingController) securityFail(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrTwoFactorBadCode) || errors.Is(err, service.ErrTwoFactorNotPending) {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.settings.security.toasts.failed"))
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, false, err.Error())
+}
+
+func (a *SettingController) securityStatus(c *gin.Context) {
+	st, err := a.securityService.Status()
+	jsonObj(c, st, err)
+}
+
+func (a *SettingController) twoFactorSetup(c *gin.Context) {
+	account := ""
+	if u := session.GetLoginUser(c); u != nil {
+		account = u.Username
+	}
+	host := c.Request.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	setup, err := a.securityService.BeginSetup(account, host)
+	jsonObj(c, setup, err)
+}
+
+func (a *SettingController) twoFactorConfirm(c *gin.Context) {
+	form := &codeForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.security.toasts.failed"), err)
+		return
+	}
+	codes, err := a.securityService.ConfirmSetup(form.Code)
+	if err != nil {
+		a.securityFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Msg: I18nWeb(c, "pages.settings.security.toasts.enabled"), Obj: codes})
+}
+
+func (a *SettingController) twoFactorDisable(c *gin.Context) {
+	form := &codeForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.security.toasts.failed"), err)
+		return
+	}
+	if err := a.securityService.Disable(form.Code); err != nil {
+		a.securityFail(c, err)
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, true, I18nWeb(c, "pages.settings.security.toasts.disabled"))
+}
+
+func (a *SettingController) twoFactorBackupCodes(c *gin.Context) {
+	form := &codeForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.security.toasts.failed"), err)
+		return
+	}
+	codes, err := a.securityService.RegenerateBackupCodes(form.Code)
+	if err != nil {
+		a.securityFail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Msg: I18nWeb(c, "pages.settings.security.toasts.newCodes"), Obj: codes})
+}
+
+func (a *SettingController) updateGuard(c *gin.Context) {
+	form := &guardForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
+	}
+	err := a.securityService.UpdateGuard(form.Enable, form.MaxAttempts, form.LockMinutes)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+func (a *SettingController) unblockIp(c *gin.Context) {
+	form := &ipForm{}
+	if err := c.ShouldBind(form); err != nil || form.IP == "" {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), errors.New("invalid ip"))
+		return
+	}
+	a.securityService.Unblock(form.IP)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), nil)
+}
+
+func (a *SettingController) getAllSetting(c *gin.Context) {
+	allSetting, err := a.settingService.GetAllSetting()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
+		return
+	}
+	jsonObj(c, allSetting, nil)
+}
+
+func (a *SettingController) getDefaultSettings(c *gin.Context) {
+	result, err := a.settingService.GetDefaultSettings(c.Request.Host)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
+		return
+	}
+	jsonObj(c, result, nil)
+}
+
+func (a *SettingController) updateSetting(c *gin.Context) {
+	allSetting := &entity.AllSetting{}
+	err := c.ShouldBind(allSetting)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
+	}
+	err = a.settingService.UpdateAllSetting(allSetting)
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+func (a *SettingController) updateUser(c *gin.Context) {
+	form := &updateUserForm{}
+	err := c.ShouldBind(form)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+		return
+	}
+	user := session.GetLoginUser(c)
+	if user.Username != form.OldUsername || user.Password != form.OldPassword {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), errors.New(I18nWeb(c, "pages.settings.toasts.originalUserPassIncorrect")))
+		return
+	}
+	if form.NewUsername == "" || form.NewPassword == "" {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), errors.New(I18nWeb(c, "pages.settings.toasts.userPassMustBeNotEmpty")))
+		return
+	}
+	err = a.userService.UpdateUser(user.Id, form.NewUsername, form.NewPassword)
+	if err == nil {
+		user.Username = form.NewUsername
+		user.Password = form.NewPassword
+		session.SetLoginUser(c, user)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), err)
+}
+
+func (a *SettingController) restartPanel(c *gin.Context) {
+	err := a.panelService.RestartPanel(time.Second * 3)
+	jsonMsg(c, I18nWeb(c, "pages.settings.restartPanel"), err)
+}
+
+func (a *SettingController) getDefaultXrayConfig(c *gin.Context) {
+	defaultJsonConfig, err := a.settingService.GetDefaultXrayConfig()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
+		return
+	}
+	jsonObj(c, defaultJsonConfig, nil)
+}

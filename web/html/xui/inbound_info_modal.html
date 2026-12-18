@@ -62,23 +62,18 @@
             </table>
         </template>
         </a-col>
-        <template v-if="dbInbound.hasLink() && !dbInbound.isWireguard">
-            {{ i18n "security" }}
-            <a-tag :color="inbound.stream.security == 'none' ? 'red' : 'green'">[[ inbound.stream.security ]]</a-tag>
-            <br />
-            <td>Authentication</td>
-            <a-tag :color="inbound.settings.selectedAuth ? 'green' : 'red'">[[ inbound.settings.selectedAuth ?
-                inbound.settings.selectedAuth : '' ]]</a-tag>
-            <br />
-            {{ i18n "encryption" }}
-            <a-tag :color="inbound.settings.encryption ? 'green' : 'red'">[[ inbound.settings.encryption ?
-                inbound.settings.encryption : '' ]]</a-tag>
-            <br />
-            <template v-if="inbound.stream.security != 'none'">
-                {{ i18n "domainName" }}
-                <a-tag :color="inbound.serverName ? 'green' : 'orange'">[[ inbound.serverName ? inbound.serverName : ''
-                    ]]</a-tag>
-            </template>
+        <a-col :xs="24" v-if="dbInbound.hasLink() && !dbInbound.isWireguard">
+            <table>
+                <tr><td>{{ i18n "security" }}</td>
+                    <td><a-tag :color="inbound.stream.security == 'none' ? 'red' : 'green'">[[ inbound.stream.security ]]</a-tag></td></tr>
+                <tr v-if="inbound.settings.selectedAuth"><td>{{ i18n "pages.inbounds.authentication" }}</td>
+                    <td><a-tag color="green">[[ inbound.settings.selectedAuth ]]</a-tag></td></tr>
+                <tr><td>{{ i18n "encryption" }}</td>
+                    <td><a-tag :color="inbound.settings.encryption ? 'green' : 'red'">[[ inbound.settings.encryption || 'none' ]]</a-tag></td></tr>
+                <tr v-if="inbound.stream.security != 'none'"><td>{{ i18n "domainName" }}</td>
+                    <td><a-tag :color="inbound.serverName ? 'green' : 'orange'">[[ inbound.serverName || '—' ]]</a-tag></td></tr>
+            </table>
+        </a-col>
         </template>
     <table v-if="dbInbound.isSS" style="margin-bottom: 10px; width: 100%;">
         <tr>
@@ -186,6 +181,7 @@
                     <a-tag v-if="infoModal.clientStats && infoModal.clientSettings.totalGB > 0" :color="statsColor(infoModal.clientStats)">
                         [[ getRemStats() ]]
                     </a-tag>
+                    <a-tag v-else color="purple" class="infinite-tag">&infin;</a-tag>
                 </td>
                 <td>
                     <a-tag v-if="infoModal.clientSettings.totalGB > 0" :color="statsColor(infoModal.clientStats)">
@@ -208,7 +204,7 @@
             <a-divider>Subscription URL</a-divider>
             <!-- MASQUE has no share link format, so only the JSON subscription carries it -->
             <a-row v-if="!dbInbound.isMasque">
-                <a-col :sx="24" :md="22">SUB: <a :href="[[ infoModal.subLink ]]" target="_blank">[[ infoModal.subLink ]]</a></a-col>
+                <a-col :sx="24" :md="22">SUB: <a class="info-link" dir="ltr" :href="[[ infoModal.subLink ]]" target="_blank">[[ infoModal.subLink ]]</a></a-col>
                 <a-col :sx="24" :md="2" style="text-align: right;">
                     <a-tooltip title='{{ i18n "copy" }}'>
                         <button class="ant-btn ant-btn-primary" @click="copyToClipboard(infoModal.subLink)">
@@ -218,7 +214,7 @@
                 </a-col>
             </a-row>
             <a-row>
-                <a-col :sx="24" :md="22">JSON: <a :href="[[ infoModal.subJsonLink ]]" target="_blank">[[ infoModal.subJsonLink ]]</a></a-col>
+                <a-col :sx="24" :md="22">JSON: <a class="info-link" dir="ltr" :href="[[ infoModal.subJsonLink ]]" target="_blank">[[ infoModal.subJsonLink ]]</a></a-col>
                 <a-col :sx="24" :md="2" style="text-align: right;">
                     <a-tooltip title='{{ i18n "copy" }}'>
                         <button class="ant-btn ant-btn-primary" @click="copyToClipboard(infoModal.subJsonLink)">
@@ -245,7 +241,7 @@
             <a-divider>URL</a-divider>
             <a-row v-for="(link,index) in infoModal.links">
                 <a-col :sx="24" :md="22"><a-tag color="blue">[[ link.remark ]]</a-tag><br />
-                    <span style="white-space: pre-wrap; overflow-wrap: anywhere;">[[ link.link ]]</span></a-col>
+                    <span class="info-link" dir="ltr">[[ link.link ]]</span></a-col>
                 <a-col :sx="24" :md="2" style="text-align: right;">
                     <a-tooltip title='{{ i18n "pages.inbounds.copyLink" }}'>
                         <button class="ant-btn ant-btn-primary" @click="copyToClipboard(link.link)">

@@ -2822,3 +2822,44 @@ html[lang^="fa"] .tm-nav {
     .ant-tabs-nav { transform: none !important; }
     .ant-tabs-nav .ant-tabs-tab { scroll-snap-align: center; }
 }
+
+/* ===== Fixes from phone and laptop tests ===== */
+/* chart: time runs left to right in every language, so the line and its dot share one box */
+.tm-chart { direction: ltr; }
+/* iOS draws password dots with the page font; Vazirmatn has no dot, so use the system font */
+input[type="password"]:not(:placeholder-shown) {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important;
+    letter-spacing: 1px;
+}
+/* iOS zooms the whole page into any field smaller than 16px */
+@media (max-width: 768px) {
+    .ant-input, .ant-input-number-input, textarea.ant-input { font-size: 16px !important; }
+}
+/* Persian text fields start at the right, next to their icon */
+.is-rtl .ant-input:not([dir="ltr"]) { direction: rtl; text-align: right; }
+.is-rtl .ant-input:not([dir="ltr"])::placeholder { text-align: right; }
+/* settings rows: the field sits under its text, full width, until the two-column desktop layout */
+@media (max-width: 1199px) {
+    #content-layout .ant-list-item > .ant-row { width: 100%; }
+    #content-layout .ant-list-item > .ant-row > .ant-col { width: 100%; float: none; }
+}
+.is-rtl .ant-input-number-input:not([dir="ltr"]) { text-align: right; }
+.remark-group > .ant-select { float: none !important; }
+
+/* inbound details: every label in one column, every value lined up after it */
+#inbound-info-modal table { width: 100%; border-collapse: separate; border-spacing: 0 4px; }
+#inbound-info-modal table:not([style*="center"]) { table-layout: fixed; }
+#inbound-info-modal table:not([style*="center"]) .ant-tag { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+#inbound-info-modal table td:first-child:not(:only-child) {
+    width: 118px; white-space: nowrap; color: var(--tm-muted); vertical-align: middle; padding-inline-end: 10px;
+}
+#inbound-info-modal table td { vertical-align: middle; }
+#inbound-info-modal table[style*="center"] th,
+#inbound-info-modal table[style*="center"] td { width: 33.33%; text-align: center !important; padding: 4px 2px; }
+#inbound-info-modal table[style*="center"] td:first-child { width: 33.33%; color: inherit; }
+#inbound-info-modal .ant-tag { margin: 2px 0; margin-inline-end: 6px; }
+#inbound-info-modal .info-link { display: block; direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* inbounds list: keep the expand button clear of the id */
+#content-layout .ant-table-row-expand-icon { margin: 0 8px !important; vertical-align: middle; }
+/* rows inside one list item stack instead of sitting side by side */
+#content-layout .ant-list-item > .ant-row { width: 100%; }

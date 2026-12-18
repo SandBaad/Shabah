@@ -138,6 +138,7 @@
 "importDatabase" = "Restore"
 
 [pages.inbounds]
+"authentication" = "Authentication"
 "title" = "Inbounds"
 "totalUsage" = "Total Usage"
 "inboundCount" = "Total Inbounds"
@@ -609,6 +610,8 @@
 "localOSDesc" = "The rule only applies when Xray itself runs on one of these operating systems (runtime.GOOS). Useful for configs shared between client platforms"
 
 [pages.settings]
+"panelLanguage" = "Language"
+"botLanguage" = "Telegram Bot Language"
 "title" = "Panel Settings"
 "save" = "Save"
 "infoDesc" = "Every change made here needs to be saved. Please restart the panel for the changes to take effect."

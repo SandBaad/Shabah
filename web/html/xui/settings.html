@@ -93,14 +93,14 @@
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
-                                                <a-input-group style="width: 100%;">
-                                                    <a-select style="padding-right: .5rem; min-width: 80%; width: auto;"
+                                                <a-input-group class="remark-group" style="width: 100%; display: flex; gap: 8px;">
+                                                    <a-select style="flex: 1; min-width: 0;"
                                                         mode="multiple" v-model="remarkModel"
                                                         :dropdown-class-name="themeSwitcher.currentTheme">
                                                         <a-select-option v-for="(value, key) in remarkModels"
                                                             :value="key">[[ value ]]</a-select-option>
                                                     </a-select>
-                                                    <a-select style="width: 20%;" v-model="remarkSeparator"
+                                                    <a-select style="width: 72px; flex: none;" v-model="remarkSeparator"
                                                         :dropdown-class-name="themeSwitcher.currentTheme">
                                                         <a-select-option v-for="key in remarkSeparators" :value="key">[[
                                                             key ]]</a-select-option>
@@ -155,7 +155,7 @@
                                     <a-list-item>
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title="Language" />
+                                                <a-list-item-meta title='{{ i18n "pages.settings.panelLanguage" }}' />
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>
@@ -227,7 +227,7 @@
                                     <a-list-item>
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
-                                                <a-list-item-meta title="Telegram Bot Language" />
+                                                <a-list-item-meta title='{{ i18n "pages.settings.botLanguage" }}' />
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
                                                 <template>

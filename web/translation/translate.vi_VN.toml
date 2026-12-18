@@ -138,6 +138,7 @@
 "importDatabase" = "Khôi phục"
 
 [pages.inbounds]
+"authentication" = "Authentication"
 "title" = "Điểm vào (Inbounds)"
 "totalUsage" = "Tổng sử dụng"
 "inboundCount" = "Số lần vào"
@@ -609,6 +610,8 @@
 "localOSDesc" = "Quy tắc chỉ áp dụng khi chính Xray chạy trên một trong các hệ điều hành này (runtime.GOOS). Hữu ích cho cấu hình dùng chung giữa các nền tảng client"
 
 [pages.settings]
+"panelLanguage" = "Language"
+"botLanguage" = "Telegram Bot Language"
 "title" = "Cài đặt"
 "save" = "Lưu"
 "infoDesc" = "Mọi thay đổi được thực hiện ở đây cần phải được lưu. Vui lòng khởi động lại bảng điều khiển để áp dụng các thay đổi. bản dich bởi Ohoang7"

@@ -138,6 +138,7 @@
 "importDatabase" = "Восстановить"
 
 [pages.inbounds]
+"authentication" = "Authentication"
 "title" = "Подключения"
 "totalUsage" = "Всего использовано"
 "inboundCount" = "Количество подключений"
@@ -609,6 +610,8 @@
 "localOSDesc" = "Правило применяется, только если сам Xray работает на одной из этих ОС (runtime.GOOS). Полезно для конфигов, общих для разных клиентских платформ"
 
 [pages.settings]
+"panelLanguage" = "Language"
+"botLanguage" = "Telegram Bot Language"
 "title" = "Настройки"
 "save" = "Сохранить"
 "infoDesc" = "Все внесенные здесь изменения должны быть сохранены. Чтобы изменения вступили в силу, перезапустите панель."

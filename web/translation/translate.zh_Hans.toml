@@ -138,6 +138,7 @@
 "importDatabase" = "恢复"
 
 [pages.inbounds]
+"authentication" = "Authentication"
 "title" = "入站列表"
 "totalUsage" = "总用量"
 "inboundCount" = "入站数量"
@@ -609,6 +610,8 @@
 "localOSDesc" = "仅当 Xray 自身运行在这些操作系统之一时规则才生效（runtime.GOOS），适用于在多个客户端平台间共享的配置"
 
 [pages.settings]
+"panelLanguage" = "Language"
+"botLanguage" = "Telegram Bot Language"
 "title" = "设置"
 "save" = "保存配置"
 "infoDesc" = "此处的所有更改都需要保存并重启面板才能生效"

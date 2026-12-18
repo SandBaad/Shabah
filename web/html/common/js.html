@@ -34,5 +34,12 @@
 <script>
     const basePath = '{{ .base_path }}';
     axios.defaults.baseURL = basePath;
+    // keep the tapped tab fully visible in swipeable tab strips
+    document.addEventListener('click', function (e) {
+        var tab = e.target.closest && e.target.closest('.ant-tabs-tab');
+        if (tab && tab.scrollIntoView) {
+            setTimeout(function () { tab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, 0);
+        }
+    }, true);
 </script>
 {{end}}

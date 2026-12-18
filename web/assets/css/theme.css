@@ -2783,3 +2783,42 @@ html[lang^="fa"] .tm-nav {
 .ant-calendar-picker-input.ant-input { padding-right: 38px; }
 .is-rtl .ant-calendar-picker-container { direction: rtl; }
 .is-rtl .ant-table-pagination.ant-pagination { float: left; }
+
+/* ===== Tab strips: swipe on phones, centered arrows elsewhere ===== */
+.ant-tabs-tab-prev,
+.ant-tabs-tab-next {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    top: 0;
+    bottom: 0;
+    height: auto !important;
+}
+.ant-tabs-tab-prev-icon,
+.ant-tabs-tab-next-icon {
+    position: static !important;
+    transform: none !important;
+}
+.ant-tabs-tab-prev.ant-tabs-tab-arrow-show,
+.ant-tabs-tab-next.ant-tabs-tab-arrow-show { opacity: 1; }
+.ant-tabs-tab-prev:not(.ant-tabs-tab-arrow-show),
+.ant-tabs-tab-next:not(.ant-tabs-tab-arrow-show) { display: none !important; }
+
+@media (max-width: 768px), (pointer: coarse) {
+    .ant-tabs-tab-prev,
+    .ant-tabs-tab-next { display: none !important; }
+    .ant-tabs-nav-container,
+    .ant-tabs-nav-container-scrolling { padding-left: 0 !important; padding-right: 0 !important; }
+    .ant-tabs-nav-wrap {
+        overflow-x: auto !important;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+    }
+    .ant-tabs-nav-wrap::-webkit-scrollbar { display: none; }
+    .ant-tabs-nav-scroll { overflow: visible !important; white-space: nowrap; }
+    .ant-tabs-nav { transform: none !important; }
+    .ant-tabs-nav .ant-tabs-tab { scroll-snap-align: center; }
+}

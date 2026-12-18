@@ -96,7 +96,7 @@
     </div>
 </header>
 <div class="tm-page-head">
-        <h1 class="tm-page-title">
+        <div class="tm-page-title" role="heading" aria-level="1">
             {{- if eq $uri (print $b "xui/") }}{{ i18n "menu.dashboard" }}
             {{- else if eq $uri (print $b "xui/inbounds") }}{{ i18n "menu.inbounds" }}
             {{- else if eq $uri (print $b "xui/outbounds") }}{{ i18n "menu.outbounds" }}
@@ -105,7 +105,7 @@
             {{- else if eq $uri (print $b "xui/api") }}{{ i18n "menu.apiDocs" }}
             {{- else if eq $uri (print $b "xui/settings") }}{{ i18n "menu.settings" }}
             {{- else }}Shabah{{ end -}}
-        </h1>
+        </div>
         <p class="tm-page-sub">{{ .host }} · v{{ .cur_ver }}</p>
 </div>
 <nav class="tm-tabbar" aria-label="Mobile">

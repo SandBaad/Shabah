@@ -78,6 +78,7 @@
 "closeMenu" = "关闭菜单"
 
 [menu]
+"more" = "More"
 "dashboard" = "概述"
 "inbounds" = "入站列表"
 "outbounds" = "出站列表"

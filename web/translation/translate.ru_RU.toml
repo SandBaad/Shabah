@@ -78,6 +78,7 @@
 "closeMenu" = "Закрыть меню"
 
 [menu]
+"more" = "More"
 "dashboard" = "Обзор"
 "inbounds" = "Подключения"
 "outbounds" = "Исходящие"

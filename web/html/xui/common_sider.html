@@ -123,7 +123,7 @@
     </a>
     <button type="button" class="tm-tab{{ if or (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) }} is-active{{ end }}"
             @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'" aria-label='{{ i18n "a11y.openMenu" }}'>
-        <span class="tm-tab-ic"><a-icon type="ellipsis"></a-icon></span><span class="tm-tab-label">More</span>
+        <span class="tm-tab-ic"><a-icon type="ellipsis"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.more" }}</span>
     </button>
 </nav>
 <a-drawer id="sider-drawer" placement="bottom" height="auto" :closable="false" :class="themeSwitcher.currentTheme"

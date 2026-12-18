@@ -78,6 +78,7 @@
 "closeMenu" = "بستن منو"
 
 [menu]
+"more" = "بیشتر"
 "dashboard" = "نمای کلی"
 "inbounds" = "ورودی‌ها"
 "outbounds" = "خروجی‌ها"

@@ -78,6 +78,7 @@
 "closeMenu" = "Đóng menu"
 
 [menu]
+"more" = "More"
 "dashboard" = "Tổng quan"
 "inbounds" = "Đầu Vào khách hàng"
 "outbounds" = "Đầu Ra"

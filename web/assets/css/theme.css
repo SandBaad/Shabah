@@ -2695,3 +2695,55 @@ html[lang^="fa"] .tm-nav {
 /* password eye sits inside the field */
 .pw-eye{cursor:pointer;color:var(--tm-muted);padding:6px;margin:-6px;border-radius:8px;transition:color .15s}
 .pw-eye:hover,.pw-eye:focus{color:var(--tm-ink);outline:none}
+
+/* ===== Persian: right-to-left content ===== */
+.is-rtl #content-layout .ant-layout-content,
+.is-rtl .tm-page-head,
+.is-rtl .ant-modal-body,
+.is-rtl .ant-modal-title,
+.is-rtl .ant-drawer-body,
+.is-rtl .ant-message,
+.is-rtl .ant-popover-inner-content,
+.is-rtl .ant-dropdown-menu,
+.is-rtl .ant-select-dropdown-menu {
+    direction: rtl;
+    text-align: right;
+}
+/* values such as addresses, ports, keys and JSON keep their own direction */
+.is-rtl input,
+.is-rtl textarea,
+.is-rtl .ant-input-number-input {
+    unicode-bidi: plaintext;
+    text-align: start;
+}
+.is-rtl .CodeMirror,
+.is-rtl code,
+.is-rtl pre,
+.is-rtl .ant-tag,
+.is-rtl .sec-key,
+.is-rtl .sec-codes,
+.is-rtl [dir="ltr"] {
+    direction: ltr;
+}
+.is-rtl .ant-list-item-meta,
+.is-rtl .ant-list-item-meta-content { text-align: right; }
+.is-rtl .ant-table-thead > tr > th,
+.is-rtl .ant-table-tbody > tr > td { text-align: right; }
+.is-rtl .ant-input-affix-wrapper .ant-input-prefix { left: auto; right: 14px; }
+.is-rtl .ant-input-affix-wrapper .ant-input-suffix { right: auto; left: 14px; }
+.is-rtl .ant-input-affix-wrapper .ant-input:not(:first-child) { padding-left: 11px; padding-right: 40px; }
+.is-rtl .ant-input-affix-wrapper .ant-input:not(:last-child) { padding-right: 11px; padding-left: 40px; }
+.is-rtl .ant-input-affix-wrapper .ant-input:not(:first-child):not(:last-child) { padding-left: 40px; padding-right: 40px; }
+.is-rtl #app .ant-alert { padding: 12px 44px 12px 40px; direction: rtl; text-align: right; }
+.is-rtl #app .ant-alert .ant-alert-icon { left: auto; right: 14px; }
+.is-rtl #app .ant-alert .ant-alert-close-icon { right: auto; left: 14px; }
+.is-rtl #app .ant-alert ul { padding-left: 0; padding-right: 16px; }
+.is-rtl .ant-switch { direction: ltr; }
+
+/* ===== Settings rows: breathing room between text and fields ===== */
+#content-layout .ant-list-item-meta { margin-bottom: 0; }
+#content-layout .ant-list-item-meta-title { margin-bottom: 6px !important; line-height: 1.5; }
+#content-layout .ant-list-item-meta-description { line-height: 1.75; margin-bottom: 14px; }
+@media (min-width: 1200px) {
+    #content-layout .ant-list-item-meta-description { margin-bottom: 0; }
+}

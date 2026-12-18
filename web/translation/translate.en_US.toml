@@ -78,6 +78,7 @@
 "closeMenu" = "Close menu"
 
 [menu]
+"more" = "More"
 "dashboard" = "Overview"
 "inbounds" = "Inbounds"
 "outbounds" = "Outbounds"

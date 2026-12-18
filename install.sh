@@ -240,7 +240,10 @@ install_shabah() {
         echo -e "${red}Downloading Shabah ${last_version} failed, please be sure that your server can access Github${plain}"
         rm -rf ${tmp}; exit 1
     fi
+    [[ -f ${tmp}/x-ui/x-ui && -d ${tmp}/x-ui/bin ]] || { echo -e "${red}The downloaded archive is incomplete${plain}"; rm -rf ${tmp}; exit 1; }
 
+    # only now that the new version is safely on disk, touch the old install
+    move_old_shabah
     [[ -f ${DATA_DIR}/x-ui.db ]] || FRESH=1
     if [[ -e ${INSTALL_DIR}/ ]]; then
         systemctl stop shabah 2>/dev/null
@@ -335,7 +338,6 @@ fi
 
 echo -e "${green}Running...${plain}"
 install_dependencies
-move_old_shabah
 note_other_panels
 install_shabah $1
 

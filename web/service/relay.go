@@ -55,6 +55,8 @@ type RelayStatus struct {
 	Bytes       int64  `json:"bytes"` // finished flows, both directions
 	Error       string `json:"error,omitempty"`
 	LastErrorAt int64  `json:"lastErrorAt,omitempty"`
+	Pair        int    `json:"pair,omitempty"`   // private tunnel it uses
+	Target      string `json:"target,omitempty"` // where it sends users
 }
 
 var (
@@ -400,6 +402,9 @@ func (m *relayManager) Status() []RelayStatus {
 			Total: r.total.Load(), Failed: r.failed.Load(), Rejected: r.rejected.Load(), Bytes: r.bytes.Load(), LastErrorAt: r.errAt.Load()}
 		if e, ok := r.err.Load().(string); ok {
 			st.Error = e
+		}
+		if sp, ok := r.target.Load().(RelaySpec); ok {
+			st.Pair, st.Target = sp.Pair, sp.Target
 		}
 		// a private route whose tunnel is healthy again stops showing an
 		// error that is older than two checks

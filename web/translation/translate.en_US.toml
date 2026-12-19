@@ -1132,6 +1132,7 @@
 "peerIpPh" = "e.g. 94.184.30.119"
 "newServer" = "the new server"
 "controlLinks" = "Control links"
+"mainPanel" = "Main panel"
 "exitUnknown" = "The exit server's address is not known yet; it fills in once that server reports, or enter it by hand"
 "routes" = "Routes"
 "routesHint" = "An entry server passes users to an exit server"

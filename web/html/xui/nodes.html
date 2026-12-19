@@ -46,6 +46,7 @@
         .nr-top .nr-ctl { grid-column: 1 / -1; order: 4; justify-content: flex-end; }
         .nr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .net-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .net .nd-head .nd-muted { order: 3; flex-basis: 100%; }
     }
     .nd-card { border-radius: 22px; border: 1px solid var(--tm-line); background: var(--tm-card); padding: 18px; }
     .nd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -145,22 +146,74 @@
                     </div>
                 </div>
 
-                <!-- this server belongs to another main panel -->
-                <div v-if="view.member" class="nd-card">
+                <!-- this server belongs to another main panel: same card as on the main panel -->
+                <div v-if="view.member" class="nd-card net">
                     <div class="nd-head">
                         <span class="nd-dot" :class="agentOnline ? 'on' : ''"></span>
                         <div class="nd-title">[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</div>
+                        <span class="nd-muted">{{ i18n "pages.nodes.lastReport" }}: [[ lastReportText ]]</span>
+                        <div class="net-actions">
+                            <a-button size="small" type="danger" ghost icon="disconnect" :loading="leaving" @click="leaveNetwork">{{ i18n "pages.nodes.disconnect" }}</a-button>
+                        </div>
                     </div>
-                    <div class="nd-member">
-                        <div class="nd-row"><span>{{ i18n "pages.nodes.memberOf" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
-                        <div class="nd-row"><span>{{ i18n "pages.nodes.name" }}</span><b>[[ view.member.name ]] · [[ roleName(view.member.role) ]]</b></div>
-                        <div class="nd-row" v-if="view.member.link"><span>{{ i18n "pages.nodes.connection" }}</span><b>{{ i18n "pages.nodes.viaGre" }}</b></div>
-                        <div class="nd-row"><span>{{ i18n "pages.nodes.lastReport" }}</span><b>[[ lastReportText ]]</b></div>
-                        <div class="nd-row" v-if="!agentOnline && lq.agent.error"><span>{{ i18n "pages.nodes.lastError" }}</span><b dir="auto" style="unicode-bidi:plaintext">[[ lq.agent.error ]]</b></div>
+                    <div class="net-chips">
+                        <div class="net-chip self">
+                            <i class="nd-dot on"></i>
+                            <span class="nm">[[ view.member.name ]]</span>
+                            <span class="mt">[[ roleName(view.member.role) ]] · <span dir="ltr">[[ view.host ]]</span></span>
+                        </div>
+                        <div class="net-chip">
+                            <i class="nd-dot" :class="agentOnline ? 'on' : ''"></i>
+                            <span class="nm">{{ i18n "pages.nodes.mainPanel" }}</span>
+                            <span class="mt"><span dir="ltr">[[ view.member.main ]]</span><template v-if="view.member.link"> · {{ i18n "pages.nodes.viaGre" }}</template></span>
+                        </div>
                     </div>
-                    <div class="nd-actions">
-                        <a-button type="danger" ghost :loading="leaving" @click="leaveNetwork">{{ i18n "pages.nodes.disconnect" }}</a-button>
+                    <a-alert v-if="!agentOnline && lq.agent.error" type="error" show-icon style="margin-top:12px">
+                        <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lq.agent.error ]]</span>
+                    </a-alert>
+                    <div class="net-sec">{{ i18n "pages.nodes.routes" }}</div>
+                    <div v-if="!memberRoutes.length" class="nd-empty" style="padding-top:8px">{{ i18n "pages.nodes.noRoutes" }}</div>
+                    <div v-for="m in memberRoutes" :key="'mr' + m.key" class="net-route" :class="'is-' + m.grade">
+                        <div class="nr-top">
+                            <div class="nr-end"><b>[[ view.member.name ]]</b><span class="port" dir="ltr" v-if="m.listen">:[[ m.listen ]]</span></div>
+                            <div class="nr-line"><i></i><span class="nr-label">[[ m.label ]]</span></div>
+                            <div class="nr-end"><b>{{ i18n "pages.nodes.mainPanel" }}</b><span class="port" dir="ltr" v-if="m.port">:[[ m.port ]]</span></div>
+                            <div class="nr-ctl">
+                                <span class="lq-badge" :class="'lq-' + m.grade">[[ gradeText(m.grade) ]]</span>
+                                <a-tooltip :title='`{{ i18n "pages.nodes.testConn" }}`'><a-button size="small" shape="circle" icon="thunderbolt" :disabled="!m.link" :loading="m.link && lqBusy === m.link.name" @click="testLink(m.link)"></a-button></a-tooltip>
+                            </div>
+                        </div>
+                        <div class="nr-meta">
+                            <template v-if="m.error"><span class="rt-err">[[ m.error ]]</span></template>
+                            <template v-else>
+                                <span v-if="m.listen">{{ i18n "pages.nodes.giveUsers" }} <b dir="ltr">[[ view.host ]]:[[ m.listen ]]</b></span>
+                                <span v-if="m.active !== null">[[ m.active ]] {{ i18n "pages.nodes.connections" }}</span>
+                            </template>
+                        </div>
+                        <div class="nr-stats" v-if="m.link">
+                            <span><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: m.link.last < 0 }">[[ m.link.last < 0 ? '—' : fmtMs(m.link.last) ]]</b></span>
+                            <span><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: m.link.loss > 5 }">[[ m.link.loss ]]%</b></span>
+                            <span><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(m.link.jitter) ]]</b></span>
+                            <span><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ m.link.avg ? Math.round(m.link.min) + ' / ' + Math.round(m.link.max) : '—' ]]</b></span>
+                        </div>
+                        <a-alert v-if="m.link && lqTest[m.link.name]" style="margin-top:10px" show-icon :type="lqTest[m.link.name].ok ? (lqTest[m.link.name].grade === 'good' ? 'success' : 'warning') : 'error'">
+                            <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[m.link.name].text ]]</span>
+                        </a-alert>
                     </div>
+                    <template v-if="ctlQuality.length">
+                        <div class="net-sec">{{ i18n "pages.nodes.controlLinks" }}</div>
+                        <div v-for="l in ctlQuality" :key="'mc' + l.name" class="net-ctl">
+                            <i class="nd-dot" :class="l.grade === 'good' ? 'on' : (l.grade === 'fair' || l.grade === 'unknown' ? 'wait' : '')"></i>
+                            <span class="nm">{{ i18n "pages.nodes.linkToMain" }}</span>
+                            <span class="nd-muted" dir="ltr">[[ l.last < 0 ? '—' : fmtMs(l.last) ]] · [[ l.loss ]]% · [[ fmtMs(l.jitter) ]]</span>
+                            <a-button size="small" shape="circle" icon="thunderbolt" :loading="lqBusy === l.name" @click="testLink(l)"></a-button>
+                        </div>
+                        <template v-for="l in ctlQuality">
+                            <a-alert v-if="lqTest[l.name]" :key="'mct' + l.name" style="margin-top:8px" show-icon :type="lqTest[l.name].ok ? 'success' : 'error'">
+                                <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
+                            </a-alert>
+                        </template>
+                    </template>
                 </div>
 
                 <!-- the whole network in one card: servers, routes with their tunnels, control links -->
@@ -233,26 +286,6 @@
                             </template>
                         </template>
                     </template>
-                </div>
-                <!-- live link quality (measured by this server) -->
-                <div v-for="l in (view.member ? lq.links : [])" :key="'lq' + l.name" class="nd-card lq-card">
-                    <div class="lq-head">
-                        <div class="nd-title">[[ linkTitle(l) ]]</div>
-                        <span class="lq-badge" :class="'lq-' + l.grade">[[ gradeText(l.grade) ]]</span>
-                    </div>
-                    <div class="lq-sub"><span dir="ltr">[[ l.name ]] · [[ l.remote ]]</span> · {{ i18n "pages.nodes.liveWindow" }}</div>
-                    <div class="lq-grid">
-                        <div class="lq-tile"><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: l.last < 0 }">[[ l.last < 0 ? '—' : fmtMs(l.last) ]]</b></div>
-                        <div class="lq-tile"><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: l.loss > 5 }">[[ l.loss ]]%</b></div>
-                        <div class="lq-tile"><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(l.jitter) ]]</b></div>
-                        <div class="lq-tile"><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ l.avg ? Math.round(l.min) + ' / ' + Math.round(l.max) : '—' ]]</b></div>
-                    </div>
-                    <a-alert v-if="lqTest[l.name]" style="margin-top:12px" show-icon :type="lqTest[l.name].ok ? (lqTest[l.name].grade === 'good' ? 'success' : 'warning') : 'error'">
-                        <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
-                    </a-alert>
-                    <div class="nd-actions">
-                        <a-button :loading="lqBusy === l.name" icon="thunderbolt" @click="testLink(l)">{{ i18n "pages.nodes.testConn" }}</a-button>
-                    </div>
                 </div>
                 <a-alert v-if="lq.warning" type="warning" show-icon style="margin:0 6px 10px" :message="lq.warning"></a-alert>
                 <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
@@ -448,6 +481,23 @@
             stale() {
                 this.tick;
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
+            },
+            memberRoutes() {
+                const rs = this.view.selfRelays || [];
+                const out = [];
+                const used = {};
+                rs.forEach(r => {
+                    const link = r.pair ? this.lq.links.find(l => l.kind === 'route' && l.pair === r.pair) || null : null;
+                    if (link) used[link.name] = true;
+                    const port = (r.target || '').split(':').pop();
+                    const grade = r.error ? 'down' : (link ? link.grade : (r.listening ? 'good' : 'unknown'));
+                    const label = (r.pair ? 'GRE' : 'direct') + (link && link.last >= 0 ? ' · ' + this.fmtMs(link.last) + ' · ' + link.loss + '%' : '');
+                    out.push({ key: 'r' + r.id, listen: r.listen, port, link, grade, label, error: r.error || '', active: r.active || 0 });
+                });
+                this.lq.links.filter(l => l.kind === 'route' && !used[l.name]).forEach(l => {
+                    out.push({ key: l.name, listen: 0, port: '', link: l, grade: l.grade, label: 'GRE' + (l.last >= 0 ? ' · ' + this.fmtMs(l.last) + ' · ' + l.loss + '%' : ''), error: '', active: null });
+                });
+                return out;
             },
             ctlQuality() { return this.lq.links.filter(l => l.kind === 'control'); },
             agentOnline() {

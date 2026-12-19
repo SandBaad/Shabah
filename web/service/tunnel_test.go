@@ -224,6 +224,7 @@ func TestInviteWithControlLink(t *testing.T) {
 	}
 	// expired code -> link removed
 	database.GetDB().Exec("DELETE FROM node_invites")
+	database.GetDB().Exec("UPDATE ctl_links SET created_at = created_at - 600")
 	cleanupCtlLinks(database.GetDB())
 	var n int64
 	database.GetDB().Model(&model.CtlLink{}).Count(&n)

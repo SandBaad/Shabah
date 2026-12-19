@@ -100,7 +100,8 @@ func (s *TunnelService) ApplyCtlLinks() {
 
 // cleanupCtlLinks drops links whose code expired unused or whose server is gone.
 func cleanupCtlLinks(db *gorm.DB) {
-	db.Exec(`DELETE FROM ctl_links WHERE node_id = 0 AND code_hash NOT IN (SELECT code_hash FROM node_invites)`)
+	// a link gets its code a moment after it is made: leave fresh ones alone
+	db.Exec(`DELETE FROM ctl_links WHERE node_id = 0 AND created_at < ? AND code_hash NOT IN (SELECT code_hash FROM node_invites)`, time.Now().Add(-2*time.Minute).Unix())
 	db.Exec(`DELETE FROM ctl_links WHERE node_id <> 0 AND node_id NOT IN (SELECT id FROM nodes WHERE status <> 'revoked')`)
 }
 
@@ -184,6 +185,9 @@ func (g *greLearn) watch(keys map[uint32]int) {
 
 func (g *greLearn) run() {
 	c, err := net.ListenPacket("ip4:47", "0.0.0.0")
+	if err == nil {
+		logger.Info("control links: waiting for the new server's first GRE packet")
+	}
 	if err != nil {
 		logger.Warning("control links: cannot read GRE packets to learn addresses: ", err)
 		g.mu.Lock()

@@ -466,7 +466,7 @@ func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*
 	if n > 0 {
 		return nil, ErrNameTaken
 	}
-	if host != "" && peerIP == "" {
+	if host != "" && peerIP == "" { // "auto" = GRE link, the new server's IP is learned
 		if err := s.SetHost(host); err != nil {
 			return nil, err
 		}
@@ -503,6 +503,8 @@ func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*
 			db.Delete(link)
 			return nil, err
 		}
+		// sp.Local is empty when the address is to be learned: the new
+		// server fills in its own
 		linkSpec, h = &sp, sp.Peer // the new server reaches us at our end of the link
 	}
 	if h == "" {

@@ -231,3 +231,49 @@ func TestInviteWithControlLink(t *testing.T) {
 		t.Fatal("link of an unused code was kept")
 	}
 }
+
+func TestGreKey(t *testing.T) {
+	// GRE with key 0xA1B2C3D4, protocol IPv4
+	pkt := []byte{0x20, 0x00, 0x08, 0x00, 0xA1, 0xB2, 0xC3, 0xD4, 0x45}
+	if k, ok := greKey(pkt); !ok || k != 0xA1B2C3D4 {
+		t.Fatalf("key: %x %v", k, ok)
+	}
+	// with checksum
+	pkt = []byte{0xA0, 0x00, 0x08, 0x00, 0, 0, 0, 0, 0, 0, 0, 7, 0x45}
+	if k, ok := greKey(pkt); !ok || k != 7 {
+		t.Fatalf("key with checksum: %d %v", k, ok)
+	}
+	// no key
+	if _, ok := greKey([]byte{0x00, 0x00, 0x08, 0x00, 0x45, 0, 0, 0}); ok {
+		t.Fatal("unkeyed packet")
+	}
+	// with an IPv4 header in front
+	ip := make([]byte, 20)
+	ip[0] = 0x45
+	if k, ok := greKey(append(ip, 0x20, 0x00, 0x08, 0x00, 0, 0, 1, 0)); !ok || k != 256 {
+		t.Fatalf("after IP header: %d %v", k, ok)
+	}
+}
+
+func TestInviteAutoPeer(t *testing.T) {
+	cs := newClusterForTest(t)
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
+	var calls []string
+	old := ctlLinks.run
+	ctlLinks.run = fakeIP(map[string]bool{}, "", &calls)
+	defer func() { ctlLinks.run = old }()
+	_ = cs.settingService.setString("tunnelEndpoint", "65.109.189.214")
+	inv, err := cs.Invite("Auto", "entry", "", "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jc, _ := ParseJoinCode(inv.Code)
+	if jc.Link == nil || jc.Link.Local != "" || jc.Link.Remote != "65.109.189.214" {
+		t.Fatalf("auto link: %+v", jc.Link)
+	}
+	for _, c := range calls {
+		if strings.HasPrefix(c, "tunnel add") {
+			t.Fatal("main side must wait until the address is learned")
+		}
+	}
+}

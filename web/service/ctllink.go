@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/alireza0/x-ui/database"
@@ -23,16 +24,24 @@ import (
 var ErrPeerIP = errors.New("enter the public IPv4 of the new server")
 
 // NewCtlLink reserves a control link to peerIP and returns it.
+// peerIP "auto" leaves the address open: the new server fills in its own,
+// and this server learns it from the first GRE packet that carries the key.
 func (s *TunnelService) NewCtlLink(tx *gorm.DB, peerIP, codeHash string) (*model.CtlLink, error) {
 	ip := net.ParseIP(peerIP)
-	if ip == nil || ip.To4() == nil || !isPublicIPv4(ip) {
+	if peerIP == "auto" {
+		ip = nil
+	} else if ip == nil || ip.To4() == nil || !isPublicIPv4(ip) {
 		return nil, ErrPeerIP
+	}
+	peer := ""
+	if ip != nil {
+		peer = ip.String()
 	}
 	cidr, err := s.freeNet(tx)
 	if err != nil {
 		return nil, err
 	}
-	l := &model.CtlLink{PeerIP: ip.String(), CodeHash: codeHash, Net: cidr, Key: randomKey(), MTU: tunnelMTUDefault, CreatedAt: time.Now().Unix()}
+	l := &model.CtlLink{PeerIP: peer, CodeHash: codeHash, Net: cidr, Key: randomKey(), MTU: tunnelMTUDefault, CreatedAt: time.Now().Unix()}
 	return l, tx.Create(l).Error
 }
 
@@ -73,12 +82,20 @@ func (s *TunnelService) ApplyCtlLinks() {
 		return
 	}
 	specs := make([]TunnelSpec, 0, len(ls))
+	waiting := map[uint32]int{}
 	for i := range ls {
+		if ls[i].PeerIP == "" {
+			if ls[i].NodeId == 0 {
+				waiting[ls[i].Key] = ls[i].Id // address still to be learned
+			}
+			continue
+		}
 		if t, err := ctlSpec(&ls[i], self, true); err == nil {
 			specs = append(specs, t)
 		}
 	}
 	ctlLinks.Apply(specs)
+	greLearner.watch(waiting)
 }
 
 // cleanupCtlLinks drops links whose code expired unused or whose server is gone.
@@ -136,4 +153,108 @@ func hasLocalIPv4(ip string) bool {
 		}
 	}
 	return false
+}
+
+// ---- learning the new server's address ----
+
+// greLearner reads GRE packets (a raw socket gets a copy of each) and, for a
+// key that a waiting control link uses, records the sender as that link's
+// peer. Only links whose code is unused and whose address is still open are
+// watched, and only the first sender is taken.
+type greLearn struct {
+	mu      sync.Mutex
+	keys    map[uint32]int
+	started bool
+}
+
+var greLearner = &greLearn{keys: map[uint32]int{}}
+
+func (g *greLearn) watch(keys map[uint32]int) {
+	g.mu.Lock()
+	g.keys = keys
+	start := len(keys) > 0 && !g.started
+	if start {
+		g.started = true
+	}
+	g.mu.Unlock()
+	if start {
+		go g.run()
+	}
+}
+
+func (g *greLearn) run() {
+	c, err := net.ListenPacket("ip4:47", "0.0.0.0")
+	if err != nil {
+		logger.Warning("control links: cannot read GRE packets to learn addresses: ", err)
+		g.mu.Lock()
+		g.started = false
+		g.mu.Unlock()
+		return
+	}
+	defer c.Close()
+	buf := make([]byte, 2048)
+	for {
+		g.mu.Lock()
+		idle := len(g.keys) == 0
+		g.mu.Unlock()
+		if idle {
+			g.mu.Lock()
+			g.started = false
+			g.mu.Unlock()
+			return
+		}
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		n, from, err := c.ReadFrom(buf)
+		if err != nil {
+			continue
+		}
+		key, ok := greKey(buf[:n])
+		if !ok {
+			continue
+		}
+		g.mu.Lock()
+		id, want := g.keys[key]
+		if want {
+			delete(g.keys, key)
+		}
+		g.mu.Unlock()
+		if !want {
+			continue
+		}
+		ip := net.ParseIP(from.String())
+		if a, ok := from.(*net.IPAddr); ok {
+			ip = a.IP
+		}
+		if ip == nil || !isPublicIPv4(ip) {
+			continue
+		}
+		res := database.GetDB().Model(&model.CtlLink{}).Where("id = ? AND peer_ip = '' AND node_id = 0", id).Update("peer_ip", ip.String())
+		if res.Error == nil && res.RowsAffected == 1 {
+			logger.Infof("control links: new server reached us from %s; building our side of the link", ip)
+			(&TunnelService{}).ApplyCtlLinks()
+		}
+	}
+}
+
+// greKey returns the key of a GRE packet (RFC 2890), if it has one.
+func greKey(b []byte) (uint32, bool) {
+	// a raw IPv4 socket may hand over the IP header too
+	if len(b) > 20 && b[0]>>4 == 4 {
+		b = b[int(b[0]&0x0f)*4:]
+	}
+	if len(b) < 8 {
+		return 0, false
+	}
+	flags := uint16(b[0])<<8 | uint16(b[1])
+	if flags&0x2000 == 0 { // K bit
+		return 0, false
+	}
+	off := 4
+	if flags&0x8000 != 0 { // checksum present
+		off += 4
+	}
+	if len(b) < off+4 {
+		return 0, false
+	}
+	return uint32(b[off])<<24 | uint32(b[off+1])<<16 | uint32(b[off+2])<<8 | uint32(b[off+3]), true
 }

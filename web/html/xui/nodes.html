@@ -243,7 +243,7 @@
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
             </template>
             <div class="nd-actions">
-                <a-button type="primary" :loading="add.busy" :disabled="!add.name || (add.gre && !add.peerIp)" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
+                <a-button type="primary" :loading="add.busy" :disabled="!add.name" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
             </div>
         </template>
         <template v-else>
@@ -606,7 +606,7 @@
                     ? await HttpUtil.post('/xui/nodes/reinvite', { id: this.add.replaceId, ...body })
                     : await HttpUtil.post('/xui/nodes/invite', body);
                 this.add.busy = false;
-                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? this.add.peerIp : '' }; this.load(); }
+                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? (this.add.peerIp || '{{ i18n "pages.nodes.newServer" }}') : '' }; this.load(); }
             },
             async loadLinks() {
                 const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });

@@ -198,6 +198,12 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 	var joined *bool
 	// filtered networks: build the GRE link first and reach the main panel through it
 	if jc.Link != nil {
+		if jc.Link.Local == "" {
+			jc.Link.Local = localPublicIPv4()
+			if jc.Link.Local == "" {
+				return errors.New("could not find this server's public IPv4; ask for a code with the IP filled in")
+			}
+		}
 		if err := validSpec(*jc.Link); err != nil {
 			return errors.New("the code carries an invalid link")
 		}

@@ -774,7 +774,10 @@ type ClusterView struct {
 	Host    string         `json:"host"`
 	Self    map[string]any `json:"self"`
 	Nodes   []model.Node   `json:"nodes"`
-	Now     int64          `json:"now"`
+	Relays  []model.Relay  `json:"relays"`
+	// status of routes this server runs itself (routes on other servers come in their node info)
+	SelfRelays []RelayStatus `json:"selfRelays"`
+	Now        int64         `json:"now"`
 }
 
 func (s *ClusterService) View() (*ClusterView, error) {
@@ -783,12 +786,18 @@ func (s *ClusterService) View() (*ClusterView, error) {
 	if err := database.GetDB().Where("status <> ?", "revoked").Order("id").Find(&nodes).Error; err != nil {
 		return nil, err
 	}
+	rl, err := (&RelayService{}).List()
+	if err != nil {
+		return nil, err
+	}
 	return &ClusterView{
-		Enabled: s.Enabled(),
-		Port:    s.Port(),
-		Host:    s.Host(),
-		Self:    map[string]any{"name": s.SelfName(), "role": s.SelfRole()},
-		Nodes:   nodes,
-		Now:     time.Now().Unix(),
+		Enabled:    s.Enabled(),
+		Port:       s.Port(),
+		Host:       s.Host(),
+		Self:       map[string]any{"name": s.SelfName(), "role": s.SelfRole()},
+		Nodes:      nodes,
+		Relays:     rl,
+		SelfRelays: relays.Status(),
+		Now:        time.Now().Unix(),
 	}, nil
 }

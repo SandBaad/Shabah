@@ -75,6 +75,7 @@ func InitDB(dbPath string) error {
 		&xray.ClientTraffic{},
 		&model.Node{},
 		&model.NodeInvite{},
+		&model.Relay{},
 	)
 	if err == nil {
 		// a removed server's name may be used again: uniqueness only among live servers

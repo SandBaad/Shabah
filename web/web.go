@@ -330,6 +330,7 @@ func (s *Server) Start() (err error) {
 		logger.Warning("server network: ", err)
 	}
 	service.StartNodeAgent()
+	(&service.RelayService{}).ApplySelf()
 
 	ipBlockAfterRemove, _ := s.settingService.GetIpBlockAfterRemove()
 	if err := service.InitOnlineStore(s.ipLimitFw, ipBlockAfterRemove); err != nil {

@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/web/entity"
 	"github.com/alireza0/x-ui/web/service"
 
@@ -23,6 +24,8 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/remove", a.remove)
 	n.POST("/update", a.update)
 	n.POST("/self", a.self)
+	n.POST("/relay/save", a.relaySave)
+	n.POST("/relay/del", a.relayDel)
 	return a
 }
 
@@ -103,4 +106,23 @@ func bindNode(c *gin.Context, needID bool) (*nodeForm, bool) {
 		return nil, false
 	}
 	return f, true
+}
+
+func (a *NodesController) relaySave(c *gin.Context) {
+	r := &model.Relay{}
+	if err := c.ShouldBind(r); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	err := (&service.RelayService{}).Save(r)
+	jsonMsg(c, I18nWeb(c, "pages.nodes.routeSaved"), err)
+}
+
+func (a *NodesController) relayDel(c *gin.Context) {
+	f, ok := bindNode(c, true)
+	if !ok {
+		return
+	}
+	err := (&service.RelayService{}).Delete(f.ID)
+	jsonMsg(c, I18nWeb(c, "pages.nodes.routeRemoved"), err)
 }

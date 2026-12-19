@@ -15,17 +15,31 @@
 
 > **Disclaimer:** This project is for personal learning and communication. Please do not use it for illegal purposes.
 
-Shabah is based on [alireza0/x-ui](https://github.com/alireza0/x-ui) and keeps everything it can do. On top of that it has a new look and stronger login security. It has no ads, no sponsor banners and no tracking.
+Shabah ("ghost" in Persian) is a free Xray panel for people who run their own servers: one panel to create users, hand out subscription links and keep the servers out of sight. It is based on [alireza0/x-ui](https://github.com/alireza0/x-ui) and keeps everything it can do, with a new interface, much stronger security, and a network of servers you can manage from one place. No ads, no sponsor banners, no tracking. Linux only. English and Persian (right to left).
 
 ## What's new in Shabah
 
-- **New interface:** the "Moonfog" design, dark by default with a light "mist" mode, built for phones first (bottom tab bar, no overlapping elements).
-- **New overview:** a live network chart, resource rings, Xray and server cards, and shortcuts.
-- **Passkeys:** sign in with fingerprint, Face ID or your device lock when the panel is opened over HTTPS with a domain or through localhost (SSH tunnel). Choose passkey-first or side-by-side login.
-- **Two-step verification (TOTP):** works with Google Authenticator, Aegis, Microsoft Authenticator or 1Password. You get 10 one-time backup codes, and a used code can't be reused.
-- **Login protection:** an IP is locked after repeated wrong passwords or codes (5 tries and 15 minutes by default, both adjustable). You can see blocked addresses and unblock them. Fake `X-Forwarded-For` headers can't get around it.
-- **Safer logs:** wrong passwords are no longer written to the log.
-- **No ads:** the donate links and sponsor content are gone.
+**Interface**
+- The "Moonfog" design, dark by default with a light mode, made for phones first: bottom tab bar, swipeable tabs, nothing overlapping.
+- A live overview: network chart, CPU/RAM/disk rings, Xray and server cards, shortcuts.
+- Full Persian support with the Vazirmatn font. IPs, ports and sizes keep their order inside Persian text.
+
+**Security and staying hidden**
+- **Hidden by default:** a fresh install listens only on 127.0.0.1 and is opened through an SSH tunnel. `shabah access` switches to an HTTPS domain with a secret path (everything else gets a 404) or to public access.
+- **Passkeys:** sign in with fingerprint or Face ID on HTTPS or localhost.
+- **Two-step verification (TOTP)** with 10 one-time backup codes.
+- **Login protection:** an IP is locked after repeated wrong passwords or codes; fake `X-Forwarded-For` headers can't get around it.
+- Random panel port, panel path and subscription port for every install; same-origin check on every change; wrong passwords are never logged.
+
+**Server network** (new)
+- A **Servers** page with a live map: entry servers in Iran on one side, exit and backup servers abroad on the other.
+- **Add a server** with a one-time code; approve it by comparing its fingerprint. Servers then report every 20 seconds over mutual TLS.
+- **Routes:** an entry server passes users on a port to an inbound on an exit server. The traffic stays protected end to end by Xray (REALITY/TLS); the entry only moves the bytes. Routes keep running from the last known setup even when the main panel is unreachable.
+
+**Install and run**
+- Runs next to 3x-ui or another x-ui without touching it (own service, folders and ports).
+- Updates are checked before they replace anything, and roll back by themselves if the new version doesn't start.
+- A smart firewall (`shabah firewall`) that never resets ufw and won't block servers that run tunnels or Docker.
 
 <p align="center">
   <img src="./media/preview-dashboard.jpg" alt="Overview" width="49%">
@@ -37,7 +51,10 @@ Shabah is based on [alireza0/x-ui](https://github.com/alireza0/x-ui) and keeps e
 | Features                               |      Enable?       |
 | -------------------------------------- | :----------------: |
 | Multi-Protocol                         | :heavy_check_mark: |
-| Multi-Language                         | :heavy_check_mark: |
+| English and Persian (RTL)              | :heavy_check_mark: |
+| Multi-server network with routes       | :heavy_check_mark: |
+| Passkeys                               | :heavy_check_mark: |
+| Hidden panel (SSH tunnel / domain)     | :heavy_check_mark: |
 | Multi-Client/Inbound                   | :heavy_check_mark: |
 | Advanced Traffic Routing Interface     | :heavy_check_mark: |
 | Client & Traffic & System Status       | :heavy_check_mark: |
@@ -521,18 +538,27 @@ shabah setting -resetTwoFactor
 
 ## فارسی
 
-**شبح** یک پنل وب ساده و مدرن برای Xray است؛ رایگان، متن‌باز و بدون تبلیغ. بر پایه‌ی [alireza0/x-ui](https://github.com/alireza0/x-ui) ساخته شده و همه‌ی امکانات آن را دارد.
+**شبح** یک پنل رایگان Xray برای کسانی است که سرور خودشان را دارند: یک پنل برای ساختن کاربر، دادن لینک سابسکریپشن و دور نگه داشتن سرورها از دید. بر پایه‌ی [alireza0/x-ui](https://github.com/alireza0/x-ui) ساخته شده و همه‌ی امکانات آن را دارد. بدون تبلیغ، فقط برای لینوکس، با زبان فارسی و انگلیسی.
 
-**چه چیزهایی اضافه شده:**
+**ظاهر**
+- طراحی «Moonfog»، تیره به‌طور پیش‌فرض با حالت روشن، ساخته‌شده اول برای گوشی
+- داشبورد زنده با نمودار شبکه، مصرف منابع، وضعیت Xray و سرور
+- فارسی کامل و راست‌به‌چپ با فونت وزیرمتن
 
-- ظاهر جدید «Moonfog»، تیره به‌طور پیش‌فرض با حالت روشن، طراحی‌شده اول برای گوشی
-- داشبورد جدید با نمودار زنده‌ی شبکه، مصرف منابع، وضعیت Xray و سرور
-- ورود با اثر انگشت (Passkey) روی دامنه‌ی HTTPS یا localhost
-- ورود دو مرحله‌ای با Google Authenticator یا Aegis، همراه ۱۰ کد پشتیبان یک‌بارمصرف
-- محافظت از ورود: قفل شدن IP بعد از چند رمز یا کد اشتباه، با امکان آزاد کردن دستی
-- مخفی کردن پنل با `shabah access`: فقط تانل SSH، یا دامنه‌ی HTTPS که بقیه‌ی درخواست‌ها رو ۴۰۴ می‌ده
-- رمزهای اشتباه دیگر در لاگ ثبت نمی‌شوند
-- بدون تبلیغ و بدون لینک حمایت مالی
+**امنیت و مخفی ماندن**
+- پنل از اول مخفی نصب می‌شود (فقط از طریق تانل SSH). با `shabah access` می‌شود دامنه‌ی HTTPS با مسیر مخفی یا حالت عمومی را انتخاب کرد
+- ورود با اثر انگشت یا Face ID (Passkey)، ورود دومرحله‌ای با ۱۰ کد پشتیبان، و قفل شدن IP بعد از چند تلاش اشتباه
+- پورت پنل، مسیر پنل و پورت سابسکریپشن برای هر نصب تصادفی است
+
+**شبکه‌ی سرورها** (جدید)
+- صفحه‌ی «سرورها» با نقشه: سرورهای ورودی ایران یک طرف، خروجی‌ها و بک‌آپ‌ها طرف دیگر
+- اضافه کردن سرور با کد یک‌بارمصرف و تأیید با اثر انگشت سرور
+- **مسیرها:** سرور ورودی، کاربرها را روی یک پورت به اینباند سرور خروجی می‌رساند. ترافیک با خود Xray رمز شده و سرور ورودی فقط بایت‌ها را رد می‌کند. اگر پنل اصلی در دسترس نباشد، مسیرها با آخرین تنظیمات کار می‌کنند
+
+**نصب و اجرا**
+- کنار 3x-ui یا x-ui دیگر نصب می‌شود و به آن‌ها دست نمی‌زند
+- آپدیت قبل از جایگزینی چک می‌شود و اگر بالا نیاید خودکار به نسخه‌ی قبلی برمی‌گردد
+- فایروال هوشمند (`shabah firewall`) که ufw را ریست نمی‌کند
 
 **نصب و به‌روزرسانی:**
 
@@ -544,13 +570,23 @@ bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.s
 
 <div dir="rtl">
 
-بعد از نصب، با دستور `x-ui` منوی مدیریت پنل باز می‌شود. ورود دو مرحله‌ای از **تنظیمات پنل ← امنیت** روشن می‌شود. اگر گوشی و کدهای پشتیبان را گم کردید، روی سرور این دستور را بزنید:
+بعد از نصب، با دستور `shabah` منوی مدیریت پنل باز می‌شود. ورود دو مرحله‌ای از **تنظیمات پنل ← امنیت** روشن می‌شود. اگر گوشی و کدهای پشتیبان را گم کردید، روی سرور این دستور را بزنید:
 
 </div>
 
 ```sh
 shabah setting -resetTwoFactor
 ```
+
+## Server network: Iran entry to exit abroad
+
+1. On the main panel open **Servers → Add server**, pick the role (entry, exit or backup) and a name.
+2. Run the shown command on the new server and paste the code when it asks (`shabah node join` if Shabah is already installed there).
+3. Compare the fingerprint on that server with the yellow card in the panel and approve it.
+4. Under **Routes → Add route** choose the entry server and a port, then the exit server and the port of its inbound.
+5. In that inbound, add the entry server's address under **External Proxy**, so users' links and subscriptions point to the entry server.
+
+The entry server only passes the bytes on: users, traffic limits and the inbound stay on the exit server. Make sure the route port is open on the entry server's firewall or provider panel.
 
 ## Running next to 3x-ui or another x-ui
 

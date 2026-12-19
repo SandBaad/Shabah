@@ -293,6 +293,8 @@ type heartbeatResponse struct {
 	Name    string `json:"name,omitempty"`
 	Role    string `json:"role,omitempty"`
 	Version string `json:"version,omitempty"`
+	// routes this server must run; nil from older main panels means "no change"
+	Relays *[]RelaySpec `json:"relays,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -328,7 +330,8 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion()})
+	specs := (&RelayService{}).SpecsFor(ref.Id)
+	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs})
 }
 
 func (h *clusterHandler) leave(w http.ResponseWriter, r *http.Request) {

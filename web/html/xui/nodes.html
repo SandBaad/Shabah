@@ -8,6 +8,17 @@
     .nd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nd-head .nd-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--tm-ink); flex: 1; }
     .nd-muted { color: var(--tm-muted); font-size: 12.5px; }
+    .nd-routes { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .nd-route { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--tm-sunken); }
+    .nd-route .rt-main { flex: 1; min-width: 0; }
+    .nd-route .rt-path { font-weight: 600; color: var(--tm-ink); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nd-route .rt-path .port { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 500; font-size: 12px; color: var(--tm-muted);
+        background: var(--tm-card); border-radius: 8px; padding: 0 6px; line-height: 20px; }
+    .nd-route .rt-sub { font-size: 12px; color: var(--tm-muted); margin-top: 2px; }
+    .nd-route .rt-sub b { direction: ltr; unicode-bidi: isolate; font-weight: 500; }
+    .nd-route .rt-err { color: var(--tm-bad); }
+    .nd-route .rt-arrow { opacity: .6; }
+    .is-rtl .nd-route .rt-arrow { transform: scaleX(-1); display: inline-block; }
     .nd-map { position: relative; margin-top: 12px; }
     .nd-map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
     .nd-link { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -101,6 +112,33 @@
                     </div>
                     <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
                 </div>
+                <div class="nd-card" v-if="others.length">
+                    <div class="nd-head">
+                        <div class="nd-title">{{ i18n "pages.nodes.routes" }}</div>
+                        <span class="nd-muted">{{ i18n "pages.nodes.routesHint" }}</span>
+                    </div>
+                    <div class="nd-routes">
+                        <div v-if="!view.relays.length" class="nd-empty">{{ i18n "pages.nodes.noRoutes" }}</div>
+                        <div v-for="r in view.relays" :key="'r' + r.id" class="nd-route">
+                            <i class="nd-dot" :class="routeDot(r)"></i>
+                            <div class="rt-main">
+                                <div class="rt-path">
+                                    <span>[[ nodeName(r.entryNode) ]]</span><span class="port">[[ r.listenPort ]]</span>
+                                    <span class="rt-arrow">→</span>
+                                    <span>[[ nodeName(r.exitNode) ]]</span><span class="port">[[ r.targetPort ]]</span>
+                                </div>
+                                <div class="rt-sub">
+                                    <template v-if="!r.targetHost && !serverAddress(r.exitNode)"><span class="rt-err">{{ i18n "pages.nodes.exitUnknown" }}</span></template>
+                                    <template v-else-if="routeStatus(r).error"><span class="rt-err">[[ routeStatus(r).error ]]</span></template>
+                                    <template v-else>{{ i18n "pages.nodes.giveUsers" }} <b>[[ entryAddress(r) ]]</b> · [[ routeStatus(r).active || 0 ]] {{ i18n "pages.nodes.connections" }}</template>
+                                </div>
+                            </div>
+                            <a-switch size="small" :checked="r.enable" @change="v => toggleRoute(r, v)"></a-switch>
+                            <a-button size="small" shape="circle" icon="edit" @click="openRoute(r)"></a-button>
+                        </div>
+                    </div>
+                    <button type="button" class="nd-add" @click="openRoute(null)"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.addRoute" }}</button>
+                </div>
                 <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
                 <div class="nd-muted" style="padding:0 6px">{{ i18n "pages.nodes.stageNote" }}</div>
             </div>
@@ -146,6 +184,29 @@
     </a-modal>
 
     <!-- server details -->
+    <a-modal v-model="route.visible" :title="route.form.id ? '{{ i18n "pages.nodes.editRoute" }}' : '{{ i18n "pages.nodes.addRoute" }}'" :footer="null" :class="themeSwitcher.currentTheme" width="460px">
+        <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.routeEntry" }}</div>
+        <a-select v-model="route.form.entryNode" style="width:100%">
+            <a-select-option v-for="n in routeServers" :key="'e' + n.id" :value="n.id">[[ n.name ]]</a-select-option>
+        </a-select>
+        <div class="nd-lbl">{{ i18n "pages.nodes.routeListen" }}</div>
+        <a-input-number v-model="route.form.listenPort" :min="1" :max="65535" style="width:100%"></a-input-number>
+        <div class="nd-lbl">{{ i18n "pages.nodes.routeExit" }}</div>
+        <a-select v-model="route.form.exitNode" style="width:100%">
+            <a-select-option v-for="n in routeServers" :key="'x' + n.id" :value="n.id">[[ n.name ]]</a-select-option>
+        </a-select>
+        <div class="nd-lbl">{{ i18n "pages.nodes.routeTarget" }}</div>
+        <a-input-number v-model="route.form.targetPort" :min="1" :max="65535" style="width:100%"></a-input-number>
+        <div class="nd-lbl">{{ i18n "pages.nodes.routeHost" }}</div>
+        <a-input v-model="route.form.targetHost" dir="ltr" :placeholder="exitHostHint"></a-input>
+        <div class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.routeHelp" }}</div>
+        <div class="nd-actions" style="justify-content:space-between">
+            <a-button v-if="route.form.id" type="danger" ghost @click="deleteRoute">{{ i18n "delete" }}</a-button>
+            <span v-else></span>
+            <a-button type="primary" :loading="route.busy" @click="saveRoute">{{ i18n "pages.nodes.saveRoute" }}</a-button>
+        </div>
+    </a-modal>
+
     <a-modal v-model="detail.visible" :title="detail.node ? detail.node.name : ''" :footer="null" :class="themeSwitcher.currentTheme" width="460px">
         <template v-if="detail.node">
             <div class="nd-row"><span>{{ i18n "pages.nodes.role" }}</span><b>[[ roleName(detail.node.role) ]]</b></div>
@@ -189,7 +250,8 @@
         data: {
             siderDrawer,
             themeSwitcher,
-            view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], now: 0 },
+            view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], now: 0 },
+            route: { visible: false, busy: false, form: {} },
             add: { visible: false, role: 'entry', name: '', host: '', busy: false, invite: null },
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
             clock: Math.floor(Date.now() / 1000),
@@ -210,6 +272,13 @@
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
             },
             others() { return this.view.nodes.filter(n => n.status !== 'pending'); },
+            routeServers() {
+                return [{ id: 0, name: this.view.self.name }, ...this.view.nodes.filter(n => n.status === 'active').map(n => ({ id: n.id, name: n.name }))];
+            },
+            exitHostHint() {
+                const f = this.route.form;
+                return (f && this.serverAddress(f.exitNode)) || '{{ i18n "pages.nodes.routeHostHint" }}';
+            },
             pending() { return this.view.nodes.filter(n => n.status === 'pending'); },
             all() {
                 const self = { key: 'self', self: true, id: 0, name: this.view.self.name, role: this.view.self.role, status: 'active' };
@@ -238,6 +307,20 @@
                 const ents = this.placed.filter(p => p.side === 'start');
                 const exs = this.placed.filter(p => p.side === 'end');
                 const out = [];
+                const relays = this.view.relays.filter(r => r.enable);
+                if (relays.length) {
+                    const all = this.placed;
+                    const at = id => all.find(p => (id === 0 ? p.self : p.id === id && !p.self));
+                    relays.forEach(r => {
+                        const a = at(r.entryNode), b = at(r.exitNode);
+                        if (!a || !b || a.side === b.side) return;
+                        const [s, e] = a.side === 'start' ? [a, b] : [b, a];
+                        const cls = this.routeDot(r) === 'on' ? 'ok' : 'off';
+                        const mid = (xs + xe) / 2;
+                        out.push({ key: 'r' + r.id, cls, d: `M${xs} ${s.cy} C${mid} ${s.cy} ${mid} ${e.cy} ${xe} ${e.cy}` });
+                    });
+                    return out;
+                }
                 ents.forEach(a => exs.forEach(b => {
                     const live = this.isOnline(a) && this.isOnline(b);
                     const cls = b.role === 'backup' ? 'standby' : (live ? 'ok' : 'off');
@@ -258,6 +341,64 @@
             },
         },
         methods: {
+            nodeName(id) {
+                if (id === 0) return this.view.self.name;
+                const n = this.view.nodes.find(x => x.id === id);
+                return n ? n.name : '#' + id;
+            },
+            serverAddress(id) {
+                if (id === 0) return this.view.host;
+                const n = this.view.nodes.find(x => x.id === id);
+                return n ? n.address : '';
+            },
+            entryAddress(r) {
+                const h = this.serverAddress(r.entryNode) || '?';
+                return (h.includes(':') ? '[' + h + ']' : h) + ':' + r.listenPort;
+            },
+            routeStatus(r) {
+                let list = [];
+                if (r.entryNode === 0) list = this.view.selfRelays || [];
+                else {
+                    const n = this.view.nodes.find(x => x.id === r.entryNode);
+                    try { list = (n && n.info ? JSON.parse(n.info).relays : []) || []; } catch (e) { list = []; }
+                }
+                return list.find(x => x.id === r.id) || {};
+            },
+            routeDot(r) {
+                if (!r.enable) return 'wait';
+                const entry = r.entryNode === 0 ? { self: true } : this.view.nodes.find(x => x.id === r.entryNode);
+                if (!entry || !this.isOnline(entry)) return '';
+                const st = this.routeStatus(r);
+                if (st.error) return '';
+                return st.listen ? 'on' : 'wait';
+            },
+            openRoute(r) {
+                const exit = this.routeServers.find(n => n.id !== 0) || { id: 0 };
+                this.route.form = r ? { ...r } : { id: 0, remark: '', entryNode: exit.id, listenPort: 443, exitNode: 0, targetPort: 443, targetHost: '', enable: true };
+                this.route.visible = true;
+            },
+            async saveRoute() {
+                this.route.busy = true;
+                const msg = await HttpUtil.post('/xui/nodes/relay/save', this.route.form);
+                this.route.busy = false;
+                if (msg.success) { this.route.visible = false; this.load(); }
+            },
+            async toggleRoute(r, v) {
+                const msg = await HttpUtil.post('/xui/nodes/relay/save', { ...r, enable: v });
+                if (msg.success) this.load();
+            },
+            deleteRoute() {
+                const id = this.route.form.id;
+                this.$confirm({
+                    title: '{{ i18n "pages.nodes.removeRouteQ" }}',
+                    okText: '{{ i18n "delete" }}', okType: 'danger', cancelText: '{{ i18n "cancel" }}',
+                    class: themeSwitcher.currentTheme,
+                    onOk: async () => {
+                        const msg = await HttpUtil.post('/xui/nodes/relay/del', { id });
+                        if (msg.success) { this.route.visible = false; this.load(); }
+                    },
+                });
+            },
             async load() {
                 if (this.inFlight) return;
                 this.inFlight = true;

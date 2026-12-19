@@ -230,3 +230,16 @@ type NodeInvite struct {
 	UsedBy    string `json:"-"` // public key that redeemed it
 	CreatedAt int64  `json:"createdAt"`
 }
+
+// Relay forwards a TCP port on an entry server to a port on an exit server.
+// Node id 0 means this (main) panel's own server.
+type Relay struct {
+	Id         int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
+	Remark     string `json:"remark" form:"remark"`
+	EntryNode  int    `json:"entryNode" form:"entryNode"`
+	ListenPort int    `json:"listenPort" form:"listenPort"`
+	ExitNode   int    `json:"exitNode" form:"exitNode"`
+	TargetHost string `json:"targetHost" form:"targetHost"` // empty: the exit server's own address
+	TargetPort int    `json:"targetPort" form:"targetPort"`
+	Enable     bool   `json:"enable" form:"enable"`
+}

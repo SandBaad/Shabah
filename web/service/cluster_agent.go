@@ -329,6 +329,9 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	pool.AppendCertsFromPEM(caPEM)
 	client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
 	url := "https://" + id.Addr + "/v1/heartbeat"
+	// routes from last time start right away, even if the main panel is unreachable
+	lastRelays := loadNodeRelays()
+	relays.Apply(lastRelays)
 	start := time.Now()
 	fail := 0
 	logger.Infof("server network: reporting to the main panel as %q", id.Name)
@@ -339,6 +342,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"uptime": int64(time.Since(start).Seconds()),
 			"goMem":  ms.Sys,
 			"xray":   (&XrayService{}).IsXrayRunning(),
+			"relays": relays.Status(),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -352,8 +356,16 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 				logger.Info("server network: main panel reachable again")
 			}
 			fail = 0
+			if resp.Relays != nil && !relaysEqual(*resp.Relays, lastRelays) {
+				lastRelays = *resp.Relays
+				relays.Apply(lastRelays)
+				saveNodeRelays(lastRelays)
+				logger.Infof("server network: %d route(s) from the main panel", len(lastRelays))
+			}
 		case err == nil && st == http.StatusForbidden && resp.Status == "revoked":
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
+			relays.Apply(nil)
+			saveNodeRelays(nil)
 			return
 		default:
 			fail++

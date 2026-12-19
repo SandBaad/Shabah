@@ -9,6 +9,7 @@ import (
 	"fmt"
 	mrand "math/rand"
 	"net"
+	"os"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -22,8 +23,9 @@ import (
 const fwComment = "shabah-inbound"
 
 var (
-	fwMu       sync.Mutex
-	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+)(?:\s+\(v6\))?\s+ALLOW IN\s+.*#\s*` + fwComment + `\s*$`)
+	fwMu sync.Mutex
+	// any "ALLOW IN" rule; group 3 marks IPv6, group 4 is the comment
+	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+)(\s+\(v6\))?\s+ALLOW IN\s+(?:Anywhere|Anywhere \(v6\))\s*(?:#\s*(.*))?$`)
 )
 
 type FirewallService struct {
@@ -34,7 +36,7 @@ func ufwActive() bool {
 	if _, err := exec.LookPath("ufw"); err != nil {
 		return false
 	}
-	out, err := exec.Command("ufw", "status").CombinedOutput()
+	out, err := ufwCmd("status").CombinedOutput()
 	return err == nil && strings.Contains(string(out), "Status: active")
 }
 
@@ -97,7 +99,7 @@ func (s *FirewallService) Sync() {
 		logger.Warning("firewall sync: ", err)
 		return
 	}
-	out, err := exec.Command("ufw", "status", "numbered").CombinedOutput()
+	out, err := ufwCmd("status", "numbered").CombinedOutput()
 	if err != nil {
 		logger.Warning("firewall sync: ufw status: ", err)
 		return
@@ -106,7 +108,7 @@ func (s *FirewallService) Sync() {
 	// delete from the highest number down so numbering stays valid
 	sort.Sort(sort.Reverse(sort.IntSlice(stale)))
 	for _, n := range stale {
-		if o, err := exec.Command("ufw", "--force", "delete", strconv.Itoa(n)).CombinedOutput(); err != nil {
+		if o, err := ufwCmd("--force", "delete", strconv.Itoa(n)).CombinedOutput(); err != nil {
 			logger.Warning("firewall: delete rule ", n, ": ", strings.TrimSpace(string(o)))
 		}
 	}
@@ -114,7 +116,7 @@ func (s *FirewallService) Sync() {
 		if have[spec] {
 			continue
 		}
-		if o, err := exec.Command("ufw", "allow", spec, "comment", fwComment).CombinedOutput(); err != nil {
+		if o, err := ufwCmd("allow", spec, "comment", fwComment).CombinedOutput(); err != nil {
 			logger.Warning("firewall: allow ", spec, ": ", strings.TrimSpace(string(o)))
 		} else {
 			logger.Info("firewall: opened ", spec, " for an inbound")
@@ -137,14 +139,28 @@ func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
 		if m == nil {
 			continue
 		}
+		ours := strings.TrimSpace(m[4]) == fwComment
 		if want[m[2]] {
-			have[m[2]] = true
+			// a matching rule the admin added counts too; it keeps its own comment.
+			// Only the IPv4 rule decides, "ufw allow" adds both families together.
+			if m[3] == "" {
+				have[m[2]] = true
+			}
 			continue
 		}
-		n, _ := strconv.Atoi(m[1])
-		stale = append(stale, n)
+		if ours { // only rules Shabah certainly owns are ever deleted
+			n, _ := strconv.Atoi(m[1])
+			stale = append(stale, n)
+		}
 	}
 	return have, stale
+}
+
+// ufwCmd runs ufw with a fixed locale, so its output can be parsed.
+func ufwCmd(args ...string) *exec.Cmd {
+	c := ufwCmd(args...)
+	c.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	return c
 }
 
 // ufwHasShabahRules reports whether ufw already carries rules added by Shabah.
@@ -152,7 +168,7 @@ func ufwHasShabahRules() bool {
 	if !ufwActive() {
 		return false
 	}
-	out, err := exec.Command("ufw", "status").CombinedOutput()
+	out, err := ufwCmd("status").CombinedOutput()
 	return err == nil && strings.Contains(string(out), "shabah")
 }
 

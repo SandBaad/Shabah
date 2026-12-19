@@ -24,3 +24,22 @@ func TestParseUfwRules(t *testing.T) {
 		t.Fatalf("stale = %v, want [3 7] (8443 only; hand-made 2222 untouched)", stale)
 	}
 }
+
+func TestParseUfwRulesRespectsAdminRules(t *testing.T) {
+	out := `Status: active
+
+[ 1] 2083/tcp                   ALLOW IN    Anywhere                   # admin relay
+[ 2] 9443 (v6)                  ALLOW IN    Anywhere (v6)              # shabah-inbound
+[ 3] 7000                       ALLOW IN    Anywhere                   # shabah-inbound
+`
+	have, stale := parseUfwRules(out, map[string]bool{"2083/tcp": true, "9443": true})
+	if !have["2083/tcp"] {
+		t.Fatal("a matching rule the admin added must count as present (and keep its comment)")
+	}
+	if have["9443"] {
+		t.Fatal("an IPv6-only rule must not count as the IPv4 rule")
+	}
+	if len(stale) != 1 || stale[0] != 3 {
+		t.Fatalf("stale = %v, want only Shabah's own unused rule [3]", stale)
+	}
+}

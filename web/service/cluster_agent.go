@@ -166,9 +166,19 @@ func postJSON(ctx context.Context, c *http.Client, url string, in, out any) (int
 		return 0, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	const limit = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return resp.StatusCode, fmt.Errorf("reading the reply: %w", err)
+	}
+	if len(data) > limit {
+		return resp.StatusCode, errors.New("the reply is too large")
+	}
 	if out != nil && len(data) > 0 {
-		_ = json.Unmarshal(data, out)
+		// a broken reply must not leave half-filled fields behind
+		if err := json.Unmarshal(data, out); err != nil {
+			return resp.StatusCode, fmt.Errorf("unreadable reply: %w", err)
+		}
 	}
 	return resp.StatusCode, nil
 }
@@ -264,6 +274,7 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 // the server must then also be removed there by hand.
 func LeaveCluster() (confirmed bool, err error) {
 	StopNodeAgent()
+	defer relays.Apply(nil)
 	if id := LoadNodeIdentity(); id != nil {
 		if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
 			pool := x509.NewCertPool()
@@ -284,7 +295,23 @@ func LeaveCluster() (confirmed bool, err error) {
 var (
 	agentMu     sync.Mutex
 	agentCancel context.CancelFunc
+	agentDone   chan struct{}
 )
+
+// stopAgentLocked cancels the heartbeat loop and waits until it has exited.
+func stopAgentLocked() {
+	if agentCancel != nil {
+		agentCancel()
+		agentCancel = nil
+	}
+	if agentDone != nil {
+		select {
+		case <-agentDone:
+		case <-time.After(20 * time.Second):
+		}
+		agentDone = nil
+	}
+}
 
 // StartNodeAgent sends heartbeats if this server joined a network.
 // Calling it again (panel reload) restarts the loop with fresh files.
@@ -292,26 +319,21 @@ func StartNodeAgent() {
 	id := LoadNodeIdentity()
 	agentMu.Lock()
 	defer agentMu.Unlock()
-	if agentCancel != nil {
-		agentCancel()
-		agentCancel = nil
-	}
+	stopAgentLocked()
 	if id == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	agentCancel = cancel
-	go runAgent(ctx, id)
+	done := make(chan struct{})
+	agentCancel, agentDone = cancel, done
+	go func() { defer close(done); runAgent(ctx, id) }()
 }
 
 // StopNodeAgent stops the heartbeat loop.
 func StopNodeAgent() {
 	agentMu.Lock()
 	defer agentMu.Unlock()
-	if agentCancel != nil {
-		agentCancel()
-		agentCancel = nil
-	}
+	stopAgentLocked()
 }
 
 func runAgent(ctx context.Context, id *NodeIdentity) {
@@ -330,8 +352,11 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
 	url := "https://" + id.Addr + "/v1/heartbeat"
 	// routes from last time start right away, even if the main panel is unreachable
-	lastRelays := loadNodeRelays()
+	lastRelays := loadNodeRelays(id)
 	relays.Apply(lastRelays)
+	lastOK := time.Now() // a valid cache is at most relayCacheTTL old
+	lastSaved := time.Time{}
+	saveDue := false
 	start := time.Now()
 	fail := 0
 	logger.Infof("server network: reporting to the main panel as %q", id.Name)
@@ -342,7 +367,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"uptime": int64(time.Since(start).Seconds()),
 			"goMem":  ms.Sys,
 			"xray":   (&XrayService{}).IsXrayRunning(),
-			"relays": relays.Status(),
+			"relays": firstRelays(relays.Status(), 100),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -356,19 +381,38 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 				logger.Info("server network: main panel reachable again")
 			}
 			fail = 0
-			if resp.Relays != nil && !relaysEqual(*resp.Relays, lastRelays) {
-				lastRelays = *resp.Relays
-				relays.Apply(lastRelays)
-				saveNodeRelays(lastRelays)
-				logger.Infof("server network: %d route(s) from the main panel", len(lastRelays))
+			lastOK = time.Now()
+			if resp.Relays != nil {
+				if !relaysEqual(*resp.Relays, lastRelays) {
+					lastRelays = *resp.Relays
+					relays.Apply(lastRelays)
+					saveDue = true
+					logger.Infof("server network: %d route(s) from the main panel", len(lastRelays))
+				}
+				// save changes at once, and renew the offline allowance now and then
+				if saveDue || time.Since(lastSaved) > 10*time.Minute {
+					if err := saveNodeRelays(id, lastRelays); err != nil {
+						logger.Warning("server network: cannot save routes, will retry: ", err)
+						saveDue = true
+					} else {
+						saveDue, lastSaved = false, time.Now()
+					}
+				}
 			}
 		case err == nil && st == http.StatusForbidden && resp.Status == "revoked":
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
 			relays.Apply(nil)
-			saveNodeRelays(nil)
+			if err := saveNodeRelays(id, nil); err != nil {
+				logger.Warning("server network: cannot clear saved routes: ", err)
+			}
 			return
 		default:
 			fail++
+			if len(lastRelays) > 0 && time.Since(lastOK) > relayCacheTTL {
+				logger.Warning("server network: main panel unreachable for too long; routes stopped until it answers")
+				lastRelays = nil
+				relays.Apply(nil)
+			}
 			if fail == 3 {
 				logger.Warningf("server network: cannot reach the main panel (status %d): %v", st, err)
 			}
@@ -384,4 +428,11 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+func firstRelays(st []RelayStatus, n int) []RelayStatus {
+	if len(st) > n {
+		return st[:n]
+	}
+	return st
 }

@@ -185,7 +185,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return false
 	}
-	body := http.MaxBytesReader(w, r.Body, 16<<10)
+	body := http.MaxBytesReader(w, r.Body, 128<<10)
 	dec := json.NewDecoder(body) // unknown fields are ignored so newer nodes can talk to older panels
 	if err := dec.Decode(v); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -330,7 +330,11 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
-	specs := (&RelayService{}).SpecsFor(ref.Id)
+	specs, err := (&RelayService{}).SpecsFor(ref.Id)
+	if err != nil {
+		unavailable(w, err) // the node keeps its last routes
+		return
+	}
 	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs})
 }
 

@@ -236,8 +236,8 @@ type NodeInvite struct {
 type Relay struct {
 	Id         int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
 	Remark     string `json:"remark" form:"remark"`
-	EntryNode  int    `json:"entryNode" form:"entryNode"`
-	ListenPort int    `json:"listenPort" form:"listenPort"`
+	EntryNode  int    `json:"entryNode" form:"entryNode" gorm:"uniqueIndex:ux_relay_entry_port"`
+	ListenPort int    `json:"listenPort" form:"listenPort" gorm:"uniqueIndex:ux_relay_entry_port"`
 	ExitNode   int    `json:"exitNode" form:"exitNode"`
 	TargetHost string `json:"targetHost" form:"targetHost"` // empty: the exit server's own address
 	TargetPort int    `json:"targetPort" form:"targetPort"`

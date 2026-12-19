@@ -43,3 +43,19 @@ func TestParseUfwRulesRespectsAdminRules(t *testing.T) {
 		t.Fatalf("stale = %v, want only Shabah's own unused rule [3]", stale)
 	}
 }
+
+func TestUfwCmdRunsUfw(t *testing.T) {
+	c := ufwCmd("status")
+	if len(c.Args) != 2 || c.Args[0] != "ufw" || c.Args[1] != "status" {
+		t.Fatalf("args = %v", c.Args)
+	}
+	found := false
+	for _, e := range c.Env {
+		if e == "LC_ALL=C" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("ufw must run with a fixed locale")
+	}
+}

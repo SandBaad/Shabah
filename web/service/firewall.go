@@ -158,7 +158,7 @@ func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
 
 // ufwCmd runs ufw with a fixed locale, so its output can be parsed.
 func ufwCmd(args ...string) *exec.Cmd {
-	c := ufwCmd(args...)
+	c := exec.Command("ufw", args...)
 	c.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	return c
 }

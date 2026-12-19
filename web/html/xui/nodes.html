@@ -145,7 +145,6 @@
                     <button type="button" class="nd-add" @click="openRoute(null)"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.addRoute" }}</button>
                 </div>
                 <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
-                <div class="nd-muted" style="padding:0 6px">{{ i18n "pages.nodes.stageNote" }}</div>
             </div>
         </a-layout-content>
     </a-layout>
@@ -362,7 +361,8 @@
             serverAddress(id) {
                 if (id === 0) return this.view.host;
                 const n = this.view.nodes.find(x => x.id === id);
-                return n ? n.address : '';
+                // the public address users can reach, not the address heartbeats came from
+                return n ? (n.endpoint || n.publicIp || n.address) : '';
             },
             entryAddress(r) {
                 const h = this.serverAddress(r.entryNode) || '?';

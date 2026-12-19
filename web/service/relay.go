@@ -175,6 +175,7 @@ func (s *RelayService) Save(r *model.Relay) error {
 	}
 	_ = ts.Prune()
 	s.ApplySelf()
+	SyncShareAddresses()
 	return nil
 }
 
@@ -676,4 +677,57 @@ func relaysEqual(a, b []RelaySpec) bool {
 		}
 	}
 	return true
+}
+
+// SyncShareAddresses fills the share address of inbounds on this server that
+// are the target of a private route, so links and subscriptions point at the
+// entry server's public address and port. It only fills an empty setting:
+// an address the admin typed is never replaced.
+func SyncShareAddresses() {
+	db := database.GetDB()
+	var rs []model.Relay
+	if db.Where("enable = ? AND exit_node = 0 AND mode <> ?", true, "direct").Find(&rs).Error != nil {
+		return
+	}
+	ts := &TunnelService{}
+	for _, r := range rs {
+		var p model.TunnelPair
+		if db.Where("entry_node = ? AND exit_node = 0", r.EntryNode).First(&p).Error != nil {
+			continue
+		}
+		_, xa, err := pairAddrs(p.Net)
+		if err != nil {
+			continue
+		}
+		host, err := ts.endpointOf(r.EntryNode)
+		if err != nil || host == "" {
+			continue
+		}
+		name := ""
+		var n model.Node
+		if db.First(&n, r.EntryNode).Error == nil {
+			name = n.Name
+		}
+		var ins []model.Inbound
+		if db.Where("port = ? AND listen = ?", r.TargetPort, xa).Find(&ins).Error != nil {
+			continue
+		}
+		for _, in := range ins {
+			stream := map[string]any{}
+			if in.StreamSettings != "" && json.Unmarshal([]byte(in.StreamSettings), &stream) != nil {
+				continue
+			}
+			if ep, ok := stream["externalProxy"].([]any); ok && len(ep) > 0 {
+				continue
+			}
+			stream["externalProxy"] = []any{map[string]any{"forceTls": "same", "dest": host, "port": r.ListenPort, "remark": name}}
+			b, err := json.MarshalIndent(stream, "", "  ")
+			if err != nil {
+				continue
+			}
+			if db.Model(&model.Inbound{}).Where("id = ?", in.Id).Update("stream_settings", string(b)).Error == nil {
+				logger.Infof("inbound %d: share links now point at %s:%d", in.Id, host, r.ListenPort)
+			}
+		}
+	}
 }

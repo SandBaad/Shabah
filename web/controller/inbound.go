@@ -101,6 +101,9 @@ func (a *InboundController) addInbound(c *gin.Context) {
 	}
 
 	inbound, needRestart, err := a.inboundService.AddInbound(inbound)
+	if err == nil {
+		service.SyncShareAddresses() // inbound behind a private route: links point at the entry
+	}
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.create"), inbound, err)
 	if err == nil {
 		a.firewallService.SyncAsync()
@@ -141,6 +144,9 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		return
 	}
 	inbound, needRestart, err := a.inboundService.UpdateInbound(inbound)
+	if err == nil {
+		service.SyncShareAddresses() // inbound behind a private route: links point at the entry
+	}
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.update"), inbound, err)
 	if err == nil {
 		a.firewallService.SyncAsync()

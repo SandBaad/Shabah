@@ -158,6 +158,7 @@ func StartClusterServer() error {
 				}
 				// keep this server's own tunnels and routes reconciled
 				(&RelayService{}).ApplySelf()
+				SyncShareAddresses()
 			}
 		}
 	}()

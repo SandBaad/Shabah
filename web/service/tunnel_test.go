@@ -153,3 +153,33 @@ func TestRelayPrivateFailsClosed(t *testing.T) {
 		t.Fatal("private route reached the target without a healthy tunnel")
 	}
 }
+
+func TestShareAddressForPrivateRoute(t *testing.T) {
+	if err := database.InitDB(filepath.Join(t.TempDir(), "x-ui.db")); err != nil {
+		t.Fatal(err)
+	}
+	db := database.GetDB()
+	n := &model.Node{Name: "Sheelter", Role: "entry", Status: "active", PublicIP: "94.184.30.119"}
+	if err := db.Create(n).Error; err != nil {
+		t.Fatal(err)
+	}
+	p, err := (&TunnelService{}).EnsurePair(n.Id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, xa, _ := pairAddrs(p.Net)
+	db.Create(&model.Relay{EntryNode: n.Id, ListenPort: 2087, ExitNode: 0, TargetPort: 2087, Mode: "private", Enable: true})
+	mine := &model.Inbound{Port: 2087, Listen: xa, Protocol: "vless", Tag: "a", StreamSettings: `{"network":"tcp"}`}
+	typed := &model.Inbound{Port: 2087, Listen: xa, Protocol: "vless", Tag: "b", StreamSettings: `{"externalProxy":[{"dest":"my.host","port":1}]}`}
+	db.Create(mine)
+	db.Create(typed)
+	SyncShareAddresses()
+	db.First(mine, mine.Id)
+	db.First(typed, typed.Id)
+	if !strings.Contains(mine.StreamSettings, "94.184.30.119") || !strings.Contains(mine.StreamSettings, "2087") {
+		t.Fatalf("share address not filled: %s", mine.StreamSettings)
+	}
+	if !strings.Contains(typed.StreamSettings, "my.host") || strings.Contains(typed.StreamSettings, "94.184") {
+		t.Fatalf("an address the admin typed was replaced: %s", typed.StreamSettings)
+	}
+}

@@ -67,7 +67,10 @@ func (a *NodesController) invite(c *gin.Context) {
 		return
 	}
 	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
-		f.PeerIP = "auto"
+		// filters on the way let GRE in only after this server sent some, so
+		// the address cannot be learned from the new server's first packet
+		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
+		return
 	}
 	inv, err := a.clusterService.Invite(f.Name, f.Role, f.Host, strings.TrimSpace(f.PeerIP))
 	if err != nil {
@@ -218,7 +221,10 @@ func (a *NodesController) reinvite(c *gin.Context) {
 		return
 	}
 	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
-		f.PeerIP = "auto"
+		// filters on the way let GRE in only after this server sent some, so
+		// the address cannot be learned from the new server's first packet
+		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
+		return
 	}
 	inv, err := a.clusterService.Reinvite(f.ID, f.Host, strings.TrimSpace(f.PeerIP))
 	if err != nil {

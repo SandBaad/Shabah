@@ -401,6 +401,12 @@ func (m *relayManager) Status() []RelayStatus {
 		if e, ok := r.err.Load().(string); ok {
 			st.Error = e
 		}
+		// a private route whose tunnel is healthy again stops showing an
+		// error that is older than two checks
+		if sp, ok := r.target.Load().(RelaySpec); ok && sp.Pair > 0 && st.Error != "" &&
+			tunnels.Healthy(sp.Pair) && time.Now().Unix()-st.LastErrorAt > 30 {
+			st.Error = ""
+		}
 		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -570,6 +576,10 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 		return
 	}
 	defer out.Close()
+	// a working flow clears an old error, so the route shows healthy again
+	if e, _ := r.err.Load().(string); e != "" {
+		r.setErr("")
+	}
 	// now established: move from "dialing" to "active"
 	r.m.pending.Add(-1)
 	r.pending.Add(-1)

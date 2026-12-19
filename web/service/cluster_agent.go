@@ -423,6 +423,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		case ctx.Err() != nil:
 			return
 		case err == nil && st == http.StatusOK && resp.Status == "ok":
+			setAgentStat(true, "")
 			if fail >= 3 {
 				logger.Info("server network: main panel reachable again")
 			}
@@ -461,6 +462,11 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			return
 		default:
 			fail++
+			msg := fmt.Sprintf("HTTP %d", st)
+			if err != nil {
+				msg = err.Error()
+			}
+			setAgentStat(false, msg)
 			if fail == 3 {
 				logger.Warningf("server network: cannot reach the main panel (status %d): %v", st, err)
 			}
@@ -501,4 +507,33 @@ func tunnelsEqual(a, b []TunnelSpec) bool {
 		}
 	}
 	return true
+}
+
+// AgentStat is how this server's link to its main panel is doing.
+type AgentStat struct {
+	LastOK int64  `json:"lastOk"`
+	Fails  int    `json:"fails"`
+	Error  string `json:"error,omitempty"`
+}
+
+var (
+	agentStatMu sync.Mutex
+	agentStat   AgentStat
+)
+
+func setAgentStat(ok bool, msg string) {
+	agentStatMu.Lock()
+	defer agentStatMu.Unlock()
+	if ok {
+		agentStat = AgentStat{LastOK: time.Now().Unix()}
+		return
+	}
+	agentStat.Fails++
+	agentStat.Error = msg
+}
+
+func GetAgentStat() AgentStat {
+	agentStatMu.Lock()
+	defer agentStatMu.Unlock()
+	return agentStat
 }

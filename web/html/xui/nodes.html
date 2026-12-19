@@ -43,6 +43,21 @@
     .nd-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--tm-chart, #8fb8e8); vertical-align: middle; margin-inline-end: 6px; }
     .nd-legend i.off { border-top: 2px dashed var(--tm-muted); }
     .nd-legend i.standby { border-top: 2px dotted var(--tm-muted); }
+    .lq-card { padding-bottom: 14px; }
+    .lq-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .lq-head .nd-title { flex: 1; min-width: 0; }
+    .lq-badge { font-size: 12px; padding: 2px 10px; border-radius: 10px; font-weight: 500; }
+    .lq-good { color: #2f9e6e; background: rgba(47, 158, 110, .14); }
+    .lq-fair { color: #b7791f; background: rgba(183, 121, 31, .16); }
+    .lq-poor, .lq-down { color: #d64545; background: rgba(214, 69, 69, .14); }
+    .lq-unknown { color: var(--tm-muted); background: rgba(127, 127, 127, .12); }
+    .lq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+    .lq-tile { border-radius: 14px; padding: 10px 12px; background: rgba(127, 140, 160, .10); }
+    .lq-tile small { display: block; font-size: 12px; color: var(--tm-muted); }
+    .lq-tile b { display: block; font-size: 22px; font-weight: 600; color: var(--tm-ink); direction: ltr; unicode-bidi: isolate; text-align: start; }
+    .lq-tile b.bad { color: #d64545; }
+    .is-rtl .lq-tile b { text-align: right; }
+    .lq-sub { font-size: 12px; color: var(--tm-muted); margin-top: 2px; }
     .nd-adds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .nd-adds .nd-add { margin-top: 0; padding: 0 8px; text-align: center; line-height: 1.3; }
     .nd-member { margin-top: 10px; }
@@ -86,8 +101,26 @@
                     </div>
                 </div>
 
+                <!-- this server belongs to another main panel -->
+                <div v-if="view.member" class="nd-card">
+                    <div class="nd-head">
+                        <span class="nd-dot" :class="agentOnline ? 'on' : ''"></span>
+                        <div class="nd-title">[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</div>
+                    </div>
+                    <div class="nd-member">
+                        <div class="nd-row"><span>{{ i18n "pages.nodes.memberOf" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
+                        <div class="nd-row"><span>{{ i18n "pages.nodes.name" }}</span><b>[[ view.member.name ]] · [[ roleName(view.member.role) ]]</b></div>
+                        <div class="nd-row" v-if="view.member.link"><span>{{ i18n "pages.nodes.connection" }}</span><b>{{ i18n "pages.nodes.viaGre" }}</b></div>
+                        <div class="nd-row"><span>{{ i18n "pages.nodes.lastReport" }}</span><b>[[ lastReportText ]]</b></div>
+                        <div class="nd-row" v-if="!agentOnline && lq.agent.error"><span>{{ i18n "pages.nodes.lastError" }}</span><b dir="auto" style="unicode-bidi:plaintext">[[ lq.agent.error ]]</b></div>
+                    </div>
+                    <div class="nd-actions">
+                        <a-button type="danger" ghost :loading="leaving" @click="leaveNetwork">{{ i18n "pages.nodes.disconnect" }}</a-button>
+                    </div>
+                </div>
+
                 <!-- network map -->
-                <div class="nd-card">
+                <div class="nd-card" v-if="!view.member">
                     <div class="nd-head">
                         <div class="nd-title">{{ i18n "pages.nodes.network" }}</div>
                         <span class="nd-muted">[[ summary ]]</span>
@@ -113,12 +146,7 @@
                         <span><i class="off"></i>{{ i18n "pages.nodes.legendOffline" }}</span>
                         <span><i class="standby"></i>{{ i18n "pages.nodes.legendStandby" }}</span>
                     </div>
-                    <div v-if="view.member" class="nd-member">
-                        <div class="nd-row"><span>{{ i18n "pages.nodes.memberOf" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
-                        <div class="nd-row"><span>{{ i18n "pages.nodes.name" }}</span><b>[[ view.member.name ]] · [[ roleName(view.member.role) ]]</b></div>
-                        <div class="nd-row" v-if="view.member.link"><span>{{ i18n "pages.nodes.connection" }}</span><b>{{ i18n "pages.nodes.viaGre" }}</b></div>
-                    </div>
-                    <div v-else-if="!others.length" class="nd-adds">
+                    <div v-if="!others.length" class="nd-adds">
                         <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
                         <button type="button" class="nd-add" @click="openJoin"><a-icon type="api"></a-icon>{{ i18n "pages.nodes.joinMain" }}</button>
                     </div>
@@ -143,7 +171,8 @@
                                     <a-icon type="lock"></a-icon> {{ i18n "pages.nodes.tunnelListen" }} <b dir="ltr">[[ tunnelOf(r).exitIp ]]</b><template v-if="tunnelState(r).rtt > 0"> · <span dir="ltr">[[ tunnelState(r).rtt ]] ms</span></template>
                                 </div>
                                 <div class="rt-sub">
-                                    <template v-if="r.mode !== 'direct' && !tunnelOf(r)"><span class="rt-err">{{ i18n "pages.nodes.tunnelNoEndpoint" }}</span></template>
+                                    <template v-if="!r.enable"><span class="nd-muted">{{ i18n "pages.nodes.routeOff" }}</span></template>
+                                    <template v-else-if="r.mode !== 'direct' && !tunnelOf(r)"><span class="rt-err">{{ i18n "pages.nodes.tunnelNoEndpoint" }}</span></template>
                                     <template v-else-if="r.mode !== 'direct' && tunnelState(r).error"><span class="rt-err">{{ i18n "pages.nodes.tunnelDown" }}: [[ tunnelState(r).error ]]</span></template>
                                     <template v-else-if="r.mode === 'direct' && !r.targetHost && !serverAddress(r.exitNode)"><span class="rt-err">{{ i18n "pages.nodes.exitUnknown" }}</span></template>
                                     <template v-else-if="routeStatus(r).error"><span class="rt-err">[[ routeStatus(r).error ]]</span></template>
@@ -156,6 +185,27 @@
                     </div>
                     <button type="button" class="nd-add" @click="openRoute(null)"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.addRoute" }}</button>
                 </div>
+                <!-- live link quality (measured by this server) -->
+                <div v-for="l in lq.links" :key="'lq' + l.name" class="nd-card lq-card">
+                    <div class="lq-head">
+                        <div class="nd-title">[[ linkTitle(l) ]]</div>
+                        <span class="lq-badge" :class="'lq-' + l.grade">[[ gradeText(l.grade) ]]</span>
+                    </div>
+                    <div class="lq-sub"><span dir="ltr">[[ l.name ]] · [[ l.remote ]]</span> · {{ i18n "pages.nodes.liveWindow" }}</div>
+                    <div class="lq-grid">
+                        <div class="lq-tile"><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: l.last < 0 }">[[ l.last < 0 ? '—' : fmtMs(l.last) ]]</b></div>
+                        <div class="lq-tile"><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: l.loss > 5 }">[[ l.loss ]]%</b></div>
+                        <div class="lq-tile"><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(l.jitter) ]]</b></div>
+                        <div class="lq-tile"><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ l.avg ? Math.round(l.min) + ' / ' + Math.round(l.max) : '—' ]]</b></div>
+                    </div>
+                    <a-alert v-if="lqTest[l.name]" style="margin-top:12px" show-icon :type="lqTest[l.name].ok ? (lqTest[l.name].grade === 'good' ? 'success' : 'warning') : 'error'">
+                        <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
+                    </a-alert>
+                    <div class="nd-actions">
+                        <a-button :loading="lqBusy === l.name" icon="thunderbolt" @click="testLink(l)">{{ i18n "pages.nodes.testConn" }}</a-button>
+                    </div>
+                </div>
+                <a-alert v-if="lq.warning" type="warning" show-icon style="margin:0 6px 10px" :message="lq.warning"></a-alert>
                 <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
             </div>
         </a-layout-content>
@@ -313,6 +363,10 @@
             route: { visible: false, busy: false, form: {} },
             add: { visible: false, role: 'entry', name: '', host: '', gre: false, peerIp: '', busy: false, invite: null },
             joinUi: { visible: false, code: '', busy: false },
+            lq: { links: [], warning: '', agent: {}, now: 0 },
+            lqTest: {},
+            lqBusy: '',
+            leaving: false,
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
             clock: Math.floor(Date.now() / 1000),
             timer: null,
@@ -330,6 +384,16 @@
             stale() {
                 this.tick;
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
+            },
+            agentOnline() {
+                const a = this.lq.agent || {};
+                return !!a.lastOk && (this.clock - a.lastOk) < 60;
+            },
+            lastReportText() {
+                const a = this.lq.agent || {};
+                if (!a.lastOk) return '{{ i18n "pages.nodes.neverSeen" }}';
+                const s = Math.max(0, this.clock - a.lastOk);
+                return s < 60 ? s + ' {{ i18n "pages.nodes.secAgo" }}' : Math.round(s / 60) + ' {{ i18n "pages.nodes.minAgo" }}';
             },
             others() { return this.view.nodes.filter(n => n.status !== 'pending'); },
             routeServers() {
@@ -441,6 +505,9 @@
             },
             routeDot(r) {
                 if (!r.enable) return 'wait';
+                const t = r.mode !== 'direct' && this.tunnelOf(r);
+                const q = t && this.lq.links.find(l => l.kind === 'route' && l.pair === t.id);
+                if (q && q.grade === 'down') return '';
                 const entry = r.entryNode === 0 ? { self: true } : this.view.nodes.find(x => x.id === r.entryNode);
                 if (!entry || !this.isOnline(entry)) return '';
                 const st = this.routeStatus(r);
@@ -521,6 +588,55 @@
                 this.add.busy = false;
                 if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(); }
             },
+            async loadLinks() {
+                const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });
+                if (msg && msg.success && msg.obj) { msg.obj.links = msg.obj.links || []; this.lq = msg.obj; }
+            },
+            linkTitle(l) {
+                if (l.kind === 'control') {
+                    if (this.view.member) return '{{ i18n "pages.nodes.linkToMain" }}';
+                    const c = (this.view.ctlLinks || []).find(x => x.id === l.pair);
+                    return '{{ i18n "pages.nodes.controlLink" }}' + (c && c.nodeId ? ' · ' + this.nodeName(c.nodeId) : '');
+                }
+                const t = (this.view.tunnels || []).find(x => x.id === l.pair);
+                if (t) return this.nodeName(t.entryNode) + ' ↔ ' + this.nodeName(t.exitNode);
+                return '{{ i18n "pages.nodes.routeTunnel" }}';
+            },
+            gradeText(g) {
+                return { good: '{{ i18n "pages.nodes.gradeGood" }}', fair: '{{ i18n "pages.nodes.gradeFair" }}', poor: '{{ i18n "pages.nodes.gradePoor" }}', down: '{{ i18n "pages.nodes.gradeDown" }}' }[g] || '{{ i18n "pages.nodes.gradeUnknown" }}';
+            },
+            fmtMs(v) { return (Math.round(v * 10) / 10) + ' ms'; },
+            async testLink(l) {
+                this.lqBusy = l.name;
+                const msg = await HttpUtil.post('/xui/nodes/links/test', { name: l.name });
+                this.lqBusy = '';
+                let r;
+                if (msg.success && msg.obj) {
+                    const o = msg.obj;
+                    const text = o.error ? o.error : `20 × ping · {{ i18n "pages.nodes.loss" }} ${o.loss}% · avg ${this.fmtMs(o.avg)} · {{ i18n "pages.nodes.jitter" }} ${this.fmtMs(o.jitter)}`;
+                    r = { ok: !o.error && o.grade !== 'down', grade: o.grade, text: this.gradeText(o.grade) + ' — ' + text };
+                } else {
+                    r = { ok: false, text: (msg && msg.msg) || 'error' };
+                }
+                this.$set(this.lqTest, l.name, r);
+            },
+            leaveNetwork() {
+                this.$confirm({
+                    title: '{{ i18n "pages.nodes.disconnectTitle" }}',
+                    content: '{{ i18n "pages.nodes.disconnectBody" }}',
+                    okText: '{{ i18n "pages.nodes.disconnect" }}', okType: 'danger', cancelText: '{{ i18n "cancel" }}',
+                    class: themeSwitcher.currentTheme,
+                    onOk: async () => {
+                        this.leaving = true;
+                        const msg = await HttpUtil.post('/xui/nodes/leave');
+                        this.leaving = false;
+                        if (msg.success) {
+                            if (!msg.obj.confirmed) this.$message.warning('{{ i18n "pages.nodes.leftLocal" }}');
+                            this.load(); this.loadLinks();
+                        }
+                    },
+                });
+            },
             openJoin() {
                 this.joinUi = { visible: true, code: '', busy: false };
             },
@@ -560,11 +676,13 @@
         },
         mounted() {
             this.load();
+            this.loadLinks();
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
                 this.tick++;
                 const joining = this.view.join && ['connecting', 'waiting'].includes(this.view.join.phase);
                 if ((this.clock % 5 === 0 || (joining && this.clock % 2 === 0)) && !document.hidden) this.load();
+                if (this.clock % 2 === 0 && !document.hidden) this.loadLinks();
             }, 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) this.load(); });
         },

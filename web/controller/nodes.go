@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/web/entity"
@@ -30,6 +31,9 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/join", a.join)
 	n.POST("/join/state", a.joinState)
 	n.POST("/join/cancel", a.joinCancel)
+	n.POST("/links", a.links)
+	n.POST("/links/test", a.linkTest)
+	n.POST("/leave", a.leave)
 	return a
 }
 
@@ -158,4 +162,36 @@ func (a *NodesController) joinState(c *gin.Context) {
 func (a *NodesController) joinCancel(c *gin.Context) {
 	service.CancelJoin()
 	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: service.JoinStatus()})
+}
+
+// links reports the live quality of this server's tunnels.
+func (a *NodesController) links(c *gin.Context) {
+	l, warn := service.Links()
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"links": l, "warning": warn, "agent": service.GetAgentStat(), "now": time.Now().Unix()}})
+}
+
+func (a *NodesController) linkTest(c *gin.Context) {
+	var f struct {
+		Name string `json:"name" form:"name"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	r, err := service.TestLink(f.Name)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: r})
+}
+
+// leave disconnects this server from its main panel (the same as "shabah node leave").
+func (a *NodesController) leave(c *gin.Context) {
+	confirmed, err := service.LeaveCluster()
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"confirmed": confirmed}})
 }

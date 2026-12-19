@@ -182,9 +182,11 @@ func pairAddrs(cidr string) (string, string, error) {
 
 // Prune deletes pairs no enabled private route uses any more.
 func (s *TunnelService) Prune() error {
+	// a switched-off route keeps its pair, so switching it on again brings
+	// back the same addresses (the exit inbound listens on one of them)
 	return database.GetDB().Exec(`DELETE FROM tunnel_pairs WHERE NOT EXISTS (
 		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND r.exit_node = tunnel_pairs.exit_node
-		AND r.enable = 1 AND (r.mode = 'private' OR r.mode = '' OR r.mode IS NULL))`).Error
+		AND (r.mode = 'private' OR r.mode = '' OR r.mode IS NULL))`).Error
 }
 
 // SpecsFor returns the tunnels one server must have (node 0 = this server).
@@ -192,7 +194,10 @@ func (s *TunnelService) Prune() error {
 // unavailable); a read error is returned so nothing is withdrawn.
 func (s *TunnelService) SpecsFor(node int) ([]TunnelSpec, error) {
 	var pairs []model.TunnelPair
-	if err := database.GetDB().Where("entry_node = ? OR exit_node = ?", node, node).Order("id").Find(&pairs).Error; err != nil {
+	// only pairs with a switched-on private route get an interface
+	if err := database.GetDB().Where(`(entry_node = ? OR exit_node = ?) AND EXISTS (
+		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND r.exit_node = tunnel_pairs.exit_node
+		AND r.enable = 1 AND r.mode <> 'direct')`, node, node).Order("id").Find(&pairs).Error; err != nil {
 		return nil, err
 	}
 	out := []TunnelSpec{}

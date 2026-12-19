@@ -826,9 +826,10 @@ type ClusterView struct {
 	Nodes   []model.Node   `json:"nodes"`
 	Relays  []model.Relay  `json:"relays"`
 	// status of routes this server runs itself (routes on other servers come in their node info)
-	SelfRelays  []RelayStatus  `json:"selfRelays"`
-	SelfTunnels []TunnelStatus `json:"selfTunnels"`
-	Tunnels     []TunnelView   `json:"tunnels"`
+	SelfRelays  []RelayStatus   `json:"selfRelays"`
+	SelfTunnels []TunnelStatus  `json:"selfTunnels"`
+	Tunnels     []TunnelView    `json:"tunnels"`
+	CtlLinks    []model.CtlLink `json:"ctlLinks"`
 	// set when this panel is itself a server of another main panel
 	Member *NodeMember `json:"member,omitempty"`
 	Join   JoinState   `json:"join"`
@@ -872,6 +873,7 @@ func (s *ClusterService) View() (*ClusterView, error) {
 		SelfTunnels: tunnels.Status(),
 		Tunnels:     tunnelViews(),
 		Member:      nodeMember(),
+		CtlLinks:    ctlLinkViews(),
 		Join:        JoinStatus(),
 		Now:         time.Now().Unix(),
 	}, nil
@@ -935,4 +937,10 @@ func nodeMember() *NodeMember {
 		return nil
 	}
 	return &NodeMember{Name: id.Name, Role: id.Role, Main: id.Addr, Link: loadNodeCtl() != nil}
+}
+
+func ctlLinkViews() []model.CtlLink {
+	out := []model.CtlLink{}
+	database.GetDB().Order("id").Find(&out)
+	return out
 }

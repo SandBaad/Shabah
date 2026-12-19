@@ -38,6 +38,7 @@
     .nd-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--tm-muted); }
     .nd-dot.on { background: #5cc79a; box-shadow: 0 0 0 4px rgba(92, 199, 154, .16); }
     .nd-dot.wait { background: #e6b450; box-shadow: 0 0 0 4px rgba(230, 180, 80, .16); }
+    .nd-dot.left { background: transparent; border: 2px solid var(--tm-muted); }
     .nd-col-title { position: absolute; top: -2px; font-size: 11.5px; color: var(--tm-muted); }
     .nd-legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 11.5px; color: var(--tm-muted); margin-top: 10px; }
     .nd-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--tm-chart, #8fb8e8); vertical-align: middle; margin-inline-end: 6px; }
@@ -214,8 +215,9 @@
     <!-- add server -->
     <a-modal v-model="add.visible" :title='`{{ i18n "pages.nodes.add" }}`' :footer="null" :class="themeSwitcher.currentTheme" width="480px">
         <template v-if="!add.invite">
+            <a-alert v-if="add.replaceId" type="info" show-icon style="margin-bottom:12px" message='{{ i18n "pages.nodes.reinviteInfo" }}'></a-alert>
             <div class="nd-muted">{{ i18n "pages.nodes.roleQuestion" }}</div>
-            <div class="nd-roles">
+            <div class="nd-roles" :style="add.replaceId ? 'pointer-events:none;opacity:.6' : ''">
                 <button type="button" class="nd-role" :class="{ on: add.role === 'entry' }" @click="add.role = 'entry'">
                     <b>{{ i18n "pages.nodes.roleEntry" }}</b><small>{{ i18n "pages.nodes.roleEntryHint" }}</small></button>
                 <button type="button" class="nd-role" :class="{ on: add.role === 'exit' }" @click="add.role = 'exit'">
@@ -224,7 +226,8 @@
                     <b>{{ i18n "pages.nodes.roleBackup" }}</b><small>{{ i18n "pages.nodes.roleBackupHint" }}</small></button>
             </div>
             <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
-            <a-input v-model.trim="add.name" maxlength="40" placeholder='{{ i18n "pages.nodes.namePh" }}'></a-input>
+            <div v-if="add.replaceId" class="nd-row" style="border:0;padding-top:2px"><b style="text-align:start">[[ add.name ]]</b></div>
+            <a-input v-else v-model.trim="add.name" maxlength="40" placeholder='{{ i18n "pages.nodes.namePh" }}'></a-input>
             <div class="nd-row" style="margin-top:14px;align-items:center">
                 <span>{{ i18n "pages.nodes.filtered" }}</span>
                 <a-switch v-model="add.gre"></a-switch>
@@ -321,6 +324,9 @@
             <div class="nd-row"><span>{{ i18n "pages.nodes.role" }}</span><b>[[ roleName(detail.node.role) ]]</b></div>
             <div class="nd-row"><span>{{ i18n "pages.nodes.status" }}</span><b>[[ statusText(detail.node) ]]</b></div>
             <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.address" }}</span><b dir="ltr">[[ detail.node.address || '—' ]]</b></div>
+            <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.reportedIp" }}</span><b dir="ltr">[[ detail.node.publicIp || '—' ]]</b></div>
+            <a-alert v-if="!detail.node.self && canReinvite(detail.node)" type="info" show-icon style="margin-top:12px"
+                     :message="detail.node.status === 'left' ? '{{ i18n "pages.nodes.leftInfo" }}' : '{{ i18n "pages.nodes.offlineInfo" }}'"></a-alert>
             <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.version" }}</span><b dir="ltr">[[ detail.node.version || '—' ]]</b></div>
             <div class="nd-row" v-if="!detail.node.self"><span>{{ i18n "pages.nodes.fingerprint" }}</span><b dir="ltr" style="font-family:ui-monospace,monospace">[[ detail.node.fingerprint ]]</b></div>
             <div class="nd-row" v-if="detail.node.self"><span>{{ i18n "pages.nodes.clusterPort" }}</span><b dir="ltr">[[ view.enabled ? view.port : '—' ]]</b></div>
@@ -335,12 +341,18 @@
                 </a-radio-group>
             </template>
             <div v-else class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.roleFixed" }}</div>
+            <template v-if="!detail.node.self">
+                <div class="nd-lbl">{{ i18n "pages.nodes.publicIpManual" }}</div>
+                <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || '94.184.30.119'"></a-input>
+                <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.publicIpManualHint" }}</div>
+            </template>
             <template v-if="detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
                 <a-input v-model.trim="detail.host" dir="ltr"></a-input>
             </template>
             <div class="nd-actions">
                 <a-button type="primary" @click="saveNode">{{ i18n "pages.nodes.save" }}</a-button>
+                <a-button v-if="!detail.node.self && canReinvite(detail.node)" icon="key" @click="openReinvite(detail.node)">{{ i18n "pages.nodes.newCode" }}</a-button>
                 <a-popconfirm v-if="!detail.node.self" :title='`{{ i18n "pages.nodes.removeAsk" }}`' @confirm="remove(detail.node)"
                               ok-text='{{ i18n "pages.nodes.remove" }}' cancel-text='{{ i18n "cancel" }}'>
                     <a-button type="danger" ghost>{{ i18n "pages.nodes.remove" }}</a-button>
@@ -456,7 +468,7 @@
             summary() {
                 const n = this.others.length + 1;
                 const on = this.others.filter(x => this.isOnline(x)).length + 1;
-                return n === 1 ? '' : `${on}/${n} {{ i18n "pages.nodes.online" }}`;
+                return n === 1 ? '' : '{{ i18n "pages.nodes.onlineOf" }}'.replace('{on}', on).replace('{n}', n);
             },
             inviteLeft() {
                 if (!this.add.invite) return '';
@@ -565,7 +577,7 @@
                 if (this.stale) return false;
                 return n.status === 'active' && n.lastSeen && (this.serverNow - n.lastSeen) < ONLINE_SECONDS;
             },
-            dotClass(n) { return n.status === 'pending' ? 'wait' : (this.isOnline(n) ? 'on' : ''); },
+            dotClass(n) { return n.status === 'pending' ? 'wait' : (n.status === 'left' ? 'left' : (this.isOnline(n) ? 'on' : '')); },
             roleName(r) {
                 return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r;
             },
@@ -576,6 +588,7 @@
             statusText(n) {
                 if (n.self) return '{{ i18n "pages.nodes.thisServer" }}';
                 if (n.status === 'pending') return '{{ i18n "pages.nodes.waiting" }}';
+                if (n.status === 'left') return '{{ i18n "pages.nodes.leftStatus" }}';
                 if (!n.lastSeen) return '{{ i18n "pages.nodes.neverSeen" }}';
                 return this.isOnline(n) ? '{{ i18n "pages.nodes.connected" }}' : '{{ i18n "pages.nodes.offline" }}';
             },
@@ -584,7 +597,10 @@
             },
             async createInvite() {
                 this.add.busy = true;
-                const msg = await HttpUtil.post('/xui/nodes/invite', { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '' });
+                const body = { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '' };
+                const msg = this.add.replaceId
+                    ? await HttpUtil.post('/xui/nodes/reinvite', { id: this.add.replaceId, ...body })
+                    : await HttpUtil.post('/xui/nodes/invite', body);
                 this.add.busy = false;
                 if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(); }
             },
@@ -637,6 +653,11 @@
                     },
                 });
             },
+            canReinvite(n) { return n.status === 'left' || (n.status === 'active' && !this.isOnline(n)); },
+            openReinvite(n) {
+                this.detail.visible = false;
+                this.add = { visible: true, role: n.role, name: n.name, host: this.view.host || '', gre: false, peerIp: n.endpoint || n.publicIp || '', busy: false, invite: null, replaceId: n.id };
+            },
             openJoin() {
                 this.joinUi = { visible: true, code: '', busy: false };
             },
@@ -653,13 +674,13 @@
             openNode(p) {
                 const node = p.self ? { ...p } : this.view.nodes.find(n => n.id === p.id);
                 if (!node) return;
-                this.detail = { visible: true, node: { ...node, self: p.self }, name: node.name, role: node.role, host: this.view.host };
+                this.detail = { visible: true, node: { ...node, self: p.self }, name: node.name, role: node.role, host: this.view.host, endpoint: node.endpoint || '' };
             },
             async saveNode() {
                 const d = this.detail;
                 const msg = d.node.self
                     ? await HttpUtil.post('/xui/nodes/self', { name: d.name, role: d.role, host: d.host })
-                    : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.node.role });
+                    : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.node.role, endpoint: d.endpoint });
                 if (msg.success) { this.detail.visible = false; this.load(); }
             },
             async approve(n) {

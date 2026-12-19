@@ -436,6 +436,20 @@ func installCommand() string {
 
 // Invite enables the network if needed and returns a single-use join code.
 func (s *ClusterService) Invite(name, role, host, peerIP string) (*Invitation, error) {
+	return s.invite(name, role, host, peerIP, 0)
+}
+
+// Reinvite creates a code for a server that left or cannot report any more;
+// it joins again under the same entry, so its routes stay.
+func (s *ClusterService) Reinvite(id int, host, peerIP string) (*Invitation, error) {
+	var node model.Node
+	if err := database.GetDB().First(&node, id).Error; err != nil || node.Status == "revoked" || node.Status == "pending" {
+		return nil, ErrNodeUnknown
+	}
+	return s.invite(node.Name, node.Role, host, peerIP, node.Id)
+}
+
+func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*Invitation, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return nil, err
@@ -448,7 +462,7 @@ func (s *ClusterService) Invite(name, role, host, peerIP string) (*Invitation, e
 	}
 	db := database.GetDB()
 	var n int64
-	db.Model(&model.Node{}).Where("name = ? AND status <> ?", name, "revoked").Count(&n)
+	db.Model(&model.Node{}).Where("name = ? AND status <> ? AND id <> ?", name, "revoked", replace).Count(&n)
 	if n > 0 {
 		return nil, ErrNameTaken
 	}
@@ -508,7 +522,7 @@ func (s *ClusterService) Invite(name, role, host, peerIP string) (*Invitation, e
 	}
 	raw, _ := json.Marshal(jc)
 	code := joinCodePrefix + base64.RawURLEncoding.EncodeToString(raw)
-	inv := &model.NodeInvite{Name: name, Role: role, CodeHash: codeHash(code), ExpiresAt: exp, CreatedAt: time.Now().Unix()}
+	inv := &model.NodeInvite{Name: name, Role: role, CodeHash: codeHash(code), ExpiresAt: exp, CreatedAt: time.Now().Unix(), ReplaceId: replace}
 	if err := db.Create(inv).Error; err != nil {
 		if link != nil {
 			db.Delete(link)
@@ -593,7 +607,16 @@ func (s *ClusterService) Redeem(code string, pub ed25519.PublicKey) (*model.Node
 		switch {
 		case err == nil:
 			if node.PublicKey != pubB64 {
-				return ErrCodeUsed
+				if inv.ReplaceId != node.Id || inv.UsedBy != "" {
+					return ErrCodeUsed
+				}
+				// the same server (or its replacement) joins again: new key,
+				// approval needed again, routes kept
+				if err := tx.Where("node_id = ?", node.Id).Delete(&model.CtlLink{}).Error; err != nil {
+					return err
+				}
+				node.PublicKey, node.Fingerprint, node.Status = pubB64, Fingerprint(pub), "pending"
+				node.CertPEM, node.Serial, node.Challenge, node.CreatedAt = "", "", "", now
 			}
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			if inv.UsedBy != "" {
@@ -730,7 +753,13 @@ func (s *ClusterService) Remove(id int) error {
 		return ErrNodeUnknown
 	}
 	if node.Status == "pending" {
-		return db.Delete(&node).Error
+		var routes int64
+		db.Model(&model.Relay{}).Where("entry_node = ? OR exit_node = ?", node.Id, node.Id).Count(&routes)
+		if routes == 0 {
+			return db.Delete(&node).Error
+		}
+		// a rejected re-join of a server with routes: back to "left"
+		return db.Model(&node).Updates(map[string]any{"status": "left", "public_key": "", "challenge": ""}).Error
 	}
 	if err := db.Model(&node).Updates(map[string]any{"status": "revoked", "serial": "", "cert_pem": "", "challenge": ""}).Error; err != nil {
 		return err
@@ -804,14 +833,28 @@ func (s *ClusterService) RecordHeartbeat(node *model.Node, addr string, version 
 }
 
 // Leave is called by a node that is leaving the network on its own.
+// Leave records that a server disconnected itself. It stays on the page as
+// "left" with its routes, so it can be invited again or removed.
 func (s *ClusterService) Leave(node *model.Node) error {
-	return database.GetDB().Model(node).Updates(map[string]any{"status": "revoked", "serial": "", "cert_pem": "", "challenge": ""}).Error
+	db := database.GetDB()
+	if err := db.Model(node).Updates(map[string]any{"status": "left", "serial": "", "cert_pem": "", "challenge": ""}).Error; err != nil {
+		return err
+	}
+	go func() {
+		time.Sleep(time.Minute) // its own side is already gone; ours after the reply went out
+		db.Where("node_id = ?", node.Id).Delete(&model.CtlLink{})
+		(&TunnelService{}).ApplyCtlLinks()
+	}()
+	return nil
 }
 
 // Cleanup drops abandoned join attempts and old unused codes.
 func (s *ClusterService) Cleanup() {
 	db := database.GetDB()
 	now := time.Now()
+	// an abandoned attempt of a server that has routes goes back to "left"
+	db.Exec(`UPDATE nodes SET status = 'left', public_key = '', challenge = '' WHERE status = 'pending' AND created_at < ?
+		AND id IN (SELECT entry_node FROM relays UNION SELECT exit_node FROM relays)`, now.Add(-joinPendingTTL).Unix())
 	db.Where("status = ? AND created_at < ?", "pending", now.Add(-joinPendingTTL).Unix()).Delete(&model.Node{})
 	db.Where("expires_at < ?", now.Add(-time.Hour).Unix()).Delete(&model.NodeInvite{})
 	cleanupCtlLinks(db)
@@ -943,4 +986,17 @@ func ctlLinkViews() []model.CtlLink {
 	out := []model.CtlLink{}
 	database.GetDB().Order("id").Find(&out)
 	return out
+}
+
+// SetEndpoint sets (or with "" clears) a server's public IPv4 by hand. It wins
+// over the address the server reports, for tunnels and for user addresses.
+func (s *ClusterService) SetEndpoint(id int, ip string) error {
+	if ip != "" {
+		p := net.ParseIP(ip)
+		if p == nil || !isPublicIPv4(p) {
+			return ErrPeerIP
+		}
+		ip = p.String()
+	}
+	return database.GetDB().Model(&model.Node{}).Where("id = ? AND status <> ?", id, "revoked").Update("endpoint", ip).Error
 }

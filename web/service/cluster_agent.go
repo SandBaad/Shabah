@@ -314,10 +314,17 @@ func LeaveCluster() (confirmed bool, err error) {
 			if caPEM, e := os.ReadFile(filepath.Join(nodeDir(), "ca.pem")); e == nil {
 				pool.AppendCertsFromPEM(caPEM)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			st, e := postJSON(ctx, clusterClient(pinnedTLS(id.Pin, pool, &pair)), "https://"+id.Addr+"/v1/leave", struct{}{}, nil)
-			cancel()
-			confirmed = e == nil && (st == http.StatusOK || st == http.StatusForbidden)
+			client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
+			for try := 0; try < 3 && !confirmed; try++ {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				st, e := postJSON(ctx, client, "https://"+id.Addr+"/v1/leave", struct{}{}, nil)
+				cancel()
+				confirmed = e == nil && (st == http.StatusOK || st == http.StatusForbidden)
+				if !confirmed {
+					logger.Warningf("server network: telling the main panel failed (try %d): status %d %v", try+1, st, e)
+					time.Sleep(2 * time.Second)
+				}
+			}
 		}
 	}
 	// take down what this server built (its manifests live in the node

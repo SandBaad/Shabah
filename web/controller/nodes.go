@@ -28,6 +28,7 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/self", a.self)
 	n.POST("/relay/save", a.relaySave)
 	n.POST("/relay/del", a.relayDel)
+	n.POST("/reinvite", a.reinvite)
 	n.POST("/join", a.join)
 	n.POST("/join/state", a.joinState)
 	n.POST("/join/cancel", a.joinCancel)
@@ -44,6 +45,8 @@ type nodeForm struct {
 	Host string `json:"host" form:"host"`
 	// public IPv4 of the new server: set when it must connect through a GRE link
 	PeerIP string `json:"peerIp" form:"peerIp"`
+	// public IPv4 of a server, set by hand when it reports a wrong one
+	Endpoint *string `json:"endpoint" form:"endpoint"`
 }
 
 type joinForm struct {
@@ -93,6 +96,12 @@ func (a *NodesController) update(c *gin.Context) {
 		return
 	}
 	err := a.clusterService.Rename(f.ID, f.Name, f.Role)
+	if err == nil && f.Endpoint != nil {
+		err = a.clusterService.SetEndpoint(f.ID, strings.TrimSpace(*f.Endpoint))
+		if err == nil {
+			(&service.RelayService{}).ApplySelf()
+		}
+	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
@@ -194,4 +203,19 @@ func (a *NodesController) leave(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: gin.H{"confirmed": confirmed}})
+}
+
+// reinvite makes a new code for a server that left or stopped reporting.
+func (a *NodesController) reinvite(c *gin.Context) {
+	f := &nodeForm{}
+	if err := c.ShouldBind(f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	inv, err := a.clusterService.Reinvite(f.ID, f.Host, strings.TrimSpace(f.PeerIP))
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: inv})
 }

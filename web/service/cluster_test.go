@@ -238,3 +238,45 @@ func TestBudget(t *testing.T) {
 		t.Fatal("budget not per key")
 	}
 }
+
+func TestLeaveAndRejoinKeepsRoutes(t *testing.T) {
+	cs := newClusterForTest(t)
+	node, key, _ := enroll(t, cs, "Sheelter", "entry")
+	if err := database.GetDB().Create(&model.Relay{EntryNode: node.Id, ListenPort: 2087, ExitNode: 0, TargetPort: 2087, Mode: "direct", TargetHost: "203.0.113.9"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := cs.Leave(node); err != nil {
+		t.Fatal(err)
+	}
+	var n model.Node
+	database.GetDB().First(&n, node.Id)
+	if n.Status != "left" {
+		t.Fatalf("status after leave: %s", n.Status)
+	}
+	inv, err := cs.Reinvite(node.Id, "127.0.0.1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = key
+	pub2, _, _ := ed25519.GenerateKey(rand.Reader)
+	got, err := cs.Redeem(inv.Code, pub2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Id != node.Id || got.Status != "pending" {
+		t.Fatalf("rejoin must reuse the same server: %+v", got)
+	}
+	var routes int64
+	database.GetDB().Model(&model.Relay{}).Where("entry_node = ?", node.Id).Count(&routes)
+	if routes != 1 {
+		t.Fatal("routes lost on rejoin")
+	}
+	// rejecting the re-join keeps the server (and its routes) as left
+	if err := cs.Remove(node.Id); err != nil {
+		t.Fatal(err)
+	}
+	database.GetDB().First(&n, node.Id)
+	if n.Status != "left" {
+		t.Fatalf("rejected rejoin: %s", n.Status)
+	}
+}

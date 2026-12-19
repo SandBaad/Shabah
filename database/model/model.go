@@ -231,6 +231,9 @@ type NodeInvite struct {
 	ExpiresAt int64  `json:"expiresAt"`
 	UsedBy    string `json:"-"` // public key that redeemed it
 	CreatedAt int64  `json:"createdAt"`
+	// set when the code is for an existing server that will join again
+	// (keeps its id, so its routes stay)
+	ReplaceId int `json:"replaceId"`
 }
 
 // Relay forwards a TCP port on an entry server to a port on an exit server.

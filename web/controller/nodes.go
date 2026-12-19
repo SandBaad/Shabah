@@ -47,6 +47,8 @@ type nodeForm struct {
 	PeerIP string `json:"peerIp" form:"peerIp"`
 	// public IPv4 of a server, set by hand when it reports a wrong one
 	Endpoint *string `json:"endpoint" form:"endpoint"`
+	// the "connect through GRE" switch; it needs the new server's IP
+	Gre bool `json:"gre" form:"gre"`
 }
 
 type joinForm struct {
@@ -62,6 +64,10 @@ func (a *NodesController) invite(c *gin.Context) {
 	f := &nodeForm{}
 	if err := c.ShouldBind(f); err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
+		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
 		return
 	}
 	inv, err := a.clusterService.Invite(f.Name, f.Role, f.Host, strings.TrimSpace(f.PeerIP))
@@ -210,6 +216,10 @@ func (a *NodesController) reinvite(c *gin.Context) {
 	f := &nodeForm{}
 	if err := c.ShouldBind(f); err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
+		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
 		return
 	}
 	inv, err := a.clusterService.Reinvite(f.ID, f.Host, strings.TrimSpace(f.PeerIP))

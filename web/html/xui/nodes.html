@@ -234,7 +234,7 @@
             </div>
             <template v-if="add.gre">
                 <div class="nd-lbl">{{ i18n "pages.nodes.peerIp" }}</div>
-                <a-input v-model.trim="add.peerIp" dir="ltr" placeholder="94.184.30.119"></a-input>
+                <a-input v-model.trim="add.peerIp" dir="ltr" placeholder='{{ i18n "pages.nodes.peerIpPh" }}'></a-input>
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.peerIpHint" }}</div>
             </template>
             <template v-else>
@@ -243,23 +243,27 @@
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
             </template>
             <div class="nd-actions">
-                <a-button type="primary" :loading="add.busy" :disabled="!add.name" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
+                <a-button type="primary" :loading="add.busy" :disabled="!add.name || (add.gre && !add.peerIp)" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
             </div>
         </template>
         <template v-else>
-            <div class="nd-lbl" style="margin-top:0">1 · {{ i18n "pages.nodes.runOnNew" }}</div>
-            <div class="nd-cmd">[[ add.invite.command ]]</div>
-            <div class="nd-actions">
-                <a-button icon="copy" @click="copy(add.invite.command)">{{ i18n "pages.nodes.copyCommand" }}</a-button>
-            </div>
-            <div class="nd-lbl">2 · {{ i18n "pages.nodes.pasteCode" }}</div>
+            <a-alert v-if="add.invite.viaGre" type="info" show-icon style="margin-bottom:12px" :message="'{{ i18n "pages.nodes.codeViaGre" }}'.replace('{ip}', add.invite.viaGre)"></a-alert>
+            <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.joinSteps" }}</div>
             <div class="nd-cmd nd-code">[[ add.invite.code ]]</div>
             <div class="nd-actions" style="justify-content:space-between;align-items:center">
                 <span class="nd-muted">{{ i18n "pages.nodes.validUntil" }} <b dir="ltr">[[ inviteLeft ]]</b> · {{ i18n "pages.nodes.singleUse" }}</span>
                 <a-button type="primary" icon="copy" @click="copy(add.invite.code)">{{ i18n "pages.nodes.copyCode" }}</a-button>
             </div>
-            <div class="nd-muted" style="margin-top:10px">{{ i18n "pages.nodes.alreadyShabahUi" }}</div>
             <a-alert type="info" show-icon style="margin-top:14px" message='{{ i18n "pages.nodes.afterRun" }}'></a-alert>
+            <a-collapse :bordered="false" style="margin-top:12px;background:transparent">
+                <a-collapse-panel key="fresh" header='{{ i18n "pages.nodes.freshServer" }}'>
+                    <div class="nd-muted" style="margin-bottom:8px">{{ i18n "pages.nodes.runOnNew" }}</div>
+                    <div class="nd-cmd">[[ add.invite.command ]]</div>
+                    <div class="nd-actions">
+                        <a-button icon="copy" @click="copy(add.invite.command)">{{ i18n "pages.nodes.copyCommand" }}</a-button>
+                    </div>
+                </a-collapse-panel>
+            </a-collapse>
         </template>
     </a-modal>
 
@@ -597,12 +601,12 @@
             },
             async createInvite() {
                 this.add.busy = true;
-                const body = { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '' };
+                const body = { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '', gre: this.add.gre };
                 const msg = this.add.replaceId
                     ? await HttpUtil.post('/xui/nodes/reinvite', { id: this.add.replaceId, ...body })
                     : await HttpUtil.post('/xui/nodes/invite', body);
                 this.add.busy = false;
-                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(); }
+                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? this.add.peerIp : '' }; this.load(); }
             },
             async loadLinks() {
                 const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });

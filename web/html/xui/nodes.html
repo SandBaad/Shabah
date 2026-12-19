@@ -3,7 +3,50 @@
 {{template "head" .}}
 <style>
     @media (min-width: 769px) { .ant-layout-content { margin: 24px 16px; } }
-    .nd-wrap { max-width: 860px; display: grid; gap: 14px; }
+    .nd-wrap { max-width: 1600px; display: grid; gap: 14px; }
+    .net-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .net-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 14px; }
+    .net-chip { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: start; padding: 9px 12px;
+        border-radius: 14px; border: 1px solid var(--tm-line); background: var(--tm-sunken); cursor: pointer; font: inherit; color: var(--tm-ink); min-width: 0; }
+    .net-chip:hover { border-color: var(--tm-accent); }
+    .net-chip.self { border-color: var(--tm-accent); }
+    .net-chip.backup { border-style: dashed; }
+    .net-chip.pending { border-color: #e6b450; border-style: dashed; }
+    .net-chip .nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .net-chip .mt { grid-column: 2; font-size: 11.5px; color: var(--tm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .net-sec { margin: 18px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--tm-muted); text-transform: uppercase; }
+    .net-route { padding: 12px 14px; border-radius: 16px; background: var(--tm-sunken); margin-bottom: 8px; }
+    .nr-top { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto auto; align-items: center; gap: 12px; }
+    .nr-end { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 4px; }
+    .nr-end b { font-weight: 600; color: var(--tm-ink); }
+    .nr-end .port { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--tm-muted); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate; }
+    .nr-line { position: relative; height: 22px; display: flex; align-items: center; justify-content: center; min-width: 0; }
+    .nr-line i { position: absolute; inset-inline: 0; top: 50%; border-top: 3px solid var(--tm-muted); opacity: .5; }
+    .is-good .nr-line i { border-color: #2f9e6e; opacity: 1; }
+    .is-fair .nr-line i, .is-unknown .nr-line i { border-color: #e6b450; opacity: 1; }
+    .is-poor .nr-line i, .is-down .nr-line i { border-top-style: dashed; border-color: #d64545; opacity: 1; }
+    .is-off .nr-line i { border-top-style: dotted; }
+    .nr-label { position: relative; background: var(--tm-sunken); padding: 0 8px; font-size: 11.5px; color: var(--tm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; direction: ltr; unicode-bidi: isolate; }
+    .nr-ctl { display: flex; align-items: center; gap: 8px; }
+    .nr-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--tm-muted); margin-top: 6px; }
+    .nr-meta b { font-weight: 500; color: var(--tm-ink-soft, var(--tm-ink)); }
+    .nr-meta .rt-err { color: var(--tm-bad, #d64545); }
+    .nr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .nr-stats span { border-radius: 12px; padding: 7px 10px; background: rgba(127, 140, 160, .10); }
+    .nr-stats small { display: block; font-size: 11px; color: var(--tm-muted); }
+    .nr-stats b { display: block; font-size: 16px; font-weight: 600; color: var(--tm-ink); direction: ltr; unicode-bidi: isolate; text-align: start; }
+    .is-rtl .nr-stats b { text-align: right; }
+    .nr-stats b.bad { color: #d64545; }
+    .net-ctl { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--tm-sunken); margin-bottom: 6px; }
+    .net-ctl .nm { flex: 1; font-size: 13px; font-weight: 500; color: var(--tm-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 768px) {
+        .nr-top { grid-template-columns: 1fr auto; row-gap: 8px; }
+        .nr-top .nr-line { grid-column: 1 / -1; order: 3; }
+        .nr-top .nr-end:nth-of-type(3) { order: 2; text-align: end; }
+        .nr-top .nr-ctl { grid-column: 1 / -1; order: 4; justify-content: flex-end; }
+        .nr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .net-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     .nd-card { border-radius: 22px; border: 1px solid var(--tm-line); background: var(--tm-card); padding: 18px; }
     .nd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nd-head .nd-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--tm-ink); flex: 1; }
@@ -120,74 +163,79 @@
                     </div>
                 </div>
 
-                <!-- network map -->
-                <div class="nd-card" v-if="!view.member">
+                <!-- the whole network in one card: servers, routes with their tunnels, control links -->
+                <div class="nd-card net" v-if="!view.member">
                     <div class="nd-head">
                         <div class="nd-title">{{ i18n "pages.nodes.network" }}</div>
-                        <span class="nd-muted">[[ summary ]]</span>
-                    </div>
-                    <div v-if="!others.length" class="nd-empty">
-                        {{ i18n "pages.nodes.single" }}
-                    </div>
-                    <div class="nd-map" :style="{ height: mapHeight + 'px' }" ref="map">
-                        <svg :view-box.camel="'0 0 100 ' + mapHeight" preserveAspectRatio="none" aria-hidden="true">
-                            <path v-for="l in links" :key="l.key" :d="l.d" :class="['nd-link', l.cls]"/>
-                        </svg>
-                        <span class="nd-col-title" :style="{ insetInlineStart: '0' }">{{ i18n "pages.nodes.iranEntries" }}</span>
-                        <span class="nd-col-title" :style="{ insetInlineEnd: '0' }">{{ i18n "pages.nodes.exits" }}</span>
-                        <div v-for="p in placed" :key="p.key" class="nd-node"
-                             :class="{ 'is-self': p.self, 'is-backup': p.role === 'backup', 'is-pending': p.status === 'pending' }"
-                             :style="p.style" @click="openNode(p)" role="button" tabindex="0" @keydown.enter="openNode(p)">
-                            <div class="nm"><i class="nd-dot" :class="p.dot"></i><span>[[ p.name ]]</span></div>
-                            <div class="mt">[[ p.meta ]]</div>
+                        <span class="nd-muted" v-if="summary">[[ summary ]]</span>
+                        <div class="net-actions">
+                            <a-button size="small" icon="plus" @click="openAdd">{{ i18n "pages.nodes.add" }}</a-button>
+                            <a-button size="small" icon="branches" v-if="others.length" @click="openRoute(null)">{{ i18n "pages.nodes.addRoute" }}</a-button>
+                            <a-button size="small" icon="api" v-if="!others.length" @click="openJoin">{{ i18n "pages.nodes.joinMain" }}</a-button>
                         </div>
                     </div>
-                    <div class="nd-legend" v-if="others.length">
-                        <span><i></i>{{ i18n "pages.nodes.legendOnline" }}</span>
-                        <span><i class="off"></i>{{ i18n "pages.nodes.legendOffline" }}</span>
-                        <span><i class="standby"></i>{{ i18n "pages.nodes.legendStandby" }}</span>
+                    <!-- servers -->
+                    <div class="net-chips">
+                        <button v-for="n in all" :key="n.key" type="button" class="net-chip" :class="{ self: n.self, backup: n.role === 'backup', pending: n.status === 'pending' }" @click="openNode(n)">
+                            <i class="nd-dot" :class="dotClass(n)"></i>
+                            <span class="nm">[[ n.name ]]</span>
+                            <span class="mt">[[ roleName(n.role) ]] · <span dir="ltr">[[ n.self ? (view.host || '') : (n.endpoint || n.publicIp || statusText(n)) ]]</span></span>
+                        </button>
                     </div>
-                    <div v-if="!others.length" class="nd-adds">
-                        <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
-                        <button type="button" class="nd-add" @click="openJoin"><a-icon type="api"></a-icon>{{ i18n "pages.nodes.joinMain" }}</button>
-                    </div>
-                    <button v-else type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
-                </div>
-                <div class="nd-card" v-if="others.length">
-                    <div class="nd-head">
-                        <div class="nd-title">{{ i18n "pages.nodes.routes" }}</div>
-                        <span class="nd-muted">{{ i18n "pages.nodes.routesHint" }}</span>
-                    </div>
-                    <div class="nd-routes">
-                        <div v-if="!view.relays.length" class="nd-empty">{{ i18n "pages.nodes.noRoutes" }}</div>
-                        <div v-for="r in view.relays" :key="'r' + r.id" class="nd-route">
-                            <i class="nd-dot" :class="routeDot(r)"></i>
-                            <div class="rt-main">
-                                <div class="rt-path">
-                                    <span>[[ nodeName(r.entryNode) ]]</span><span class="port">[[ r.listenPort ]]</span>
-                                    <span class="rt-arrow">→</span>
-                                    <span>[[ nodeName(r.exitNode) ]]</span><span class="port">[[ r.targetPort ]]</span>
-                                </div>
-                                <div v-if="r.mode !== 'direct' && tunnelOf(r)" class="rt-sub">
-                                    <a-icon type="lock"></a-icon> {{ i18n "pages.nodes.tunnelListen" }} <b dir="ltr">[[ tunnelOf(r).exitIp ]]</b><template v-if="tunnelState(r).rtt > 0"> · <span dir="ltr">[[ tunnelState(r).rtt ]] ms</span></template>
-                                </div>
-                                <div class="rt-sub">
-                                    <template v-if="!r.enable"><span class="nd-muted">{{ i18n "pages.nodes.routeOff" }}</span></template>
-                                    <template v-else-if="r.mode !== 'direct' && !tunnelOf(r)"><span class="rt-err">{{ i18n "pages.nodes.tunnelNoEndpoint" }}</span></template>
-                                    <template v-else-if="r.mode !== 'direct' && tunnelState(r).error"><span class="rt-err">{{ i18n "pages.nodes.tunnelDown" }}: [[ tunnelState(r).error ]]</span></template>
-                                    <template v-else-if="r.mode === 'direct' && !r.targetHost && !serverAddress(r.exitNode)"><span class="rt-err">{{ i18n "pages.nodes.exitUnknown" }}</span></template>
-                                    <template v-else-if="routeStatus(r).error"><span class="rt-err">[[ routeStatus(r).error ]]</span></template>
-                                    <template v-else>{{ i18n "pages.nodes.giveUsers" }} <b>[[ entryAddress(r) ]]</b> · [[ routeStatus(r).active || 0 ]] {{ i18n "pages.nodes.connections" }}</template>
+                    <div v-if="!others.length" class="nd-empty">{{ i18n "pages.nodes.single" }}</div>
+                    <!-- routes, each with its tunnel -->
+                    <template v-else>
+                        <div class="net-sec">{{ i18n "pages.nodes.routes" }}</div>
+                        <div v-if="!view.relays.length" class="nd-empty" style="padding-top:8px">{{ i18n "pages.nodes.noRoutes" }}</div>
+                        <div v-for="r in view.relays" :key="'r' + r.id" class="net-route" :class="'is-' + routeGrade(r)">
+                            <div class="nr-top">
+                                <div class="nr-end"><b>[[ nodeName(r.entryNode) ]]</b><span class="port" dir="ltr">:[[ r.listenPort ]]</span></div>
+                                <div class="nr-line"><i></i><span class="nr-label">[[ routeLineText(r) ]]</span></div>
+                                <div class="nr-end"><b>[[ nodeName(r.exitNode) ]]</b><span class="port" dir="ltr">:[[ r.targetPort ]]</span></div>
+                                <div class="nr-ctl">
+                                    <span class="lq-badge" :class="'lq-' + routeGrade(r)">[[ routeGrade(r) === 'off' ? '{{ i18n "pages.nodes.routeOff" }}' : gradeText(routeGrade(r)) ]]</span>
+                                    <a-switch size="small" :checked="r.enable" @change="v => toggleRoute(r, v)"></a-switch>
+                                    <a-tooltip :title='`{{ i18n "pages.nodes.testConn" }}`'><a-button size="small" shape="circle" icon="thunderbolt" :loading="routeLink(r) && lqBusy === routeLink(r).name" :disabled="!routeLink(r)" @click="testLink(routeLink(r))"></a-button></a-tooltip>
+                                    <a-button size="small" shape="circle" icon="edit" @click="openRoute(r)"></a-button>
                                 </div>
                             </div>
-                            <a-switch size="small" :checked="r.enable" @change="v => toggleRoute(r, v)"></a-switch>
-                            <a-button size="small" shape="circle" icon="edit" @click="openRoute(r)"></a-button>
+                            <div class="nr-meta">
+                                <template v-if="routeProblem(r)"><span class="rt-err">[[ routeProblem(r) ]]</span></template>
+                                <template v-else-if="r.enable">
+                                    <span>{{ i18n "pages.nodes.giveUsers" }} <b dir="ltr">[[ entryAddress(r) ]]</b></span>
+                                    <span v-if="r.mode !== 'direct' && tunnelOf(r)"><a-icon type="lock"></a-icon> {{ i18n "pages.nodes.tunnelListen" }} <b dir="ltr">[[ tunnelOf(r).exitIp ]]</b></span>
+                                    <span>[[ routeStatus(r).active || 0 ]] {{ i18n "pages.nodes.connections" }}</span>
+                                </template>
+                            </div>
+                            <div class="nr-stats" v-if="r.enable && routeLink(r)">
+                                <span><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: routeLink(r).last < 0 }">[[ routeLink(r).last < 0 ? '—' : fmtMs(routeLink(r).last) ]]</b></span>
+                                <span><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: routeLink(r).loss > 5 }">[[ routeLink(r).loss ]]%</b></span>
+                                <span><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(routeLink(r).jitter) ]]</b></span>
+                                <span><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ routeLink(r).avg ? Math.round(routeLink(r).min) + ' / ' + Math.round(routeLink(r).max) : '—' ]]</b></span>
+                            </div>
+                            <a-alert v-if="routeLink(r) && lqTest[routeLink(r).name]" style="margin-top:10px" show-icon :type="lqTest[routeLink(r).name].ok ? (lqTest[routeLink(r).name].grade === 'good' ? 'success' : 'warning') : 'error'">
+                                <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[routeLink(r).name].text ]]</span>
+                            </a-alert>
                         </div>
-                    </div>
-                    <button type="button" class="nd-add" @click="openRoute(null)"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.addRoute" }}</button>
+                        <!-- control links -->
+                        <template v-if="ctlQuality.length">
+                            <div class="net-sec">{{ i18n "pages.nodes.controlLinks" }}</div>
+                            <div v-for="l in ctlQuality" :key="'c' + l.name" class="net-ctl">
+                                <i class="nd-dot" :class="l.grade === 'good' ? 'on' : (l.grade === 'fair' || l.grade === 'unknown' ? 'wait' : '')"></i>
+                                <span class="nm">[[ linkTitle(l) ]]</span>
+                                <span class="nd-muted" dir="ltr">[[ l.last < 0 ? '—' : fmtMs(l.last) ]] · [[ l.loss ]]%</span>
+                                <a-button size="small" shape="circle" icon="thunderbolt" :loading="lqBusy === l.name" @click="testLink(l)"></a-button>
+                            </div>
+                            <template v-for="l in ctlQuality">
+                                <a-alert v-if="lqTest[l.name]" :key="'ct' + l.name" style="margin-top:8px" show-icon :type="lqTest[l.name].ok ? 'success' : 'error'">
+                                    <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
+                                </a-alert>
+                            </template>
+                        </template>
+                    </template>
                 </div>
                 <!-- live link quality (measured by this server) -->
-                <div v-for="l in lq.links" :key="'lq' + l.name" class="nd-card lq-card">
+                <div v-for="l in (view.member ? lq.links : [])" :key="'lq' + l.name" class="nd-card lq-card">
                     <div class="lq-head">
                         <div class="nd-title">[[ linkTitle(l) ]]</div>
                         <span class="lq-badge" :class="'lq-' + l.grade">[[ gradeText(l.grade) ]]</span>
@@ -401,6 +449,7 @@
                 this.tick;
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
             },
+            ctlQuality() { return this.lq.links.filter(l => l.kind === 'control'); },
             agentOnline() {
                 const a = this.lq.agent || {};
                 return !!a.lastOk && (this.clock - a.lastOk) < 60;
@@ -611,6 +660,33 @@
             async loadLinks() {
                 const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });
                 if (msg && msg.success && msg.obj) { msg.obj.links = msg.obj.links || []; this.lq = msg.obj; }
+            },
+            routeLink(r) {
+                const t = r.mode !== 'direct' && this.tunnelOf(r);
+                return t ? this.lq.links.find(l => l.kind === 'route' && l.pair === t.id) || null : null;
+            },
+            routeGrade(r) {
+                if (!r.enable) return 'off';
+                if (this.routeProblem(r)) return 'down';
+                const l = this.routeLink(r);
+                if (l) return l.grade;
+                const st = this.routeStatus(r);
+                return st.listen ? 'good' : 'unknown';
+            },
+            routeProblem(r) {
+                if (!r.enable) return '';
+                if (r.mode !== 'direct' && !this.tunnelOf(r)) return '{{ i18n "pages.nodes.tunnelNoEndpoint" }}';
+                if (r.mode !== 'direct' && this.tunnelState(r).error) return '{{ i18n "pages.nodes.tunnelDown" }}: ' + this.tunnelState(r).error;
+                if (r.mode === 'direct' && !r.targetHost && !this.serverAddress(r.exitNode)) return '{{ i18n "pages.nodes.exitUnknown" }}';
+                return this.routeStatus(r).error || '';
+            },
+            routeLineText(r) {
+                if (!r.enable) return '';
+                const l = this.routeLink(r);
+                const kind = r.mode === 'direct' ? 'direct' : 'GRE';
+                if (l && l.last >= 0) return kind + ' · ' + this.fmtMs(l.last) + ' · ' + l.loss + '%';
+                const rtt = this.tunnelState(r).rtt;
+                return rtt > 0 ? kind + ' · ' + rtt + ' ms' : kind;
             },
             linkTitle(l) {
                 if (l.kind === 'control') {

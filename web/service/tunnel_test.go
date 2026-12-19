@@ -278,3 +278,28 @@ func TestInviteAutoPeer(t *testing.T) {
 		}
 	}
 }
+
+func TestInboundFollowsNewTunnelAddress(t *testing.T) {
+	if err := database.InitDB(filepath.Join(t.TempDir(), "x-ui.db")); err != nil {
+		t.Fatal(err)
+	}
+	db := database.GetDB()
+	n := &model.Node{Name: "NewOne", Role: "entry", Status: "active", PublicIP: "94.184.30.119"}
+	db.Create(n)
+	p, _ := (&TunnelService{}).EnsurePair(n.Id, 0)
+	_, xa, _ := pairAddrs(p.Net)
+	db.Create(&model.Relay{EntryNode: n.Id, ListenPort: 2087, ExitNode: 0, TargetPort: 2087, Mode: "private", Enable: true})
+	old := &model.Inbound{Port: 2087, Listen: "10.213.200.2", Protocol: "vless", Tag: "a", StreamSettings: `{"externalProxy":[{"dest":"x","port":1}]}`}
+	other := &model.Inbound{Port: 2087, Listen: "203.0.113.5", Protocol: "vless", Tag: "b"}
+	db.Create(old)
+	db.Create(other)
+	SyncShareAddresses()
+	db.First(old, old.Id)
+	db.First(other, other.Id)
+	if old.Listen != xa {
+		t.Fatalf("stale tunnel address not moved: %s (want %s)", old.Listen, xa)
+	}
+	if other.Listen != "203.0.113.5" {
+		t.Fatal("an address outside the tunnel pool was changed")
+	}
+}

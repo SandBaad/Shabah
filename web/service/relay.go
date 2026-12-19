@@ -718,6 +718,19 @@ func SyncShareAddresses() {
 		if db.First(&n, r.EntryNode).Error == nil {
 			name = n.Name
 		}
+		// an inbound left on an old tunnel address of this route (the route was
+		// deleted and made again) moves to the current one
+		var stale []model.Inbound
+		if db.Where("port = ? AND listen <> ? AND listen <> ''", r.TargetPort, xa).Find(&stale).Error == nil {
+			for _, in := range stale {
+				if isOldTunnelAddr(db, in.Listen) {
+					if db.Model(&model.Inbound{}).Where("id = ?", in.Id).Update("listen", xa).Error == nil {
+						logger.Infof("inbound %d: listen address moved from %s to the route's tunnel %s", in.Id, in.Listen, xa)
+						(&XrayService{}).SetToNeedRestart()
+					}
+				}
+			}
+		}
 		var ins []model.Inbound
 		if db.Where("port = ? AND listen = ?", r.TargetPort, xa).Find(&ins).Error != nil {
 			continue
@@ -740,4 +753,31 @@ func SyncShareAddresses() {
 			}
 		}
 	}
+}
+
+// isOldTunnelAddr reports whether ip lies in the tunnel pool but belongs to
+// no current tunnel or control link (so nothing else is using it).
+func isOldTunnelAddr(db *gorm.DB, ip string) bool {
+	p := net.ParseIP(ip)
+	if p == nil || p.To4() == nil {
+		return false
+	}
+	pool, _ := (&SettingService{}).getString("tunnelPool")
+	if pool == "" {
+		pool = tunnelPoolDefault
+	}
+	_, ipn, err := net.ParseCIDR(pool)
+	if err != nil || !ipn.Contains(p) {
+		return false
+	}
+	var nets []string
+	db.Model(&model.TunnelPair{}).Pluck("net", &nets)
+	var ctl []string
+	db.Model(&model.CtlLink{}).Pluck("net", &ctl)
+	for _, n := range append(nets, ctl...) {
+		if _, sub, err := net.ParseCIDR(n); err == nil && sub.Contains(p) {
+			return false
+		}
+	}
+	return true
 }

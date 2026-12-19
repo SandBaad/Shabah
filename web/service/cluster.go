@@ -886,6 +886,12 @@ type NodeMember struct {
 	Role string `json:"role"`
 	Main string `json:"main"`
 	Link bool   `json:"link"` // reaches the main panel through a GRE link
+	// shown in the connection details
+	Cluster     string `json:"cluster"`
+	Fingerprint string `json:"fingerprint"`
+	LinkName    string `json:"linkName,omitempty"`
+	LinkAddr    string `json:"linkAddr,omitempty"`
+	LinkPeer    string `json:"linkPeer,omitempty"`
 }
 
 // TunnelView is one private link as the panel shows it.
@@ -981,7 +987,14 @@ func nodeMember() *NodeMember {
 	if id == nil {
 		return nil
 	}
-	return &NodeMember{Name: id.Name, Role: id.Role, Main: id.Addr, Link: loadNodeCtl() != nil}
+	m := &NodeMember{Name: id.Name, Role: id.Role, Main: id.Addr, Cluster: id.Cluster}
+	if t := loadNodeCtl(); t != nil {
+		m.Link, m.LinkName, m.LinkAddr, m.LinkPeer = true, t.Name, t.Addr, t.Remote
+	}
+	if key, err := loadOrCreateNodeKey(); err == nil {
+		m.Fingerprint = Fingerprint(key.Public().(ed25519.PublicKey))
+	}
+	return m
 }
 
 func ctlLinkViews() []model.CtlLink {

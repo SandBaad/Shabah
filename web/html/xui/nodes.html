@@ -157,16 +157,16 @@
                         </div>
                     </div>
                     <div class="net-chips">
-                        <div class="net-chip self">
+                        <button type="button" class="net-chip self" @click="memberInfo = true">
                             <i class="nd-dot on"></i>
                             <span class="nm">[[ view.member.name ]]</span>
                             <span class="mt">[[ roleName(view.member.role) ]] · <span dir="ltr">[[ view.host ]]</span></span>
-                        </div>
-                        <div class="net-chip">
+                        </button>
+                        <button type="button" class="net-chip" @click="memberInfo = true">
                             <i class="nd-dot" :class="agentOnline ? 'on' : ''"></i>
                             <span class="nm">{{ i18n "pages.nodes.mainPanel" }}</span>
                             <span class="mt"><span dir="ltr">[[ view.member.main ]]</span><template v-if="view.member.link"> · {{ i18n "pages.nodes.viaGre" }}</template></span>
-                        </div>
+                        </button>
                     </div>
                     <a-alert v-if="!agentOnline && lq.agent.error" type="error" show-icon style="margin-top:12px">
                         <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lq.agent.error ]]</span>
@@ -372,6 +372,34 @@
         </template>
     </a-modal>
 
+    <!-- connection details on a server that belongs to a main panel -->
+    <a-modal v-model="memberInfo" :title='`{{ i18n "pages.nodes.connDetails" }}`' :footer="null" :class="themeSwitcher.currentTheme" width="460px">
+        <template v-if="view.member">
+            <div class="nd-row"><span>{{ i18n "pages.nodes.status" }}</span><b>[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</b></div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.lastReport" }}</span><b>[[ lastReportText ]]</b></div>
+            <div class="nd-row" v-if="lq.agent.error && !agentOnline"><span>{{ i18n "pages.nodes.lastError" }}</span><b dir="auto" style="unicode-bidi:plaintext">[[ lq.agent.error ]]</b></div>
+            <div class="nd-lbl">{{ i18n "pages.nodes.thisServerTitle" }}</div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.name" }}</span><b>[[ view.member.name ]] · [[ roleName(view.member.role) ]]</b></div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.reportedIp" }}</span><b dir="ltr">[[ view.host || '—' ]]</b></div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.fingerprint" }}</span><b dir="ltr" style="font-family:ui-monospace,monospace">[[ view.member.fingerprint || '—' ]]</b></div>
+            <div class="nd-lbl">{{ i18n "pages.nodes.mainPanel" }}</div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.address" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.connection" }}</span><b>[[ view.member.link ? '{{ i18n "pages.nodes.viaGre" }}' : '{{ i18n "pages.nodes.direct" }}' ]]</b></div>
+            <template v-if="view.member.link">
+                <div class="nd-row"><span>{{ i18n "pages.nodes.tunnel" }}</span><b dir="ltr">[[ view.member.linkName ]] · [[ view.member.linkAddr ]] → [[ view.member.linkPeer ]]</b></div>
+                <div class="nd-row" v-if="ctlQuality[0]"><span>{{ i18n "pages.nodes.ping" }} / {{ i18n "pages.nodes.loss" }}</span><b dir="ltr">[[ ctlQuality[0].last < 0 ? '—' : fmtMs(ctlQuality[0].last) ]] · [[ ctlQuality[0].loss ]]%</b></div>
+            </template>
+            <div class="nd-row"><span>{{ i18n "pages.nodes.networkId" }}</span><b dir="ltr" style="font-family:ui-monospace,monospace">[[ view.member.cluster ]]</b></div>
+            <div class="nd-actions">
+                <a-button v-if="ctlQuality[0]" icon="thunderbolt" :loading="lqBusy === ctlQuality[0].name" @click="testLink(ctlQuality[0])">{{ i18n "pages.nodes.testConn" }}</a-button>
+                <a-button type="danger" ghost icon="disconnect" @click="memberInfo = false; leaveNetwork()">{{ i18n "pages.nodes.disconnect" }}</a-button>
+            </div>
+            <a-alert v-if="ctlQuality[0] && lqTest[ctlQuality[0].name]" style="margin-top:12px" show-icon :type="lqTest[ctlQuality[0].name].ok ? 'success' : 'error'">
+                <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[ctlQuality[0].name].text ]]</span>
+            </a-alert>
+        </template>
+    </a-modal>
+
     <!-- server details -->
     <a-modal v-model="route.visible" :title="route.form.id ? '{{ i18n "pages.nodes.editRoute" }}' : '{{ i18n "pages.nodes.addRoute" }}'" :footer="null" :class="themeSwitcher.currentTheme" width="460px">
         <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.routeEntry" }}</div>
@@ -464,6 +492,7 @@
             lqTest: {},
             lqBusy: '',
             leaving: false,
+            memberInfo: false,
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
             clock: Math.floor(Date.now() / 1000),
             timer: null,

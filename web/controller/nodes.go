@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/web/entity"
@@ -26,6 +27,9 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/self", a.self)
 	n.POST("/relay/save", a.relaySave)
 	n.POST("/relay/del", a.relayDel)
+	n.POST("/join", a.join)
+	n.POST("/join/state", a.joinState)
+	n.POST("/join/cancel", a.joinCancel)
 	return a
 }
 
@@ -34,6 +38,12 @@ type nodeForm struct {
 	Name string `json:"name" form:"name"`
 	Role string `json:"role" form:"role"`
 	Host string `json:"host" form:"host"`
+	// public IPv4 of the new server: set when it must connect through a GRE link
+	PeerIP string `json:"peerIp" form:"peerIp"`
+}
+
+type joinForm struct {
+	Code string `json:"code" form:"code"`
 }
 
 func (a *NodesController) list(c *gin.Context) {
@@ -47,7 +57,7 @@ func (a *NodesController) invite(c *gin.Context) {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
 	}
-	inv, err := a.clusterService.Invite(f.Name, f.Role, f.Host)
+	inv, err := a.clusterService.Invite(f.Name, f.Role, f.Host, strings.TrimSpace(f.PeerIP))
 	if err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
@@ -125,4 +135,27 @@ func (a *NodesController) relayDel(c *gin.Context) {
 	}
 	err := (&service.RelayService{}).Delete(f.ID)
 	jsonMsg(c, I18nWeb(c, "pages.nodes.routeRemoved"), err)
+}
+
+// join starts joining a main panel from this panel (the same as "shabah node join").
+func (a *NodesController) join(c *gin.Context) {
+	f := &joinForm{}
+	if err := c.ShouldBind(f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	if err := service.StartJoin(f.Code); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: service.JoinStatus()})
+}
+
+func (a *NodesController) joinState(c *gin.Context) {
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: service.JoinStatus()})
+}
+
+func (a *NodesController) joinCancel(c *gin.Context) {
+	service.CancelJoin()
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: service.JoinStatus()})
 }

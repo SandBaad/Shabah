@@ -527,7 +527,7 @@ Passkeys work in modes 1 and 2.
 
 Turn it on in **Panel Settings → Security**: scan the QR code with your authenticator app, enter one code, and save the 10 backup codes somewhere safe.
 
-Lost your phone and your backup codes? On the server, run `x-ui` and choose **Reset Username & Password** (it will ask whether to turn off two-step verification too), or run:
+Lost your phone and your backup codes? On the server, run `shabah` and choose **Reset Username & Password** (it will ask whether to turn off two-step verification too), or run:
 
 ```sh
 shabah setting -resetTwoFactor
@@ -591,7 +591,7 @@ The entry server only passes the bytes on: users, traffic limits and the inbound
 
 ## Running next to 3x-ui or another x-ui
 
-Shabah installs as its own service (`shabah`) in `/usr/local/shabah`, keeps its data in `/etc/shabah`, and uses its own Xray API and subscription ports, so it can run on a server that already has 3x-ui or x-ui without touching them. Only make sure the two panels do not use the same inbound ports. Installs from version 1.3.0 and older (which used the `x-ui` name) are moved automatically on update; the `x-ui` command keeps working as a shortcut when no other panel owns it.
+Shabah installs as its own service (`shabah`) in `/usr/local/shabah`, keeps its data in `/etc/shabah`, and uses its own Xray API and subscription ports, so it can run on a server that already has 3x-ui or x-ui without touching them. Only make sure the two panels do not use the same inbound ports. Installs from version 1.3.0 and older (which used the `x-ui` name) are moved automatically on update. The command is `shabah` (the old `x-ui` shortcut is removed on update).
 
 The smart firewall never resets ufw. If ufw is already active, Shabah only adds its own ports. If the server runs tunnels (GRE, IPIP, WireGuard) or Docker, Shabah will not turn on a block-everything firewall.
 

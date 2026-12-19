@@ -77,6 +77,7 @@ func InitDB(dbPath string) error {
 		&model.NodeInvite{},
 		&model.Relay{},
 		&model.TunnelPair{},
+		&model.CtlLink{},
 	)
 	if err == nil {
 		// a removed server's name may be used again: uniqueness only among live servers

@@ -43,6 +43,9 @@
     .nd-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--tm-chart, #8fb8e8); vertical-align: middle; margin-inline-end: 6px; }
     .nd-legend i.off { border-top: 2px dashed var(--tm-muted); }
     .nd-legend i.standby { border-top: 2px dotted var(--tm-muted); }
+    .nd-adds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .nd-adds .nd-add { margin-top: 0; padding: 0 8px; text-align: center; line-height: 1.3; }
+    .nd-member { margin-top: 10px; }
     .nd-add { height: 50px; border-radius: 16px; border: 1px dashed var(--tm-line-strong, var(--tm-line)); display: flex; align-items: center;
         justify-content: center; gap: 8px; color: var(--tm-accent); font-size: 14px; cursor: pointer; margin-top: 14px; background: transparent; width: 100%; }
     .nd-pending { border-color: rgba(230, 180, 80, .45); background: rgba(230, 180, 80, .07); }
@@ -110,7 +113,16 @@
                         <span><i class="off"></i>{{ i18n "pages.nodes.legendOffline" }}</span>
                         <span><i class="standby"></i>{{ i18n "pages.nodes.legendStandby" }}</span>
                     </div>
-                    <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
+                    <div v-if="view.member" class="nd-member">
+                        <div class="nd-row"><span>{{ i18n "pages.nodes.memberOf" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
+                        <div class="nd-row"><span>{{ i18n "pages.nodes.name" }}</span><b>[[ view.member.name ]] · [[ roleName(view.member.role) ]]</b></div>
+                        <div class="nd-row" v-if="view.member.link"><span>{{ i18n "pages.nodes.connection" }}</span><b>{{ i18n "pages.nodes.viaGre" }}</b></div>
+                    </div>
+                    <div v-else-if="!others.length" class="nd-adds">
+                        <button type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
+                        <button type="button" class="nd-add" @click="openJoin"><a-icon type="api"></a-icon>{{ i18n "pages.nodes.joinMain" }}</button>
+                    </div>
+                    <button v-else type="button" class="nd-add" @click="openAdd"><a-icon type="plus"></a-icon>{{ i18n "pages.nodes.add" }}</button>
                 </div>
                 <div class="nd-card" v-if="others.length">
                     <div class="nd-head">
@@ -163,9 +175,20 @@
             </div>
             <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
             <a-input v-model.trim="add.name" maxlength="40" placeholder='{{ i18n "pages.nodes.namePh" }}'></a-input>
-            <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
-            <a-input v-model.trim="add.host" dir="ltr" placeholder="203.0.113.10"></a-input>
-            <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
+            <div class="nd-row" style="margin-top:14px;align-items:center">
+                <span>{{ i18n "pages.nodes.filtered" }}</span>
+                <a-switch v-model="add.gre"></a-switch>
+            </div>
+            <template v-if="add.gre">
+                <div class="nd-lbl">{{ i18n "pages.nodes.peerIp" }}</div>
+                <a-input v-model.trim="add.peerIp" dir="ltr" placeholder="94.184.30.119"></a-input>
+                <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.peerIpHint" }}</div>
+            </template>
+            <template v-else>
+                <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
+                <a-input v-model.trim="add.host" dir="ltr" placeholder="203.0.113.10"></a-input>
+                <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
+            </template>
             <div class="nd-actions">
                 <a-button type="primary" :loading="add.busy" :disabled="!add.name" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
             </div>
@@ -182,8 +205,32 @@
                 <span class="nd-muted">{{ i18n "pages.nodes.validUntil" }} <b dir="ltr">[[ inviteLeft ]]</b> · {{ i18n "pages.nodes.singleUse" }}</span>
                 <a-button type="primary" icon="copy" @click="copy(add.invite.code)">{{ i18n "pages.nodes.copyCode" }}</a-button>
             </div>
-            <div class="nd-muted" style="margin-top:10px">{{ i18n "pages.nodes.alreadyShabah" }} <code dir="ltr" style="white-space:nowrap">[[ add.invite.joinCommand ]]</code></div>
+            <div class="nd-muted" style="margin-top:10px">{{ i18n "pages.nodes.alreadyShabahUi" }}</div>
             <a-alert type="info" show-icon style="margin-top:14px" message='{{ i18n "pages.nodes.afterRun" }}'></a-alert>
+        </template>
+    </a-modal>
+
+    <!-- join a main panel (from this panel) -->
+    <a-modal v-model="joinUi.visible" :title='`{{ i18n "pages.nodes.joinMain" }}`' :footer="null" :class="themeSwitcher.currentTheme" width="460px">
+        <template v-if="view.join.phase === 'connecting' || view.join.phase === 'waiting'">
+            <div class="nd-muted" style="display:flex;align-items:center;gap:8px"><a-icon type="loading"></a-icon>
+                <span v-if="view.join.phase === 'connecting'">{{ i18n "pages.nodes.joinConnecting" }}</span>
+                <span v-else>{{ i18n "pages.nodes.joinWaiting" }}</span>
+            </div>
+            <div v-if="view.join.fingerprint" class="nd-fp">[[ view.join.fingerprint ]]</div>
+            <div class="nd-actions"><a-button @click="cancelJoin">{{ i18n "cancel" }}</a-button></div>
+        </template>
+        <template v-else-if="view.join.phase === 'done'">
+            <a-alert type="success" show-icon message='{{ i18n "pages.nodes.joinDone" }}'></a-alert>
+            <div class="nd-actions"><a-button type="primary" @click="joinUi.visible = false">{{ i18n "close" }}</a-button></div>
+        </template>
+        <template v-else>
+            <div class="nd-muted">{{ i18n "pages.nodes.joinPaste" }}</div>
+            <a-textarea v-model.trim="joinUi.code" dir="ltr" :auto-size="{ minRows: 3, maxRows: 6 }" style="margin-top:8px;font-family:monospace;font-size:13px" placeholder="SHJ1.…"></a-textarea>
+            <a-alert v-if="view.join.phase === 'failed'" type="error" show-icon style="margin-top:12px"><span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ view.join.error ]]</span></a-alert>
+            <div class="nd-actions">
+                <a-button type="primary" :loading="joinUi.busy" :disabled="!joinUi.code" @click="startJoin">{{ i18n "pages.nodes.joinBtn" }}</a-button>
+            </div>
         </template>
     </a-modal>
 
@@ -262,9 +309,10 @@
         data: {
             siderDrawer,
             themeSwitcher,
-            view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], now: 0 },
+            view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], selfTunnels: [], tunnels: [], member: null, join: { phase: 'idle' }, now: 0 },
             route: { visible: false, busy: false, form: {} },
-            add: { visible: false, role: 'entry', name: '', host: '', busy: false, invite: null },
+            add: { visible: false, role: 'entry', name: '', host: '', gre: false, peerIp: '', busy: false, invite: null },
+            joinUi: { visible: false, code: '', busy: false },
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
             clock: Math.floor(Date.now() / 1000),
             timer: null,
@@ -465,13 +513,26 @@
                 return this.isOnline(n) ? '{{ i18n "pages.nodes.connected" }}' : '{{ i18n "pages.nodes.offline" }}';
             },
             openAdd() {
-                this.add = { visible: true, role: 'entry', name: '', host: this.view.host || '', busy: false, invite: null };
+                this.add = { visible: true, role: 'entry', name: '', host: this.view.host || '', gre: false, peerIp: '', busy: false, invite: null };
             },
             async createInvite() {
                 this.add.busy = true;
-                const msg = await HttpUtil.post('/xui/nodes/invite', { name: this.add.name, role: this.add.role, host: this.add.host });
+                const msg = await HttpUtil.post('/xui/nodes/invite', { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '' });
                 this.add.busy = false;
                 if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(); }
+            },
+            openJoin() {
+                this.joinUi = { visible: true, code: '', busy: false };
+            },
+            async startJoin() {
+                this.joinUi.busy = true;
+                const msg = await HttpUtil.post('/xui/nodes/join', { code: this.joinUi.code });
+                this.joinUi.busy = false;
+                if (msg.success) { this.joinUi.code = ''; this.load(); }
+            },
+            async cancelJoin() {
+                await HttpUtil.post('/xui/nodes/join/cancel');
+                this.load();
             },
             openNode(p) {
                 const node = p.self ? { ...p } : this.view.nodes.find(n => n.id === p.id);
@@ -502,7 +563,8 @@
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
                 this.tick++;
-                if (this.clock % 5 === 0 && !document.hidden) this.load();
+                const joining = this.view.join && ['connecting', 'waiting'].includes(this.view.join.phase);
+                if ((this.clock % 5 === 0 || (joining && this.clock % 2 === 0)) && !document.hidden) this.load();
             }, 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) this.load(); });
         },

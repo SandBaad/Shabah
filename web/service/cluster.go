@@ -84,6 +84,9 @@ type JoinCode struct {
 	Pin     string `json:"pin"`
 	Exp     int64  `json:"exp"`
 	Nonce   string `json:"nonce"`
+	// set when direct connections are filtered: the new server builds this
+	// GRE link first and reaches the main panel through it
+	Link *TunnelSpec `json:"link,omitempty"`
 }
 
 type ClusterService struct {
@@ -432,7 +435,7 @@ func installCommand() string {
 }
 
 // Invite enables the network if needed and returns a single-use join code.
-func (s *ClusterService) Invite(name, role, host string) (*Invitation, error) {
+func (s *ClusterService) Invite(name, role, host, peerIP string) (*Invitation, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return nil, err
@@ -449,7 +452,7 @@ func (s *ClusterService) Invite(name, role, host string) (*Invitation, error) {
 	if n > 0 {
 		return nil, ErrNameTaken
 	}
-	if host != "" {
+	if host != "" && peerIP == "" {
 		if err := s.SetHost(host); err != nil {
 			return nil, err
 		}
@@ -470,6 +473,24 @@ func (s *ClusterService) Invite(name, role, host string) (*Invitation, error) {
 		return nil, err
 	}
 	h := s.Host()
+	var link *model.CtlLink
+	var linkSpec *TunnelSpec
+	if peerIP != "" {
+		ts := &TunnelService{}
+		self, err := ts.endpointOf(0)
+		if err != nil || self == "" {
+			return nil, errors.New("this server's public IPv4 is not known; set it with: shabah setting -tunnelEndpoint <ip>")
+		}
+		if link, err = ts.NewCtlLink(db, peerIP, ""); err != nil {
+			return nil, err
+		}
+		sp, err := ctlSpec(link, self, false)
+		if err != nil {
+			db.Delete(link)
+			return nil, err
+		}
+		linkSpec, h = &sp, sp.Peer // the new server reaches us at our end of the link
+	}
 	if h == "" {
 		return nil, errors.New("could not detect this server's public address, enter it manually")
 	}
@@ -483,12 +504,20 @@ func (s *ClusterService) Invite(name, role, host string) (*Invitation, error) {
 		Pin:   pin,
 		Exp:   exp,
 		Nonce: base64.RawURLEncoding.EncodeToString(nonce),
+		Link:  linkSpec,
 	}
 	raw, _ := json.Marshal(jc)
 	code := joinCodePrefix + base64.RawURLEncoding.EncodeToString(raw)
 	inv := &model.NodeInvite{Name: name, Role: role, CodeHash: codeHash(code), ExpiresAt: exp, CreatedAt: time.Now().Unix()}
 	if err := db.Create(inv).Error; err != nil {
+		if link != nil {
+			db.Delete(link)
+		}
 		return nil, err
+	}
+	if link != nil {
+		db.Model(link).Update("code_hash", inv.CodeHash)
+		(&TunnelService{}).ApplyCtlLinks()
 	}
 	(&FirewallService{}).SyncAsync()
 	cmd := installCommand()
@@ -582,6 +611,9 @@ func (s *ClusterService) Redeem(code string, pub ed25519.PublicKey) (*model.Node
 			node.Challenge = base64.StdEncoding.EncodeToString(ch)
 		}
 		if err := tx.Save(&node).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.CtlLink{}).Where("code_hash = ? AND node_id = 0", inv.CodeHash).Update("node_id", node.Id).Error; err != nil {
 			return err
 		}
 		if inv.UsedBy == "" {
@@ -700,7 +732,16 @@ func (s *ClusterService) Remove(id int) error {
 	if node.Status == "pending" {
 		return db.Delete(&node).Error
 	}
-	return db.Model(&node).Updates(map[string]any{"status": "revoked", "serial": "", "cert_pem": "", "challenge": ""}).Error
+	if err := db.Model(&node).Updates(map[string]any{"status": "revoked", "serial": "", "cert_pem": "", "challenge": ""}).Error; err != nil {
+		return err
+	}
+	// its control link is closed after the revocation reply had a chance to go out
+	go func() {
+		time.Sleep(2 * time.Minute)
+		cleanupCtlLinks(database.GetDB())
+		(&TunnelService{}).ApplyCtlLinks()
+	}()
+	return nil
 }
 
 // Rename changes the display name. The role is baked into the node's
@@ -773,6 +814,7 @@ func (s *ClusterService) Cleanup() {
 	now := time.Now()
 	db.Where("status = ? AND created_at < ?", "pending", now.Add(-joinPendingTTL).Unix()).Delete(&model.Node{})
 	db.Where("expires_at < ?", now.Add(-time.Hour).Unix()).Delete(&model.NodeInvite{})
+	cleanupCtlLinks(db)
 }
 
 // ClusterView is what the servers page shows.
@@ -787,7 +829,17 @@ type ClusterView struct {
 	SelfRelays  []RelayStatus  `json:"selfRelays"`
 	SelfTunnels []TunnelStatus `json:"selfTunnels"`
 	Tunnels     []TunnelView   `json:"tunnels"`
-	Now         int64          `json:"now"`
+	// set when this panel is itself a server of another main panel
+	Member *NodeMember `json:"member,omitempty"`
+	Join   JoinState   `json:"join"`
+	Now    int64       `json:"now"`
+}
+
+type NodeMember struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+	Main string `json:"main"`
+	Link bool   `json:"link"` // reaches the main panel through a GRE link
 }
 
 // TunnelView is one private link as the panel shows it.
@@ -819,6 +871,8 @@ func (s *ClusterService) View() (*ClusterView, error) {
 		SelfRelays:  relays.Status(),
 		SelfTunnels: tunnels.Status(),
 		Tunnels:     tunnelViews(),
+		Member:      nodeMember(),
+		Join:        JoinStatus(),
 		Now:         time.Now().Unix(),
 	}, nil
 }
@@ -866,4 +920,19 @@ func tunnelViews() []TunnelView {
 		out = append(out, TunnelView{Id: p.Id, EntryNode: p.EntryNode, ExitNode: p.ExitNode, EntryIP: e, ExitIP: x})
 	}
 	return out
+}
+
+// HasNodes reports whether this panel already has servers of its own.
+func (s *ClusterService) HasNodes() bool {
+	var n int64
+	database.GetDB().Model(&model.Node{}).Where("status <> ?", "revoked").Count(&n)
+	return n > 0
+}
+
+func nodeMember() *NodeMember {
+	id := LoadNodeIdentity()
+	if id == nil {
+		return nil
+	}
+	return &NodeMember{Name: id.Name, Role: id.Role, Main: id.Addr, Link: loadNodeCtl() != nil}
 }

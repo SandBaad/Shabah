@@ -158,6 +158,7 @@ func StartClusterServer() error {
 				}
 				// keep this server's own tunnels and routes reconciled
 				(&RelayService{}).ApplySelf()
+				(&TunnelService{}).ApplyCtlLinks()
 				SyncShareAddresses()
 			}
 		}
@@ -170,6 +171,7 @@ func StartClusterServer() error {
 		}(ln)
 	}
 	logger.Infof("server network listening on port %d", cs.Port())
+	go (&TunnelService{}).ApplyCtlLinks()
 	return nil
 }
 

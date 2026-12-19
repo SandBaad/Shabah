@@ -183,3 +183,51 @@ func TestShareAddressForPrivateRoute(t *testing.T) {
 		t.Fatalf("an address the admin typed was replaced: %s", typed.StreamSettings)
 	}
 }
+
+func TestInviteWithControlLink(t *testing.T) {
+	cs := newClusterForTest(t)
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
+	var calls []string
+	old := ctlLinks.run
+	ctlLinks.run = fakeIP(map[string]bool{}, "", &calls)
+	defer func() { ctlLinks.run = old }()
+	if err := cs.settingService.setString("tunnelEndpoint", "65.109.189.214"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.Invite("Bad", "entry", "", "10.0.0.5"); !errors.Is(err, ErrPeerIP) {
+		t.Fatalf("private peer IP accepted: %v", err)
+	}
+	inv, err := cs.Invite("Sheelter", "entry", "", "94.184.30.119")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jc, err := ParseJoinCode(inv.Code)
+	if err != nil || jc.Link == nil {
+		t.Fatalf("code without link: %v", err)
+	}
+	if jc.Link.Local != "94.184.30.119" || jc.Link.Remote != "65.109.189.214" || !strings.HasPrefix(jc.Addr, jc.Link.Peer+":") {
+		t.Fatalf("wrong link in code: %+v addr %s", jc.Link, jc.Addr)
+	}
+	var l model.CtlLink
+	if err := database.GetDB().First(&l).Error; err != nil || l.CodeHash == "" || l.NodeId != 0 {
+		t.Fatalf("link not stored: %+v %v", l, err)
+	}
+	// the main panel's side came up with a separate manifest
+	found := false
+	for _, c := range calls {
+		if strings.HasPrefix(c, "tunnel add shbc") && strings.Contains(c, "remote 94.184.30.119") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("main side of the link not built: %v", calls)
+	}
+	// expired code -> link removed
+	database.GetDB().Exec("DELETE FROM node_invites")
+	cleanupCtlLinks(database.GetDB())
+	var n int64
+	database.GetDB().Model(&model.CtlLink{}).Count(&n)
+	if n != 0 {
+		t.Fatal("link of an unused code was kept")
+	}
+}

@@ -39,7 +39,7 @@ const (
 	tunnelMTUDefault  = 1472            // keyed GRE on a 1500-byte path
 )
 
-var tunnelName = regexp.MustCompile(`^shb[0-9]{1,8}$`)
+var tunnelName = regexp.MustCompile(`^shbc?[0-9]{1,8}$`)
 
 var (
 	ErrTunnelEndpoint = errors.New("the public address of one of the servers is not known yet")
@@ -121,41 +121,50 @@ func (s *TunnelService) EnsurePair(entry, exit int) (*model.TunnelPair, error) {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		pool, _ := s.cs.settingService.getString("tunnelPool")
-		if pool == "" {
-			pool = tunnelPoolDefault
-		}
-		_, ipn, err := net.ParseCIDR(pool)
-		if err != nil || ipn.IP.To4() == nil {
-			return fmt.Errorf("invalid tunnel pool %q", pool)
-		}
-		var used []string
-		if err := tx.Model(&model.TunnelPair{}).Pluck("net", &used).Error; err != nil {
+		cidr, err := s.freeNet(tx)
+		if err != nil {
 			return err
 		}
-		taken := map[string]bool{}
-		for _, u := range used {
-			taken[u] = true
-		}
-		base := binary.BigEndian.Uint32(ipn.IP.To4())
-		ones, _ := ipn.Mask.Size()
-		size := uint32(1) << (32 - ones)
-		for off := uint32(0); off+4 <= size; off += 4 {
-			ip := make(net.IP, 4)
-			binary.BigEndian.PutUint32(ip, base+off)
-			cidr := ip.String() + "/30"
-			if taken[cidr] {
-				continue
-			}
-			out = model.TunnelPair{EntryNode: entry, ExitNode: exit, Net: cidr, Key: randomKey(), MTU: tunnelMTUDefault, CreatedAt: time.Now().Unix()}
-			return tx.Create(&out).Error
-		}
-		return ErrTunnelPool
+		out = model.TunnelPair{EntryNode: entry, ExitNode: exit, Net: cidr, Key: randomKey(), MTU: tunnelMTUDefault, CreatedAt: time.Now().Unix()}
+		return tx.Create(&out).Error
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// freeNet finds a free /30 in the pool, avoiding route tunnels and control links.
+func (s *TunnelService) freeNet(tx *gorm.DB) (string, error) {
+	pool, _ := s.cs.settingService.getString("tunnelPool")
+	if pool == "" {
+		pool = tunnelPoolDefault
+	}
+	_, ipn, err := net.ParseCIDR(pool)
+	if err != nil || ipn.IP.To4() == nil {
+		return "", fmt.Errorf("invalid tunnel pool %q", pool)
+	}
+	taken := map[string]bool{}
+	for _, m := range []any{&model.TunnelPair{}, &model.CtlLink{}} {
+		var used []string
+		if err := tx.Model(m).Pluck("net", &used).Error; err != nil {
+			return "", err
+		}
+		for _, u := range used {
+			taken[u] = true
+		}
+	}
+	base := binary.BigEndian.Uint32(ipn.IP.To4())
+	ones, _ := ipn.Mask.Size()
+	size := uint32(1) << (32 - ones)
+	for off := uint32(0); off+4 <= size; off += 4 {
+		ip := make(net.IP, 4)
+		binary.BigEndian.PutUint32(ip, base+off)
+		if cidr := ip.String() + "/30"; !taken[cidr] {
+			return cidr, nil
+		}
+	}
+	return "", ErrTunnelPool
 }
 
 // pairAddrs returns the entry (+1) and exit (+2) tunnel addresses.
@@ -251,9 +260,22 @@ type tunnelManager struct {
 	status map[int]*TunnelStatus
 	loaded bool
 	run    func(args ...string) (string, error) // ip command, replaceable in tests
+	file   string                               // manifest name in the node folder
 }
 
-var tunnels = &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: runIP}
+func (m *tunnelManager) manifest() string {
+	if m.file == "" {
+		return "tunnels.json"
+	}
+	return m.file
+}
+
+// tunnels carry routes; ctlLinks carry only server-network traffic. Each keeps
+// its own manifest, so neither ever removes the other's interfaces.
+var (
+	tunnels  = &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: runIP}
+	ctlLinks = &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: runIP, file: "ctllinks.json"}
+)
 
 func runIP(args ...string) (string, error) {
 	out, err := exec.Command("ip", args...).CombinedOutput()
@@ -263,14 +285,12 @@ func runIP(args ...string) (string, error) {
 	return string(out), nil
 }
 
-func manifestPath() string { return filepath.Join(nodeDir(), "tunnels.json") }
-
 func (m *tunnelManager) loadManifest() {
 	if m.loaded {
 		return
 	}
 	m.loaded = true
-	b, err := os.ReadFile(manifestPath())
+	b, err := os.ReadFile(filepath.Join(nodeDir(), m.manifest()))
 	if err != nil {
 		return
 	}
@@ -293,7 +313,7 @@ func (m *tunnelManager) saveManifest() error {
 	if err := os.MkdirAll(nodeDir(), 0o700); err != nil {
 		return err
 	}
-	return writeSecret("tunnels.json", b)
+	return writeSecret(m.manifest(), b)
 }
 
 func validSpec(t TunnelSpec) error {

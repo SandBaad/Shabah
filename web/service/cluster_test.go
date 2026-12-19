@@ -47,7 +47,7 @@ func certSerial(t *testing.T, p string) *x509.Certificate {
 // enroll runs invite -> redeem -> approve -> collect for one server.
 func enroll(t *testing.T, cs *ClusterService, name, role string) (*model.Node, ed25519.PrivateKey, string) {
 	t.Helper()
-	inv, err := cs.Invite(name, role, "127.0.0.1")
+	inv, err := cs.Invite(name, role, "127.0.0.1", "")
 	if err != nil {
 		t.Fatalf("invite: %v", err)
 	}
@@ -68,7 +68,7 @@ func enroll(t *testing.T, cs *ClusterService, name, role string) (*model.Node, e
 
 func TestJoinRetriesAreSafe(t *testing.T) {
 	cs := newClusterForTest(t)
-	inv, err := cs.Invite("Shelter", "entry", "127.0.0.1")
+	inv, err := cs.Invite("Shelter", "entry", "127.0.0.1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestRemovedNameCanJoinAgain(t *testing.T) {
 		t.Fatal("a rejoin must get a new id")
 	}
 	// but two live servers with one name are not allowed
-	if _, err := cs.Invite("Arvan", "entry", "127.0.0.1"); !errors.Is(err, ErrNameTaken) {
+	if _, err := cs.Invite("Arvan", "entry", "127.0.0.1", ""); !errors.Is(err, ErrNameTaken) {
 		t.Fatalf("duplicate live name: %v", err)
 	}
 }
@@ -201,7 +201,7 @@ func TestCAIsKeptAndRepaired(t *testing.T) {
 
 func TestPendingAttemptsExpire(t *testing.T) {
 	cs := newClusterForTest(t)
-	inv, _ := cs.Invite("Old", "exit", "127.0.0.1")
+	inv, _ := cs.Invite("Old", "exit", "127.0.0.1", "")
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	n, err := cs.Redeem(inv.Code, pub)
 	if err != nil {

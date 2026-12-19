@@ -258,3 +258,17 @@ type TunnelPair struct {
 	MTU       int    `json:"mtu"`
 	CreatedAt int64  `json:"createdAt"`
 }
+
+// CtlLink is a GRE link that carries only the server-network traffic of one
+// node, for places where direct connections to the main panel are filtered.
+// Entry side (node) = +1, main panel = +2.
+type CtlLink struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	NodeId    int    `json:"nodeId" gorm:"index"`
+	CodeHash  string `json:"-" gorm:"index"`
+	PeerIP    string `json:"peerIp"`
+	Net       string `json:"net" gorm:"uniqueIndex"`
+	Key       uint32 `json:"key"`
+	MTU       int    `json:"mtu"`
+	CreatedAt int64  `json:"createdAt"`
+}

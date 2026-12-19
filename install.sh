@@ -99,7 +99,7 @@ move_old_shabah() {
     mv /usr/local/x-ui ${INSTALL_DIR}
     [[ -f ${INSTALL_DIR}/x-ui && ! -f ${BIN} ]] && mv ${INSTALL_DIR}/x-ui ${BIN}
     grep -qs "SandBaad/Shabah" /usr/bin/x-ui && rm -f /usr/bin/x-ui
-    echo -e "${green}Done. From now on the command is: shabah${plain} (x-ui still works as a shortcut)"
+    echo -e "${green}Done. From now on the command is: shabah${plain}"
 }
 
 note_other_panels() {
@@ -264,9 +264,9 @@ install_shabah() {
     # the management script ships inside the release archive
     cp -f ${INSTALL_DIR}/x-ui.sh /usr/bin/shabah
     chmod +x /usr/bin/shabah
-    # "x-ui" shortcut, only if no other panel owns that name
-    if [[ ! -e /usr/bin/x-ui ]] || [[ -L /usr/bin/x-ui && "$(readlink -f /usr/bin/x-ui)" == "/usr/bin/shabah" ]]; then
-        ln -sf /usr/bin/shabah /usr/bin/x-ui
+    # the command is only "shabah"; remove our old "x-ui" shortcut, never another panel's
+    if [[ -L /usr/bin/x-ui && "$(readlink -f /usr/bin/x-ui)" == "/usr/bin/shabah" ]]; then
+        rm -f /usr/bin/x-ui
     fi
 
     config_after_install

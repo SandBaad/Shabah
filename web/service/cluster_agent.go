@@ -193,7 +193,34 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 		return ErrCodeExpired
 	}
 	if LoadNodeIdentity() != nil {
-		return errors.New("this server already belongs to a network; run 'x-ui node leave' first")
+		return errors.New("this server already belongs to a network; leave it first (shabah node leave)")
+	}
+	var joined *bool
+	// filtered networks: build the GRE link first and reach the main panel through it
+	if jc.Link != nil {
+		if err := validSpec(*jc.Link); err != nil {
+			return errors.New("the code carries an invalid link")
+		}
+		if !hasLocalIPv4(jc.Link.Local) {
+			return fmt.Errorf("the code expects this server's IP to be %s, but it is not configured here; create a new code with the right IP", jc.Link.Local)
+		}
+		applyNodeCtl(jc.Link)
+		if st := ctlLinks.Status(); len(st) == 0 || !st[0].Up {
+			msg := "unknown error"
+			if len(st) > 0 && st[0].Error != "" {
+				msg = st[0].Error
+			}
+			applyNodeCtl(nil)
+			return fmt.Errorf("cannot build the link to the main panel: %s", msg)
+		}
+		fmt.Fprintf(out, "Link to the main panel is up (%s)\n", jc.Link.Name)
+		ok := false
+		defer func() {
+			if !ok {
+				applyNodeCtl(nil) // a failed join leaves nothing behind
+			}
+		}()
+		joined = &ok
 	}
 	key, err := loadOrCreateNodeKey()
 	if err != nil {
@@ -228,6 +255,7 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 
 	fmt.Fprintf(out, "\nServer name : %s (%s)\n", jc.Node, jc.Role)
 	fmt.Fprintf(out, "Fingerprint : %s\n\n", Fingerprint(pub))
+	setJoinFingerprint(Fingerprint(pub))
 	fmt.Fprintln(out, "Open the main panel > Servers, check that the fingerprint matches, and approve.")
 	fmt.Fprintln(out, "Waiting for approval...")
 
@@ -248,10 +276,16 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 			if err := writeSecret("ca.pem", []byte(pr.CA)); err != nil {
 				return err
 			}
+			if err := saveNodeCtl(jc.Link); err != nil {
+				return err
+			}
 			id := NodeIdentity{Cluster: jc.Cluster, Name: jc.Node, Role: jc.Role, Addr: jc.Addr, Pin: jc.Pin, NodeID: jr.NodeID}
 			b, _ := json.MarshalIndent(id, "", "  ")
 			if err := writeSecret("identity.json", b); err != nil {
 				return err
+			}
+			if joined != nil {
+				*joined = true
 			}
 			fmt.Fprintln(out, "Approved. This server is now part of the network.")
 			return nil
@@ -274,7 +308,6 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 // the server must then also be removed there by hand.
 func LeaveCluster() (confirmed bool, err error) {
 	StopNodeAgent()
-	defer func() { relays.Apply(nil); tunnels.Apply(nil) }()
 	if id := LoadNodeIdentity(); id != nil {
 		if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
 			pool := x509.NewCertPool()
@@ -287,6 +320,11 @@ func LeaveCluster() (confirmed bool, err error) {
 			confirmed = e == nil && (st == http.StatusOK || st == http.StatusForbidden)
 		}
 	}
+	// take down what this server built (its manifests live in the node
+	// folder, so this must happen before the folder is removed)
+	relays.Apply(nil)
+	tunnels.Apply(nil)
+	applyNodeCtl(nil)
 	return confirmed, os.RemoveAll(nodeDir())
 }
 
@@ -353,6 +391,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	url := "https://" + id.Addr + "/v1/heartbeat"
 	// the plan from last time starts right away, even if the main panel is
 	// unreachable, but only until its saved deadline (a restart never extends it)
+	ctl := loadNodeCtl() // the link to the main panel comes first
+	applyNodeCtl(ctl)
 	lastRelays, lastTunnels, deadline := loadNodeRelays(id)
 	tunnels.Apply(lastTunnels)
 	relays.Apply(lastRelays)
@@ -362,6 +402,9 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	fail := 0
 	logger.Infof("server network: reporting to the main panel as %q", id.Name)
 	for {
+		if ctl != nil {
+			applyNodeCtl(ctl) // rebuilt if it disappeared (reboot, someone removed it)
+		}
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
 		info, _ := json.Marshal(map[string]any{
@@ -410,6 +453,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
 			relays.Apply(nil)
 			tunnels.Apply(nil)
+			applyNodeCtl(nil)
+			_ = saveNodeCtl(nil)
 			if err := saveNodeRelays(id, nil, nil); err != nil {
 				logger.Warning("server network: cannot clear saved routes: ", err)
 			}

@@ -35,6 +35,7 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 - A **Servers** page with a live map: entry servers in Iran on one side, exit and backup servers abroad on the other.
 - **Add a server** with a one-time code; approve it by comparing its fingerprint. Servers then report every 20 seconds over mutual TLS.
 - **Routes:** an entry server passes users on a port to an inbound on an exit server. The traffic stays protected end to end by Xray (REALITY/TLS); the entry only moves the bytes. Routes keep running from the last known setup even when the main panel is unreachable.
+- **Private tunnels (1.5.0):** a route can run inside a keyed GRE tunnel between the entry and the exit. The exit inbound listens only on its tunnel address, so the exit server opens no new public port. Shabah creates and removes only the interfaces it made itself (`shbN`), never touches tunnels from other tools, refuses a GRE key another tunnel to the same peer already uses, and stops new flows if the tunnel stops answering instead of falling back to a public path. Older routes keep working as "direct". `shabah setting -clusterListen <ip>` limits the server-network port to private addresses.
 
 **Install and run**
 - Runs next to 3x-ui or another x-ui without touching it (own service, folders and ports).

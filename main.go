@@ -365,7 +365,7 @@ func updateListen(listen string) {
 	}
 }
 
-func updateMisc(subPort int, firewallMode string) {
+func updateMisc(subPort int, firewallMode, clusterListen, tunnelEndpoint string) {
 	if err := database.InitDB(config.GetDBPath()); err != nil {
 		fmt.Println("Database initialization failed:", err)
 		return
@@ -391,6 +391,35 @@ func updateMisc(subPort int, firewallMode string) {
 	default:
 		fmt.Println("Use -firewall on or -firewall off")
 	}
+	set := func(key, val, label string, check func(string) bool) {
+		if val == "" {
+			return
+		}
+		if val == "none" {
+			val = ""
+		} else if !check(val) {
+			fmt.Println("Invalid value for", label+":", val)
+			return
+		}
+		if err := s.SetPlain(key, val); err != nil {
+			fmt.Println("Failed to set", label+":", err)
+		} else {
+			fmt.Println(label, "set to", map[bool]string{true: "(default)", false: val}[val == ""])
+		}
+	}
+	ips := func(v string) bool {
+		for _, a := range strings.Split(v, ",") {
+			if stdnet.ParseIP(strings.TrimSpace(a)) == nil {
+				return false
+			}
+		}
+		return true
+	}
+	set("clusterListen", clusterListen, "Server-network listen address", ips)
+	set("tunnelEndpoint", tunnelEndpoint, "Public IPv4 for private tunnels", func(v string) bool {
+		ip := stdnet.ParseIP(v)
+		return ip != nil && ip.To4() != nil
+	})
 }
 
 func updateCert(publicKey string, privateKey string) {
@@ -544,7 +573,7 @@ func main() {
 	var resetTwoFactor bool
 	var listenIP string
 	var subPort int
-	var firewallMode string
+	var firewallMode, clusterListen, tunnelEndpoint string
 	var tgbotRuntime string
 	var tgbotproxy string
 	var reset bool
@@ -564,6 +593,8 @@ func main() {
 	settingCmd.BoolVar(&enabletgbot, "enabletgbot", false, "Enable telegram bot notify")
 	settingCmd.StringVar(&listenIP, "listenIP", "", "Address the panel listens on: 127.0.0.1 for SSH-tunnel or reverse-proxy access, 0.0.0.0 for every address")
 	settingCmd.IntVar(&subPort, "subPort", 0, "Set subscription port")
+	settingCmd.StringVar(&clusterListen, "clusterListen", "", "Addresses the server-network port listens on, comma separated (none = all)")
+	settingCmd.StringVar(&tunnelEndpoint, "tunnelEndpoint", "", "This server's public IPv4 for private tunnels (none = detect)")
 	settingCmd.StringVar(&firewallMode, "firewall", "", "Let Shabah open and close ufw ports for its inbounds: on or off")
 	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Turn off two-step verification and remove all passkeys (use if your phone is lost)")
 
@@ -625,8 +656,8 @@ func main() {
 		if listenIP != "" {
 			updateListen(listenIP)
 		}
-		if subPort > 0 || firewallMode != "" {
-			updateMisc(subPort, firewallMode)
+		if subPort > 0 || firewallMode != "" || clusterListen != "" || tunnelEndpoint != "" {
+			updateMisc(subPort, firewallMode, clusterListen, tunnelEndpoint)
 		}
 	case "cert":
 		err := settingCmd.Parse(os.Args[2:])

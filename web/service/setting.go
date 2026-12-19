@@ -77,6 +77,9 @@ var defaultValueMap = map[string]string{
 	"clusterEnable":         "false",
 	"clusterPort":           "0",
 	"xrayApiPort":           "0",
+	"clusterListen":         "",
+	"tunnelPool":            "",
+	"tunnelEndpoint":        "",
 	"firewallManaged":       "",
 	"clusterHost":           "",
 	"clusterId":             "",
@@ -661,4 +664,9 @@ func (s *SettingService) XrayAPIPort() int {
 	p := pickFreeLocalPort(20000, 40000)
 	_ = s.setInt("xrayApiPort", p)
 	return p
+}
+
+// SetPlain stores a plain string setting (used by the command line).
+func (s *SettingService) SetPlain(key, value string) error {
+	return s.setString(key, value)
 }

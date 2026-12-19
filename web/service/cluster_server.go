@@ -127,30 +127,47 @@ func StartClusterServer() error {
 		IdleTimeout:       60 * time.Second,
 		ErrorLog:          nil,
 	}
-	ln, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		return err
+	// listen addresses: empty = all; otherwise e.g. "172.17.2.2,172.17.1.2" so
+	// the network port is reachable only through existing private links
+	var lns []net.Listener
+	for _, a := range cs.ListenAddrs() {
+		ln, err := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(cs.Port())))
+		if err != nil {
+			for _, l := range lns {
+				l.Close()
+			}
+			return err
+		}
+		lns = append(lns, ln)
 	}
 	clusterSrv = srv
 	ctx, cancel := context.WithCancel(context.Background())
 	clusterCleanup = cancel
 	go func() {
-		t := time.NewTicker(5 * time.Minute)
+		t := time.NewTicker(time.Minute)
 		defer t.Stop()
+		n := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				cs.Cleanup()
+				n++
+				if n%5 == 0 {
+					cs.Cleanup()
+				}
+				// keep this server's own tunnels and routes reconciled
+				(&RelayService{}).ApplySelf()
 			}
 		}
 	}()
-	go func() {
-		if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Warning("server network listener stopped: ", err)
-		}
-	}()
+	for _, ln := range lns {
+		go func(ln net.Listener) {
+			if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Warning("server network listener stopped: ", err)
+			}
+		}(ln)
+	}
 	logger.Infof("server network listening on port %d", cs.Port())
 	return nil
 }
@@ -294,7 +311,8 @@ type heartbeatResponse struct {
 	Role    string `json:"role,omitempty"`
 	Version string `json:"version,omitempty"`
 	// routes this server must run; nil from older main panels means "no change"
-	Relays *[]RelaySpec `json:"relays,omitempty"`
+	Relays  *[]RelaySpec  `json:"relays,omitempty"`
+	Tunnels *[]TunnelSpec `json:"tunnels,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -335,7 +353,12 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err) // the node keeps its last routes
 		return
 	}
-	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs})
+	tun, err := (&TunnelService{}).SpecsFor(ref.Id)
+	if err != nil {
+		unavailable(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun})
 }
 
 func (h *clusterHandler) leave(w http.ResponseWriter, r *http.Request) {

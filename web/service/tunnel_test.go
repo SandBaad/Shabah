@@ -1,0 +1,155 @@
+package service
+
+import (
+	"errors"
+	"net"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/alireza0/x-ui/database"
+	"github.com/alireza0/x-ui/database/model"
+)
+
+func TestTunnelPairAllocation(t *testing.T) {
+	if err := database.InitDB(filepath.Join(t.TempDir(), "x-ui.db")); err != nil {
+		t.Fatal(err)
+	}
+	ts := &TunnelService{}
+	a, err := ts.EnsurePair(1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := ts.EnsurePair(1, 0)
+	if again.Id != a.Id || again.Net != a.Net {
+		t.Fatalf("same pair must keep its tunnel: %+v %+v", a, again)
+	}
+	b, err := ts.EnsurePair(2, 0)
+	if err != nil || b.Net == a.Net || b.Key == 0 {
+		t.Fatalf("second pair: %+v %v", b, err)
+	}
+	if !strings.HasPrefix(a.Net, "10.213.") || a.MTU != 1472 {
+		t.Fatalf("unexpected pair %+v", a)
+	}
+	e, x, err := pairAddrs("10.213.0.4/30")
+	if err != nil || e != "10.213.0.5" || x != "10.213.0.6" {
+		t.Fatalf("pairAddrs: %s %s %v", e, x, err)
+	}
+	// no enabled private route -> pairs are pruned
+	if err := ts.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	database.GetDB().Model(&model.TunnelPair{}).Count(&n)
+	if n != 0 {
+		t.Fatalf("unused pairs left: %d", n)
+	}
+}
+
+func fakeIP(links map[string]bool, tunnelShow string, calls *[]string) func(args ...string) (string, error) {
+	return func(args ...string) (string, error) {
+		c := strings.Join(args, " ")
+		*calls = append(*calls, c)
+		switch {
+		case c == "tunnel show":
+			return tunnelShow, nil
+		case strings.HasPrefix(c, "link show dev "):
+			if links[args[3]] {
+				return "", nil
+			}
+			return "", errors.New("no such device")
+		case strings.HasPrefix(c, "tunnel add "):
+			links[args[2]] = true
+		case strings.HasPrefix(c, "link del "):
+			delete(links, args[2])
+		}
+		return "", nil
+	}
+}
+
+func spec(pair int, key uint32) TunnelSpec {
+	return TunnelSpec{Pair: pair, Name: "shb" + strconv.Itoa(pair), Local: "198.51.100.1", Remote: "203.0.113.9", Key: key, Addr: "10.213.0.1", Peer: "10.213.0.2", MTU: 1472, Side: "entry"}
+}
+
+func TestTunnelOwnership(t *testing.T) {
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
+	var calls []string
+	links := map[string]bool{"shb2": true} // someone else's interface with our name pattern
+	m := &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: fakeIP(links, "", &calls)}
+	m.Apply([]TunnelSpec{spec(1, 77), spec(2, 78)})
+	if !links["shb1"] || !m.Healthy(1) {
+		t.Fatal("own tunnel not created")
+	}
+	if m.Healthy(2) {
+		t.Fatal("a foreign interface must not be adopted")
+	}
+	m.Apply(nil)
+	if links["shb1"] {
+		t.Fatal("own tunnel not removed")
+	}
+	if !links["shb2"] {
+		t.Fatal("foreign interface was removed")
+	}
+	for _, c := range calls {
+		if c == "link del shb2" {
+			t.Fatal("tried to delete a foreign interface")
+		}
+	}
+}
+
+func TestTunnelKeyCollision(t *testing.T) {
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
+	var calls []string
+	show := "gre1: gre/ip remote 203.0.113.9 local 198.51.100.1 ttl 255 key 77\n"
+	m := &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: fakeIP(map[string]bool{}, show, &calls)}
+	m.Apply([]TunnelSpec{spec(1, 77)})
+	if m.Healthy(1) {
+		t.Fatal("must refuse a key another tunnel already uses")
+	}
+	m.Apply([]TunnelSpec{spec(1, 99)})
+	if !m.Healthy(1) {
+		t.Fatal("a different key should work")
+	}
+}
+
+func TestRelayPrivateFailsClosed(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var hits atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			hits.Add(1)
+			c.Close()
+		}
+	}()
+	m := newRelayManager()
+	defer m.Apply(nil)
+	// pair 99 has no tunnel on this host: the flow must not be dialled at all
+	port := freePort(t)
+	m.Apply([]RelaySpec{{ID: 1, Listen: port, Target: ln.Addr().String(), Pair: 99, Local: "127.0.0.1", Device: "lo"}})
+	var c net.Conn
+	for i := 0; i < 50; i++ {
+		if c, err = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err == nil {
+		buf := make([]byte, 1)
+		_, _ = c.Read(buf)
+		c.Close()
+	}
+	if hits.Load() != 0 {
+		t.Fatal("private route reached the target without a healthy tunnel")
+	}
+}

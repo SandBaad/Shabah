@@ -127,8 +127,13 @@
                                     <span class="rt-arrow">→</span>
                                     <span>[[ nodeName(r.exitNode) ]]</span><span class="port">[[ r.targetPort ]]</span>
                                 </div>
+                                <div v-if="r.mode !== 'direct' && tunnelOf(r)" class="rt-sub">
+                                    <a-icon type="lock"></a-icon> {{ i18n "pages.nodes.tunnelListen" }} <b dir="ltr">[[ tunnelOf(r).exitIp ]]</b><template v-if="tunnelState(r).rtt > 0"> · <span dir="ltr">[[ tunnelState(r).rtt ]] ms</span></template>
+                                </div>
                                 <div class="rt-sub">
-                                    <template v-if="!r.targetHost && !serverAddress(r.exitNode)"><span class="rt-err">{{ i18n "pages.nodes.exitUnknown" }}</span></template>
+                                    <template v-if="r.mode !== 'direct' && !tunnelOf(r)"><span class="rt-err">{{ i18n "pages.nodes.tunnelNoEndpoint" }}</span></template>
+                                    <template v-else-if="r.mode !== 'direct' && tunnelState(r).error"><span class="rt-err">{{ i18n "pages.nodes.tunnelDown" }}: [[ tunnelState(r).error ]]</span></template>
+                                    <template v-else-if="r.mode === 'direct' && !r.targetHost && !serverAddress(r.exitNode)"><span class="rt-err">{{ i18n "pages.nodes.exitUnknown" }}</span></template>
                                     <template v-else-if="routeStatus(r).error"><span class="rt-err">[[ routeStatus(r).error ]]</span></template>
                                     <template v-else>{{ i18n "pages.nodes.giveUsers" }} <b>[[ entryAddress(r) ]]</b> · [[ routeStatus(r).active || 0 ]] {{ i18n "pages.nodes.connections" }}</template>
                                 </div>
@@ -197,9 +202,17 @@
         </a-select>
         <div class="nd-lbl">{{ i18n "pages.nodes.routeTarget" }}</div>
         <a-input-number v-model="route.form.targetPort" :min="1" :max="65535" style="width:100%"></a-input-number>
-        <div class="nd-lbl">{{ i18n "pages.nodes.routeHost" }}</div>
-        <a-input v-model="route.form.targetHost" dir="ltr" :placeholder="exitHostHint"></a-input>
-        <div class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.routeHelp" }}</div>
+        <div class="nd-lbl">{{ i18n "pages.nodes.routeMode" }}</div>
+        <a-radio-group v-model="route.form.mode" button-style="solid" style="display:flex">
+            <a-radio-button value="private" style="flex:1;text-align:center">{{ i18n "pages.nodes.modePrivate" }}</a-radio-button>
+            <a-radio-button value="direct" style="flex:1;text-align:center">{{ i18n "pages.nodes.modeDirect" }}</a-radio-button>
+        </a-radio-group>
+        <template v-if="route.form.mode === 'direct'">
+            <div class="nd-lbl">{{ i18n "pages.nodes.routeHost" }}</div>
+            <a-input v-model="route.form.targetHost" dir="ltr" :placeholder="exitHostHint"></a-input>
+            <div class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.routeHelp" }}</div>
+        </template>
+        <div v-else class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.privateHelp" }}</div>
         <div class="nd-actions" style="justify-content:space-between">
             <a-button v-if="route.form.id" type="danger" ghost @click="deleteRoute">{{ i18n "delete" }}</a-button>
             <span v-else></span>
@@ -355,6 +368,20 @@
                 const h = this.serverAddress(r.entryNode) || '?';
                 return (h.includes(':') ? '[' + h + ']' : h) + ':' + r.listenPort;
             },
+            tunnelOf(r) {
+                return (this.view.tunnels || []).find(t => t.entryNode === r.entryNode && t.exitNode === r.exitNode);
+            },
+            tunnelState(r) {
+                const t = this.tunnelOf(r);
+                if (!t) return {};
+                let list = [];
+                if (r.entryNode === 0) list = this.view.selfTunnels || [];
+                else {
+                    const n = this.view.nodes.find(x => x.id === r.entryNode);
+                    try { list = (n && n.info ? JSON.parse(n.info).tunnels : []) || []; } catch (e) { list = []; }
+                }
+                return list.find(x => x.pair === t.id) || {};
+            },
             routeStatus(r) {
                 let list = [];
                 if (r.entryNode === 0) list = this.view.selfRelays || [];
@@ -374,7 +401,8 @@
             },
             openRoute(r) {
                 const exit = this.routeServers.find(n => n.id !== 0) || { id: 0 };
-                this.route.form = r ? { ...r } : { id: 0, remark: '', entryNode: exit.id, listenPort: 443, exitNode: 0, targetPort: 443, targetHost: '', enable: true };
+                this.route.form = r ? { ...r } : { id: 0, remark: '', entryNode: exit.id, listenPort: 443, exitNode: 0, targetPort: 443, targetHost: '', mode: 'private', enable: true };
+                if (!this.route.form.mode) this.route.form.mode = 'private';
                 this.route.visible = true;
             },
             async saveRoute() {

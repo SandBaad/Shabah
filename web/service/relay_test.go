@@ -106,7 +106,11 @@ func TestRelayValidation(t *testing.T) {
 	if err := rs.Save(&model.Relay{EntryNode: 99, ListenPort: 443, ExitNode: 0, TargetPort: 443}); err != ErrRelayNode {
 		t.Fatalf("unknown node: %v", err)
 	}
-	r := &model.Relay{EntryNode: exitNode.Id, ListenPort: 2083, ExitNode: 0, TargetHost: "203.0.113.9", TargetPort: 443, Enable: true}
+	// private route without known public IPs is refused, not half-built
+	if err := rs.Save(&model.Relay{EntryNode: exitNode.Id, ListenPort: 2090, ExitNode: 0, TargetPort: 443, Enable: true}); err != ErrTunnelEndpoint {
+		t.Fatalf("private without endpoints: %v", err)
+	}
+	r := &model.Relay{EntryNode: exitNode.Id, ListenPort: 2083, ExitNode: 0, TargetHost: "203.0.113.9", TargetPort: 443, Mode: "direct", Enable: true}
 	if err := rs.Save(r); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +262,7 @@ func TestEnabledRouteNeedsDestination(t *testing.T) {
 	entry, _, _ := enroll(t, cs, "Shelter", "entry")
 	exit, _, _ := enroll(t, cs, "Falkenstein", "backup") // never reported: no address yet
 	rs := &RelayService{}
-	if err := rs.Save(&model.Relay{EntryNode: entry.Id, ListenPort: 2083, ExitNode: exit.Id, TargetPort: 443, Enable: true}); err != ErrRelayTarget {
+	if err := rs.Save(&model.Relay{EntryNode: entry.Id, ListenPort: 2083, ExitNode: exit.Id, TargetPort: 443, Mode: "direct", Enable: true}); err != ErrRelayTarget {
 		t.Fatalf("want ErrRelayTarget, got %v", err)
 	}
 	// a draft (disabled) can be saved and enabled later

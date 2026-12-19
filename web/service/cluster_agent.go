@@ -274,7 +274,7 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 // the server must then also be removed there by hand.
 func LeaveCluster() (confirmed bool, err error) {
 	StopNodeAgent()
-	defer relays.Apply(nil)
+	defer func() { relays.Apply(nil); tunnels.Apply(nil) }()
 	if id := LoadNodeIdentity(); id != nil {
 		if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
 			pool := x509.NewCertPool()
@@ -351,10 +351,11 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	pool.AppendCertsFromPEM(caPEM)
 	client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
 	url := "https://" + id.Addr + "/v1/heartbeat"
-	// routes from last time start right away, even if the main panel is unreachable
-	lastRelays := loadNodeRelays(id)
+	// the plan from last time starts right away, even if the main panel is
+	// unreachable, but only until its saved deadline (a restart never extends it)
+	lastRelays, lastTunnels, deadline := loadNodeRelays(id)
+	tunnels.Apply(lastTunnels)
 	relays.Apply(lastRelays)
-	lastOK := time.Now() // a valid cache is at most relayCacheTTL old
 	lastSaved := time.Time{}
 	saveDue := false
 	start := time.Now()
@@ -364,10 +365,12 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
 		info, _ := json.Marshal(map[string]any{
-			"uptime": int64(time.Since(start).Seconds()),
-			"goMem":  ms.Sys,
-			"xray":   (&XrayService{}).IsXrayRunning(),
-			"relays": firstRelays(relays.Status(), 100),
+			"uptime":   int64(time.Since(start).Seconds()),
+			"goMem":    ms.Sys,
+			"xray":     (&XrayService{}).IsXrayRunning(),
+			"publicIp": localPublicIPv4(),
+			"relays":   firstRelays(relays.Status(), 100),
+			"tunnels":  tunnels.Status(),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -381,17 +384,21 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 				logger.Info("server network: main panel reachable again")
 			}
 			fail = 0
-			lastOK = time.Now()
-			if resp.Relays != nil {
-				if !relaysEqual(*resp.Relays, lastRelays) {
-					lastRelays = *resp.Relays
+			// only a complete plan (routes and tunnels) counts; anything else changes nothing
+			if resp.Relays != nil && resp.Tunnels != nil {
+				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) {
+					lastRelays, lastTunnels = *resp.Relays, *resp.Tunnels
+					tunnels.Apply(lastTunnels) // tunnels first, then the routes that use them
 					relays.Apply(lastRelays)
 					saveDue = true
-					logger.Infof("server network: %d route(s) from the main panel", len(lastRelays))
+					logger.Infof("server network: %d route(s), %d tunnel(s) from the main panel", len(lastRelays), len(lastTunnels))
+				} else {
+					tunnels.Apply(lastTunnels) // rebuild anything that disappeared
 				}
+				deadline = time.Now().Add(relayCacheTTL)
 				// save changes at once, and renew the offline allowance now and then
 				if saveDue || time.Since(lastSaved) > 10*time.Minute {
-					if err := saveNodeRelays(id, lastRelays); err != nil {
+					if err := saveNodeRelays(id, lastRelays, lastTunnels); err != nil {
 						logger.Warning("server network: cannot save routes, will retry: ", err)
 						saveDue = true
 					} else {
@@ -402,20 +409,22 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		case err == nil && st == http.StatusForbidden && resp.Status == "revoked":
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
 			relays.Apply(nil)
-			if err := saveNodeRelays(id, nil); err != nil {
+			tunnels.Apply(nil)
+			if err := saveNodeRelays(id, nil, nil); err != nil {
 				logger.Warning("server network: cannot clear saved routes: ", err)
 			}
 			return
 		default:
 			fail++
-			if len(lastRelays) > 0 && time.Since(lastOK) > relayCacheTTL {
-				logger.Warning("server network: main panel unreachable for too long; routes stopped until it answers")
-				lastRelays = nil
-				relays.Apply(nil)
-			}
 			if fail == 3 {
 				logger.Warningf("server network: cannot reach the main panel (status %d): %v", st, err)
 			}
+		}
+		if (len(lastRelays) > 0 || len(lastTunnels) > 0) && time.Now().After(deadline) {
+			logger.Warning("server network: no plan from the main panel for too long; routes and tunnels stopped until it answers")
+			lastRelays, lastTunnels = nil, nil
+			relays.Apply(nil)
+			tunnels.Apply(nil)
 		}
 		wait := 20 * time.Second
 		if fail > 0 {
@@ -435,4 +444,16 @@ func firstRelays(st []RelayStatus, n int) []RelayStatus {
 		return st[:n]
 	}
 	return st
+}
+
+func tunnelsEqual(a, b []TunnelSpec) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

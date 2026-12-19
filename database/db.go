@@ -76,6 +76,7 @@ func InitDB(dbPath string) error {
 		&model.Node{},
 		&model.NodeInvite{},
 		&model.Relay{},
+		&model.TunnelPair{},
 	)
 	if err == nil {
 		// a removed server's name may be used again: uniqueness only among live servers
@@ -83,6 +84,10 @@ func InitDB(dbPath string) error {
 	}
 	if err == nil {
 		err = db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_nodes_live_name ON nodes(name) WHERE status <> 'revoked'").Error
+	}
+	if err == nil {
+		// routes from before private links keep working exactly as they did
+		err = db.Exec("UPDATE relays SET mode = 'direct' WHERE mode IS NULL OR mode = ''").Error
 	}
 	if err != nil {
 		return err

@@ -744,10 +744,18 @@ func (s *ClusterService) NodeFromCert(cert *x509.Certificate) (*model.Node, erro
 }
 
 func (s *ClusterService) RecordHeartbeat(node *model.Node, addr string, version string, info []byte) error {
-	if len(info) > 4096 {
-		info = info[:4096]
+	if len(info) > 64<<10 || !json.Valid(info) {
+		info = []byte("{}") // never store half a JSON document
 	}
 	up := map[string]any{"last_seen": time.Now().Unix(), "address": addr, "version": version, "info": string(info)}
+	var rep struct {
+		PublicIP string `json:"publicIp"`
+	}
+	if json.Unmarshal(info, &rep) == nil {
+		if ip := net.ParseIP(rep.PublicIP); ip != nil && ip.To4() != nil && !ip.IsPrivate() && !ip.IsLoopback() {
+			up["public_ip"] = ip.String()
+		}
+	}
 	if node.Challenge != "" {
 		up["challenge"] = "" // the certificate arrived: enrollment is finished
 	}
@@ -776,8 +784,19 @@ type ClusterView struct {
 	Nodes   []model.Node   `json:"nodes"`
 	Relays  []model.Relay  `json:"relays"`
 	// status of routes this server runs itself (routes on other servers come in their node info)
-	SelfRelays []RelayStatus `json:"selfRelays"`
-	Now        int64         `json:"now"`
+	SelfRelays  []RelayStatus  `json:"selfRelays"`
+	SelfTunnels []TunnelStatus `json:"selfTunnels"`
+	Tunnels     []TunnelView   `json:"tunnels"`
+	Now         int64          `json:"now"`
+}
+
+// TunnelView is one private link as the panel shows it.
+type TunnelView struct {
+	Id        int    `json:"id"`
+	EntryNode int    `json:"entryNode"`
+	ExitNode  int    `json:"exitNode"`
+	EntryIP   string `json:"entryIp"`
+	ExitIP    string `json:"exitIp"`
 }
 
 func (s *ClusterService) View() (*ClusterView, error) {
@@ -791,13 +810,60 @@ func (s *ClusterService) View() (*ClusterView, error) {
 		return nil, err
 	}
 	return &ClusterView{
-		Enabled:    s.Enabled(),
-		Port:       s.Port(),
-		Host:       s.Host(),
-		Self:       map[string]any{"name": s.SelfName(), "role": s.SelfRole()},
-		Nodes:      nodes,
-		Relays:     rl,
-		SelfRelays: relays.Status(),
-		Now:        time.Now().Unix(),
+		Enabled:     s.Enabled(),
+		Port:        s.Port(),
+		Host:        s.Host(),
+		Self:        map[string]any{"name": s.SelfName(), "role": s.SelfRole()},
+		Nodes:       nodes,
+		Relays:      rl,
+		SelfRelays:  relays.Status(),
+		SelfTunnels: tunnels.Status(),
+		Tunnels:     tunnelViews(),
+		Now:         time.Now().Unix(),
 	}, nil
+}
+
+// ListenAddrs returns the addresses the network port listens on ("" = all).
+func (s *ClusterService) ListenAddrs() []string {
+	v, _ := s.settingService.getString("clusterListen")
+	var out []string
+	for _, a := range strings.Split(v, ",") {
+		a = strings.TrimSpace(a)
+		if ip := net.ParseIP(a); ip != nil {
+			out = append(out, ip.String())
+		}
+	}
+	if len(out) == 0 {
+		return []string{""}
+	}
+	return out
+}
+
+// ListensPublicly reports whether the network port is open on all addresses.
+func (s *ClusterService) ListensPublicly() bool {
+	for _, a := range s.ListenAddrs() {
+		if a == "" {
+			return true
+		}
+		if ip := net.ParseIP(a); ip != nil && !ip.IsPrivate() && !ip.IsLoopback() {
+			return true
+		}
+	}
+	return false
+}
+
+func tunnelViews() []TunnelView {
+	var ps []model.TunnelPair
+	out := []TunnelView{}
+	if database.GetDB().Order("id").Find(&ps).Error != nil {
+		return out
+	}
+	for _, p := range ps {
+		e, x, err := pairAddrs(p.Net)
+		if err != nil {
+			continue
+		}
+		out = append(out, TunnelView{Id: p.Id, EntryNode: p.EntryNode, ExitNode: p.ExitNode, EntryIP: e, ExitIP: x})
+	}
+	return out
 }

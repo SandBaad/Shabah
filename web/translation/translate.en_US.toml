@@ -1072,6 +1072,13 @@
 "cancelled" = "Passkey request was cancelled"
 
 [pages.nodes]
+"routeMode" = "Route type"
+"modePrivate" = "Private tunnel"
+"modeDirect" = "Direct (public IP)"
+"privateHelp" = "A GRE tunnel is built between the two servers and traffic goes only through it. No new public port opens on the exit server. After saving, set the exit inbound's Listen IP to the tunnel address shown here."
+"tunnelListen" = "Exit inbound listen IP:"
+"tunnelNoEndpoint" = "One of the two servers' public IP is not known yet; wait until it reports"
+"tunnelDown" = "Tunnel not ready"
 "exitUnknown" = "The exit server's address is not known yet; it fills in once that server reports, or enter it by hand"
 "routes" = "Routes"
 "routesHint" = "An entry server passes users to an exit server"

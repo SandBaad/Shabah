@@ -48,7 +48,7 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 		return nil, err
 	}
 	want := map[string]bool{}
-	if cs := (&ClusterService{}); cs.Enabled() && cs.Port() > 0 {
+	if cs := (&ClusterService{}); cs.Enabled() && cs.Port() > 0 && cs.ListensPublicly() {
 		want[strconv.Itoa(cs.Port())+"/tcp"] = true // server network (join and heartbeats)
 	}
 	for _, p := range relays.Ports() {
@@ -58,7 +58,9 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 		if !in.Enable || in.Port <= 0 {
 			continue
 		}
-		if ip := net.ParseIP(strings.TrimSpace(in.Listen)); ip != nil && ip.IsLoopback() {
+		// only inbounds listening on all addresses or a public one get a public
+		// rule; one bound to a tunnel or other private address stays private
+		if ip := net.ParseIP(strings.TrimSpace(in.Listen)); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(in.Listen), "/") || strings.HasPrefix(strings.TrimSpace(in.Listen), "@") {

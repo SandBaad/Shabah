@@ -212,8 +212,10 @@ type Node struct {
 	Fingerprint string `json:"fingerprint"`
 	Challenge   string `json:"-"`
 	Serial      string `json:"-"`
-	CertPEM     string `json:"-"` // issued certificate, re-sent if the first reply got lost
-	Address     string `json:"address"`
+	CertPEM     string `json:"-"`        // issued certificate, re-sent if the first reply got lost
+	Address     string `json:"address"`  // where its heartbeats come from (may be a tunnel address)
+	PublicIP    string `json:"publicIp"` // what the server reports as its own public IPv4
+	Endpoint    string `json:"endpoint"` // owner-approved public IPv4 for private tunnels (overrides PublicIP)
 	Version     string `json:"version"`
 	Info        string `json:"info"` // last heartbeat, JSON
 	LastSeen    int64  `json:"lastSeen"`
@@ -241,5 +243,18 @@ type Relay struct {
 	ExitNode   int    `json:"exitNode" form:"exitNode"`
 	TargetHost string `json:"targetHost" form:"targetHost"` // empty: the exit server's own address
 	TargetPort int    `json:"targetPort" form:"targetPort"`
+	Mode       string `json:"mode" form:"mode"` // "private": through a Shabah GRE tunnel (default); "direct": exit's public address
 	Enable     bool   `json:"enable" form:"enable"`
+}
+
+// TunnelPair is one private GRE tunnel between an entry and an exit server.
+// The /30 and key stay reserved while the pair exists.
+type TunnelPair struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	EntryNode int    `json:"entryNode" gorm:"uniqueIndex:ux_tunnel_pair"`
+	ExitNode  int    `json:"exitNode" gorm:"uniqueIndex:ux_tunnel_pair"`
+	Net       string `json:"net" gorm:"uniqueIndex"` // e.g. 10.213.0.4/30: entry = +1, exit = +2
+	Key       uint32 `json:"key"`
+	MTU       int    `json:"mtu"`
+	CreatedAt int64  `json:"createdAt"`
 }

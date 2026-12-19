@@ -213,10 +213,7 @@ docker build -t x-ui .
 ## Languages
 
 - English
-- Chinese
-- Farsi
-- Russian
-- Vietnamese
+- Persian (فارسی, right-to-left)
 
 ## Features
 

@@ -29,10 +29,9 @@ func TestPageLang(t *testing.T) {
 		"en-US":                   "en-US",
 		"fa-IR":                   "fa-IR",
 		"fa":                      "fa-IR",
-		"zh-Hans":                 "zh-Hans",
-		"zh-CN":                   "zh-Hans",
-		"ru-RU":                   "ru-RU",
-		"vi-VN":                   "vi-VN",
+		"zh-Hans":                 "en-US",
+		"ru-RU":                   "en-US",
+		"vi-VN":                   "en-US",
 		"de-DE":                   "en-US",
 		"fa-IR,fa;q=0.9,en;q=0.8": "fa-IR",
 	}

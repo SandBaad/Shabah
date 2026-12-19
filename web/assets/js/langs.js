@@ -9,30 +9,22 @@ const supportLangs = [
         value: 'fa-IR',
         icon: '🇮🇷',
     },
-    {
-        name: '汉语',
-        value: 'zh-Hans',
-        icon: '🇨🇳',
-    },
-    {
-        name: 'Русский',
-        value: 'ru-RU',
-        icon: '🇷🇺',
-    },
-    {
-        name: 'Tiếng Việt',
-        value: 'vi-VN',
-        icon: '🇻🇳',        
-    },
 ];
 
 function getLang() {
     let lang = getCookie('lang');
 
+    // languages that were removed (zh, ru, vi) fall back to English
+    if (lang && !isSupportLang(lang)) {
+        setCookie('lang', 'en-US');
+        lang = 'en-US';
+    }
+
     if (!lang) {
         if (window.navigator) {
             lang = window.navigator.language || window.navigator.userLanguage;
 
+            if (lang && lang.toLowerCase().indexOf('fa') === 0) lang = 'fa-IR';
             if (isSupportLang(lang)) {
                 setCookie('lang', lang);
             } else {

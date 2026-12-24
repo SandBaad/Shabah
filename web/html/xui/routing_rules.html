@@ -2,261 +2,88 @@
 <html lang="{{ .lang }}">
 {{template "head" .}}
 <style>
-    @media (min-width: 769px) {
-        .ant-layout-content { margin: 24px 16px; }
+    .rt { padding: 16px 28px 20px; }
+    .rt-g { display: grid; grid-template-columns: minmax(0, 1fr) 110px 184px; }
+    .rt-h { font-size: 13px; color: var(--sb-mute); padding-bottom: 8px; }
+    .rt-row { height: 66px; box-sizing: border-box; padding: 5px 0; }
+    .rt-card { height: 100%; box-sizing: border-box; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: var(--sb-panel); display: flex; align-items: center; gap: 4px; padding: 0 6px 0 4px; min-width: 0; }
+    .rt-card:hover, .rt-row.is-hot .rt-card { border-color: var(--sb-accent); }
+    .rt-row.is-over .rt-card { border-top: 2px solid var(--sb-accent); }
+    .rt-row.is-drag { opacity: .45; }
+    .rt-drag { cursor: grab; }
+    .rt-n { width: 24px; color: var(--sb-mute); flex: none; }
+    .rt-tag { width: 96px; font-weight: 600; flex: none; }
+    .rt-what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+    .rt-what small { font-size: 13px; color: var(--sb-mute); flex: none; min-width: 54px; }
+    .rt-to { display: none; }
+    .rt-outs { position: relative; }
+    .rt-outs .sb-node { position: absolute; inset-inline: 0; transform: translateY(-50%); height: 56px; }
+    .rt-move { display: none; }
+    @media (max-width: 1240px) { .rt-tag { width: 72px; } .rt-g { grid-template-columns: minmax(0, 1fr) 72px 150px; } }
+    @media (max-width: 760px) {
+        .rt { padding: 14px 18px; }
+        .rt-g { grid-template-columns: minmax(0, 1fr); }
+        .rt-g > svg, .rt-outs, .rt-h span:nth-child(n + 2), .rt-drag { display: none; }
+        .rt-row { height: auto; }
+        .rt-card { padding: 8px 6px 8px 12px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 6px; }
+        html.is-rtl .rt-card { padding: 8px 12px 8px 6px; }
+        .rt-tag { width: auto; }
+        .rt-what { grid-column: 2 / 4; grid-row: 2; } .rt-to { display: flex; align-items: center; gap: 7px; grid-column: 2 / 4; grid-row: 3; font-size: 13px; }
+        .rt-act { grid-column: 3; grid-row: 1; } .rt-move { display: inline-grid; }
     }
-    @media (max-width: 768px) {
-        .ant-card-body { padding: .5rem; }
-    }
-    .ant-list-item {
-        display: block;
-    }
-
-    .collapse-title {
-        color: inherit;
-        font-weight: bold;
-        font-size: 18px;
-        padding: 10px 20px;
-        border-bottom: 2px solid;
-    }
-
-    .collapse-title > i {
-        color: inherit;
-        font-size: 24px;
-    }
-
-    .rule-drag-handle {
-        cursor: grab;
-        font-size: 24px;
-        user-select: none;
-        display: inline-block;
-        vertical-align: middle;
-        margin-right: 4px;
-    }
-    .rule-drag-handle:active {
-        cursor: grabbing;
-    }
-    .routing-rules-table tr.routing-rule-drag-over td {
-        border-top: 2px solid #1890ff;
-    }
-    .routing-rules-table tr.routing-rule-dragging td {
-        opacity: 0.45;
-    }
+    .rt-act { display: flex; flex: none; }
 </style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <a-card hoverable style="margin-bottom: 12px;">
-                    <a-row>
-                        <a-col :xs="24" :sm="12" style="padding: 4px;">
-                            <a-space direction="horizontal">
-                                <a-button type="primary" :disabled="saveBtnDisable" @click="saveAll">{{ i18n "pages.xray.save" }}</a-button>
-                                <a-button type="primary" icon="plus" @click="addRule">{{ i18n "pages.xray.rules.add" }}</a-button>
-                                <a-dropdown :trigger="['click']">
-                                    <a-button type="primary" icon="menu">
-                                        <template v-if="!isMobile">{{ i18n "pages.inbounds.generalActions" }}</template>
-                                    </a-button>
-                                    <a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme">
-                                        <a-menu-item key="import">
-                                            <a-icon type="import"></a-icon>
-                                            {{ i18n "import" }}
-                                        </a-menu-item>
-                                        <a-menu-item key="export">
-                                            <a-icon type="export"></a-icon>
-                                            {{ i18n "export" }}
-                                        </a-menu-item>
-                                    </a-menu>
-                                </a-dropdown>
-                            </a-space>
-                        </a-col>
-                        <a-col :xs="24" :sm="12">
-                            <a-alert type="warning" style="float: right; width: fit-content;"
-                                message='{{ i18n "pages.xray.rules.infoDesc" }}' show-icon></a-alert>
-                        </a-col>
-                    </a-row>
-                    <a-alert v-if="routingMeta.script" type="warning" show-icon style="margin-top: 10px;"
-                        message='{{ i18n "pages.xray.scriptRulesNote" }}'></a-alert>
-                    <a-divider></a-divider>
-                    <a-collapse>
-                        <a-collapse-panel header='{{ i18n "pages.xray.basicRouting"}}'>
-                            <a-row :xs="24" :sm="24" :lg="12">
-                                <a-alert type="warning" style="text-align: center;">
-                                    <template slot="message">
-                                        <a-icon type="exclamation-circle" theme="filled" style="color: #FFA031"></a-icon>
-                                        {{ i18n "pages.xray.blockConnectionsConfigsDesc" }}
-                                    </template>
-                                </a-alert>
-                            </a-row>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.blockips" }}'/></a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-select mode="tags" v-model="blockedIPs"
-                                            style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                            <a-select-option v-for="p in settingsData.IPsOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                        </a-select>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.blockdomains" }}'/></a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-select mode="tags" v-model="blockedDomains"
-                                            style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                            <a-select-option v-for="p in settingsData.DomainsOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                        </a-select>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4">
-                                        <a-list-item-meta title='{{ i18n "pages.xray.Torrent"}}' description='{{ i18n "pages.xray.TorrentDesc"}}'/>
-                                    </a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-switch :checked="torrentSettings" @change="v => torrentSettings = v"></a-switch>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <a-row :xs="24" :sm="24" :lg="12">
-                                <a-alert type="warning" style="text-align: center;">
-                                    <template slot="message">{{ i18n "pages.xray.directConnectionsConfigsDesc" }}</template>
-                                </a-alert>
-                            </a-row>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.directips" }}'/></a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-select mode="tags" v-model="directIPs"
-                                            style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                            <a-select-option v-for="p in settingsData.IPsOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                        </a-select>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.directdomains" }}'/></a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-select mode="tags" v-model="directDomains"
-                                            style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                            <a-select-option v-for="p in settingsData.DomainsOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                        </a-select>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <a-row :xs="24" :sm="24" :lg="12">
-                                <a-alert type="warning" style="text-align: center;">
-                                    <template slot="message">{{ i18n "pages.xray.ipv4RoutingDesc" }}</template>
-                                </a-alert>
-                            </a-row>
-                            <a-list-item>
-                                <a-row style="padding: 0 20px">
-                                    <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.ipv4Routing" }}'/></a-col>
-                                    <a-col :lg="24" :xl="20">
-                                        <a-select mode="tags" v-model="ipv4Domains"
-                                            style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                            <a-select-option v-for="p in settingsData.ServicesOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                        </a-select>
-                                    </a-col>
-                                </a-row>
-                            </a-list-item>
-                            <template v-if="WarpExist">
-                                <a-row :xs="24" :sm="24" :lg="12">
-                                    <a-alert type="warning" style="text-align: center;">
-                                        <template slot="message">{{ i18n "pages.xray.warpRoutingDesc" }}</template>
-                                    </a-alert>
-                                </a-row>
-                                <a-list-item>
-                                    <a-row style="padding: 0 20px">
-                                        <a-col :lg="24" :xl="4"><a-list-item-meta title='{{ i18n "pages.xray.warpRouting" }}'/></a-col>
-                                        <a-col :lg="24" :xl="20">
-                                            <a-select mode="tags" v-model="warpDomains"
-                                                style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
-                                                <a-select-option v-for="p in settingsData.ServicesOptions" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option>
-                                            </a-select>
-                                        </a-col>
-                                    </a-row>
-                                </a-list-item>
-                            </template>
-                            <template v-else>
-                                <a-alert type="warning" show-icon style="margin: 15px 20px; text-align: center;">
-                                    <template slot="message">{{ i18n "pages.routingRules.warpOutboundMissing" }}</template>
-                                </a-alert>
-                                <a-button type="primary" icon="cloud" style="margin: 0 20px 15px;"
-                                    href="{{ .base_path }}xui/outbounds">{{ i18n "menu.outbounds" }}</a-button>
-                            </template>
-                        </a-collapse-panel>
-                    </a-collapse>
-                </a-card>
-
-                <a-card hoverable>
-                    <a-alert type="warning" show-icon style="margin-bottom: 12px; text-align: center;"
-                        :message='`{{ i18n "pages.xray.RoutingsDesc" }}`'></a-alert>
-                    <a-table class="routing-rules-table" :columns="isMobile ? rulesMobileColumns : rulesColumns" bordered
-                        :row-key="r => r.id"
-                        :data-source="tableRules"
-                        :custom-row="ruleCustomRow"
-                        :scroll="isMobile ? {} : { x: 1000 }"
-                        :pagination="false"
-                        style="margin-top: 10px;">
-                        <template slot="actions" slot-scope="text, row">
-                            <a-tooltip>
-                                <template slot="title">{{ i18n "pages.routingRules.dragToReorder" }}</template>
-                                <span class="rule-drag-handle" draggable="true"
-                                    @dragstart.stop="onRuleDragStart($event, row)"
-                                    @dragend="onRuleDragEnd">
-                                    <a-icon type="vertical-align-middle" style="font-size: 24px; cursor: move;" class="normal-icon"></a-icon>
-                                </span>
-                            </a-tooltip>
-                            <a-tooltip>
-                                <template slot="title">{{ i18n "edit" }}</template>
-                                <a-icon style="font-size: 24px; cursor: pointer;" class="normal-icon" type="edit" @click="editRule(row)"></a-icon>
-                            </a-tooltip>
-                            <a-tooltip>
-                                <template slot="title"><span style="color: #FF4D4F">{{ i18n "delete" }}</span></template>
-                                <a-popconfirm @confirm="deleteRule(row.id)"
-                                    title='{{ i18n "pages.routingRules.deleteConfirm" }}'
-                                    :overlay-class-name="themeSwitcher.currentTheme"
-                                    ok-text='{{ i18n "delete"}}' ok-type="danger" cancel-text='{{ i18n "cancel"}}'>
-                                    <a-icon slot="icon" type="question-circle-o" style="color: #e04141"></a-icon>
-                                    <a-icon style="font-size: 24px; cursor: pointer;" class="delete-icon" type="delete"></a-icon>
-                                </a-popconfirm>
-                            </a-tooltip>
-                        </template>
-                        <template slot="ruleTag" slot-scope="text, row">[[ row.tag ]]</template>
-                        <template slot="inbound" slot-scope="text, row">
-                            <a-popover :overlay-class-name="themeSwitcher.currentTheme">
-                                <template slot="content">
-                                    <p v-if="row.inboundTag">Inbound Tag: [[ row.inboundTag ]]</p>
-                                    <p v-if="row.user">User: [[ row.user ]]</p>
-                                </template>
-                                [[ [row.inboundTag, row.user].filter(Boolean).join('\n') ]]
-                            </a-popover>
-                        </template>
-                        <template slot="outbound" slot-scope="text, row">[[ row.outboundTag ]]</template>
-                        <template slot="balancer" slot-scope="text, row">[[ row.balancerTag ]]</template>
-                        <template slot="info" slot-scope="text, row">
-                            <a-popover placement="bottomRight" v-if="(row.source||row.sourcePort||row.network||row.protocol||row.attrs||row.ip||row.domain||row.port)"
-                                :overlay-class-name="themeSwitcher.currentTheme" trigger="click">
-                                <template slot="content">
-                                    <table cellpadding="2" style="max-width: 300px;">
-                                        <tr v-if="row.source"><td>Source</td><td>[[ row.source ]]</td></tr>
-                                        <tr v-if="row.ip"><td>IP</td><td>[[ row.ip ]]</td></tr>
-                                        <tr v-if="row.domain"><td>Domain</td><td>[[ row.domain ]]</td></tr>
-                                        <tr v-if="row.protocol"><td>Protocol</td><td>[[ row.protocol ]]</td></tr>
-                                    </table>
-                                </template>
-                                <a-button shape="round" size="small"><a-icon type="info"></a-icon></a-button>
-                            </a-popover>
-                        </template>
-                    </a-table>
-                </a-card>
-            </a-spin>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
+            <div class="sb-page has-side">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t"><h1 class="sb-h1">[[ "{{ i18n "sb.rulesN" }}".replace('{n}', dbRules.length) ]]</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "sb.rulesHint" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
+                        <div class="sb-btns">
+                            <a-dropdown :trigger="['click']"><button type="button" class="sb-btn"><svg class="sb-ic "><use href="#i-dots"/></svg>{{ i18n "sb.actions" }}</button><a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme"><a-menu-item key="import"><svg class="sb-ic "><use href="#i-dl"/></svg>{{ i18n "import" }}</a-menu-item><a-menu-item key="export"><svg class="sb-ic "><use href="#i-out"/></svg>{{ i18n "export" }}</a-menu-item></a-menu></a-dropdown>
+                            <button type="button" class="sb-btn" @click="addRule"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.xray.rules.add" }}</button>
+                            <button type="button" class="sb-btn is-main" :disabled="saveBtnDisable" @click="saveAll">{{ i18n "pages.xray.save" }}</button>
+                        </div>
+                    </div>
+                    <div v-if="routingMeta.script" class="sb-bar-note"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "pages.xray.scriptRulesNote" }}</span></div></div>
+                    <section class="rt" v-if="dbRules.length">
+                        <div class="rt-g rt-h"><span>{{ i18n "sb.rulesOrder" }}</span><span></span><span>{{ i18n "sb.outbound" }}</span></div>
+                        <div class="rt-g">
+                            <div>
+                                <div v-for="(r, i) in rows" :key="r.id" class="rt-row" :class="{ 'is-drag': dragRuleId === r.id, 'is-over': dragOverId === r.id && dragRuleId, 'is-hot': hot === r.id }" v-bind="{}" v-on="ruleCustomRow(r).on" @mouseenter="hot = r.id" @mouseleave="hot = null">
+                                    <div class="rt-card">
+                                        <span class="sb-ib rt-drag" draggable="true" title='{{ i18n "pages.routingRules.dragToReorder" }}' @dragstart.stop="onRuleDragStart($event, r)" @dragend="onRuleDragEnd"><svg class="sb-ic "><use href="#i-drag"/></svg></span>
+                                        <span class="rt-n sb-num">[[ i + 1 ]]</span><span class="rt-tag sb-cut" :title="r.tag">[[ r.tag || '—' ]]</span>
+                                        <span class="rt-what"><small>[[ r.what[0] ]]</small><span class="sb-cut" :title="r.what[1]">[[ r.what[1] ]]</span></span>
+                                        <span class="rt-to"><i class="sb-dot" :class="r.block ? 'is-bad' : 'is-ok'"></i>[[ r.to ]]</span>
+                                        <span class="rt-act">
+                                            <button type="button" class="sb-ib rt-move" :disabled="i === 0" aria-label='{{ i18n "sb.moveUp" }}' @click="moveRule(r.id, rows[i - 1].id)"><svg class="sb-ic" style="transform: rotate(180deg)"><use href="#i-down"/></svg></button>
+                                            <button type="button" class="sb-ib rt-move" :disabled="i === rows.length - 1" aria-label='{{ i18n "sb.moveDown" }}' @click="moveRule(r.id, rows[i + 1].id)"><svg class="sb-ic "><use href="#i-down"/></svg></button>
+                                            <button type="button" class="sb-ib" :aria-label="'{{ i18n "edit" }} ' + r.tag" @click="editRule(r)"><svg class="sb-ic "><use href="#i-edit"/></svg></button>
+                                            <a-popconfirm @confirm="deleteRule(r.id)" title='{{ i18n "pages.routingRules.deleteConfirm" }}' :overlay-class-name="themeSwitcher.currentTheme" ok-text='{{ i18n "delete" }}' ok-type="danger" cancel-text='{{ i18n "cancel" }}'><button type="button" class="sb-ib" :aria-label="'{{ i18n "delete" }} ' + r.tag"><svg class="sb-ic "><use href="#i-trash"/></svg></button></a-popconfirm>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <svg class="sb-wires" :style="{ height: rows.length * 66 + 'px' }" :view-box.camel="'0 0 100 ' + rows.length * 66" preserveAspectRatio="none" aria-hidden="true"><path v-for="(r, i) in rows" :key="r.id" v-if="hot !== r.id" class="is-dim" :d="wire((i + .5) * 66, outY(r.to))"/><path v-for="(r, i) in rows" :key="'h' + r.id" v-if="hot === r.id" :d="wire((i + .5) * 66, outY(r.to))"/></svg>
+                            <div class="rt-outs"><div v-for="o in outs" :key="o.name" class="sb-node" :class="{ 'is-sel': hot && rows.some(r => r.id === hot && r.to === o.name) }" :style="{ top: o.y + 'px' }"><b><i class="sb-dot" :class="o.block ? 'is-bad' : 'is-ok'"></i><span class="sb-cut" :title="o.name">[[ o.name ]]</span></b><small v-if="o.bal">{{ i18n "sb.balancer" }}</small></div></div>
+                        </div>
+                        <p class="sb-mute" style="margin: 14px 0 0; font-size: 13px">{{ i18n "sb.restGoes" }}</p>
+                    </section>
+                    <div v-else class="sb-empty"><span>{{ i18n "sb.noRules" }}</span><button type="button" class="sb-btn is-main" @click="addRule"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.xray.rules.add" }}</button></div>
+                </main>
+                <aside class="sb-side">
+                    <div class="sb-state-t"><h2 class="sb-h1">{{ i18n "sb.basicRouting" }}</h2><p>{{ i18n "sb.readyMade" }}</p></div>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.blockIps" }}<a-select mode="tags" v-model="blockedIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.IPsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.blockDomains" }}<a-select mode="tags" v-model="blockedDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.DomainsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 500">{{ i18n "sb.blockTorrent" }}<a-switch v-model="torrentSettings"></a-switch></label></div>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.directIps" }}<a-select mode="tags" v-model="directIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.IPsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.directDomains" }}<a-select mode="tags" v-model="directDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.DomainsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label></div>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.ipv4Routing" }}<a-select mode="tags" v-model="ipv4Domains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.ServicesOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select><span class="hint">{{ i18n "sb.ipv4Hint" }}</span></label><template v-if="WarpExist"><label class="sb-field">{{ i18n "sb.warpRouting" }}<a-select mode="tags" v-model="warpDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.ServicesOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select><span class="hint">{{ i18n "sb.warpHint" }}</span></label></template>
+                        <div v-else class="sb-field">{{ i18n "sb.warpRouting" }}<span class="hint">{{ i18n "pages.routingRules.warpOutboundMissing" }} <a href="{{ .base_path }}xui/outbounds" style="text-decoration: underline">{{ i18n "menu.outbounds" }}</a></span></div></div>
+                </aside>
+            </div>
         </a-layout-content>
     </a-layout>
 </a-layout>
@@ -264,28 +91,6 @@
 {{template "component/themeSwitcher" .}}
 <script src="{{ .base_path }}assets/js/model/dbroutingrule.js?{{ .cur_ver }}"></script>
 <script>
-    const rulesColumns = [
-        { title: '{{ i18n "pages.inbounds.operate" }}', align: 'center', width: 20, scopedSlots: { customRender: 'actions' } },
-        { title: '{{ i18n "pages.routingRules.ruleTag" }}', align: 'center', width: 20, scopedSlots: { customRender: 'ruleTag' } },
-        { title: '{{ i18n "pages.xray.rules.source"}}', children: [
-            { title: 'IP', dataIndex: "source", align: 'center', width: 20, ellipsis: true },
-            { title: 'Port', dataIndex: 'sourcePort', align: 'center', width: 10, ellipsis: true }]},
-        { title: '{{ i18n "pages.xray.rules.dest"}}', children: [
-            { title: 'IP', dataIndex: 'ip', align: 'center', width: 20, ellipsis: true },
-            { title: 'Domain', dataIndex: 'domain', align: 'center', width: 20, ellipsis: true },
-            { title: 'Port', dataIndex: 'port', align: 'center', width: 10, ellipsis: true }]},
-        { title: '{{ i18n "pages.xray.rules.inbound"}}', align: 'center', width: 40, scopedSlots: { customRender: 'inbound' } },
-        { title: '{{ i18n "pages.xray.rules.outbound"}}', align: 'center', width: 25, scopedSlots: { customRender: 'outbound' } },
-        { title: '{{ i18n "pages.xray.rules.balancer"}}', align: 'center', width: 20, scopedSlots: { customRender: 'balancer' } },
-        { title: '{{ i18n "pages.xray.rules.info"}}', align: 'center', width: 15, scopedSlots: { customRender: 'info' } },
-    ];
-    const rulesMobileColumns = [
-        { title: '{{ i18n "pages.inbounds.operate" }}', align: 'center', width: 110, scopedSlots: { customRender: 'actions' } },
-        { title: '{{ i18n "pages.routingRules.ruleTag" }}', align: 'center', scopedSlots: { customRender: 'ruleTag' } },
-        { title: '{{ i18n "pages.xray.rules.outbound"}}', align: 'center', scopedSlots: { customRender: 'outbound' } },
-        { title: '{{ i18n "pages.xray.rules.info"}}', align: 'center', scopedSlots: { customRender: 'info' } },
-    ];
-
     const routingRulesApp = new Vue({
         delimiters: ['[[', ']]'],
         el: '#app',
@@ -300,6 +105,7 @@
             outboundTags: [],
             outboundReverseTags: [],
             routingMeta: {},
+            hot: null,
             dragRuleId: null,
             dragOverId: null,
             nextTempId: -1,
@@ -334,6 +140,29 @@
             },
         },
         computed: {
+            // what each rule matches, in one line, and where it sends traffic
+            rows() {
+                const names = [['domain', '{{ i18n "sb.mDomain" }}'], ['ip', 'IP'], ['user', '{{ i18n "sb.mUser" }}'], ['inboundTag', '{{ i18n "sb.mInbound" }}'], ['protocol', '{{ i18n "sb.protocol" }}'], ['source', '{{ i18n "sb.mSource" }}'], ['port', '{{ i18n "sb.mPort" }}'], ['network', '{{ i18n "sb.mNetwork" }}'], ['attrs', 'Attrs'], ['sourcePort', '{{ i18n "sb.mPort" }}']];
+                const labels = {};
+                ['IPsOptions', 'DomainsOptions', 'ServicesOptions'].forEach(k => this.settingsData[k].forEach(o => { labels[o.value] = o.label; }));
+                return this.tableRules.map(r => {
+                    const on = names.filter(n => r[n[0]] && r[n[0]].length !== 0);
+                    const text = v => String(v).split(',').map(x => labels[x.trim()] || x.trim()).join(', ');
+                    const what = on.length ? [on[0][1], [text(r[on[0][0]]), ...on.slice(1).map(n => n[1] + ' ' + text(r[n[0]]))].join(' + ')] : ['', '{{ i18n "sb.mAll" }}'];
+                    const to = r.outboundTag || r.balancerTag || '—';
+                    return { ...r, what, to, bal: !r.outboundTag && !!r.balancerTag, block: ['blocked', 'block'].includes(to) };
+                });
+            },
+            outs() {
+                const l = [];
+                this.rows.forEach(r => { if (!l.some(o => o.name === r.to)) l.push({ name: r.to, bal: r.bal, block: r.block }); });
+                const h = this.rows.length * 66;
+                l.forEach(o => { const at = this.rows.map((r, i) => r.to === o.name ? (i + .5) * 66 : -1).filter(y => y >= 0); o.y = at.reduce((a, b) => a + b, 0) / at.length; });
+                l.sort((a, b) => a.y - b.y);
+                for (let i = 1; i < l.length; i++) l[i].y = Math.max(l[i].y, l[i - 1].y + 62);
+                for (let i = l.length - 1, max = h - 33; i >= 0; i--) { l[i].y = Math.min(l[i].y, max); max = l[i].y - 62; }
+                return l;
+            },
             tableRules() {
                 return this.dbRules.map(r => r.toTableRow());
             },
@@ -387,6 +216,8 @@
             },
         },
         methods: {
+            wire: (a, b) => SbDraw.wire(a, b),
+            outY(name) { const o = this.outs.find(x => x.name === name); return o ? o.y : 0; },
             loading(spinning = true) { this.spinning = spinning; },
             currentSnapshot() {
                 return JSON.stringify(this.dbRules.map(r => ({ tag: r.tag || '', rawJson: r.rawJson || '' })));

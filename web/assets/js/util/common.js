@@ -48,7 +48,7 @@ function formatSecond(second) {
         return (second / 3600).toFixed(0) + 'h';
     } else {
         day = Math.floor(second / 3600 / 24);
-        remain = ((second/3600) - (day*24)).toFixed(0);
+        remain = Math.floor(second / 3600 - day * 24); // never "17d 24h"
         return day + 'd' + (remain > 0 ? ' ' + remain + 'h' : '');
     }
 }

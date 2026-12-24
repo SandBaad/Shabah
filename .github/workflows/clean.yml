@@ -1,0 +1,39 @@
+name: Clean release files
+on:
+  push:
+    branches: [clean-releases]
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tag: ["1.6.0", "1.6.1", "1.6.2", "1.6.3", "1.6.4", "1.6.5", "1.6.6", "1.6.7", "1.7.0", "1.7.1", "1.7.2", "1.8.0", "1.8.1", "1.9.0", "1.10.0-dev.1", "1.10.0"]
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: "${{ matrix.tag }}"
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set -euo pipefail
+          mkdir old new
+          gh release download "$TAG" -D old
+          ls -la old
+          for f in old/*.tar.gz; do
+            n=$(basename "$f")
+            if [ -f "$f.sha256" ]; then (cd old && sha256sum -c "$n.sha256"); fi
+            c=$(python3 clean.py "$f" "new/$n")
+            echo "$n: $c changed"
+            [ "$c" -gt 0 ]
+            if [ -f "$f.sha256" ]; then (cd new && sha256sum "$n" > "$n.sha256"); fi
+          done
+          # the originals stay until every clean file of this release is ready
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" new/* --clobber; then exit 0; fi
+            sleep $((i * 15))
+          done
+          exit 1

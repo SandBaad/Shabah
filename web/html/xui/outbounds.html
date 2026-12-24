@@ -29,7 +29,7 @@
             <div class="sb-page" :class="{ 'has-side': cur }">
                 <main class="sb-main">
                     <div class="sb-state">
-                        <div class="sb-state-t"><h1 class="sb-h1">[[ "{{ i18n "sb.obCarrying" }}".replace('{n}', onlineOutbounds.length) ]]</h1><p>[[ failed ? "{{ i18n "sb.obFailed" }}".replace('{name}', failed.tag) : "{{ i18n "sb.obFine" }}" ]]</p></div>
+                        <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.outbounds" }}</h1><p>[[ failed ? "{{ i18n "sb.obFailed" }}".replace('{name}', failed.tag) : "{{ i18n "sb.obFine" }}" ]]</p></div>
                         <div class="sb-reads">
                             <div class="sb-read"><span>{{ i18n "sb.totalUsage" }}</span><b>[[ size(total.up + total.down)[0] ]]<small>[[ size(total.up + total.down)[1] ]]</small></b></div>
                             <div class="sb-read"><span>{{ i18n "menu.outbounds" }}</span><b>[[ dbOutbounds.length ]]</b></div>

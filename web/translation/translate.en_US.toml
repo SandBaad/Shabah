@@ -1381,3 +1381,5 @@
 "memberVersions" = "Versions come from the main panel."
 "routesWindow" = "live, last 60 s"
 "minmax" = "Min / max"
+"apiStart" = "Getting started"
+"apiAll" = "All endpoints"

@@ -18,104 +18,26 @@
 <script src="{{ .base_path }}assets/codemirror/fold/foldcode.js"></script>
 <script src="{{ .base_path }}assets/codemirror/fold/foldgutter.js"></script>
 <script src="{{ .base_path }}assets/codemirror/fold/brace-fold.js"></script>
-<style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-    }
-
-    @media (max-width: 768px) {
-        .ant-tabs-nav .ant-tabs-tab {
-            margin: 0;
-            padding: 12px .5rem;
-        }
-        .ant-table-thead > tr > th,
-        .ant-table-tbody > tr > td {
-            padding: 10px 0px;
-        }
-    }
-
-    .ant-tabs-bar {
-        font-weight: bold;
-        margin: 0;
-    }
-
-    .ant-list-item {
-        display: block;
-    }
-
-    .collapse-title {
-        color: inherit;
-        font-weight: bold;
-        font-size: 18px;
-        padding: 10px 20px;
-        border-bottom: 2px solid;
-    }
-
-    .collapse-title > i {
-        color: inherit;
-        font-size: 24px;
-    }
-</style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
-                    message='{{ i18n "secAlertTitle" }}'
-                    color="red"
-                    description='{{ i18n "secAlertSsl" }}'
-                    show-icon closable
-                    >
-                    </a-alert>
-                </transition>
-                <a-space direction="vertical">
-                    <a-card hoverable style="margin-bottom: .5rem;">
-                        <a-row>
-                            <a-col :xs="24" :sm="8" style="padding: 4px;">
-                                <a-space direction="horizontal">
-                                    <a-button type="primary" :disabled="saveBtnDisable" @click="updateXraySetting">{{ i18n "pages.xray.save" }}</a-button>
-                                    <a-button type="danger" :disabled="!saveBtnDisable" @click="restartXray">{{ i18n "pages.xray.restart" }}</a-button>
-                                    <a-popover v-if="restartResult"
-                                        :overlay-class-name="themeSwitcher.currentTheme">
-                                        <span slot="title" style="font-size: 12pt">Error in running xray-core</span>
-                                        <template slot="content">
-                                            <p style="max-width: 400px" v-for="line in restartResult.split('\n')">[[ line ]]</p>
-                                        </template>
-                                        <a-icon type="question-circle"></a-icon>
-                                    </a-popover>
-                                </a-space>
-                            </a-col>
-                            <a-col :xs="24" :sm="16">
-                                <template>
-                                    <div>
-                                        <a-back-top :target="() => document.getElementById('content-layout')" visibility-height="200">
-                                        </a-back-top>
-                                        <a-alert type="warning" style="float: right; width: fit-content"
-                                        message='{{ i18n "pages.xray.infoDesc" }}'
-                                        show-icon
-                                        >
-                                    </div>
-                                </template>
-                            </a-col>
-                        </a-row>
-                    </a-card>
-                    <a-tabs default-active-key="1" @change="(activeKey) => { this.changePage(activeKey); }">
-                        <a-tab-pane key="tpl-basic" tab='{{ i18n "pages.xray.basicTemplate"}}' style="padding-top: 20px;">
-                            <a-collapse>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
+            <div class="sb-set">
+                <div class="sb-state">
+                    <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.xray" }}</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "pages.xray.infoDesc" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
+                    <div class="sb-btns">
+                        <button type="button" class="sb-btn" :disabled="!saveBtnDisable" @click="restartXray"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.xray.restart" }}</button>
+                        <button type="button" class="sb-btn is-main" :disabled="saveBtnDisable" @click="updateXraySetting">{{ i18n "pages.xray.save" }}</button>
+                    </div>
+                </div>
+                <div v-if="restartResult" class="sb-bar-note"><div class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span class="sb-ltr" style="overflow-wrap: anywhere; min-width: 0; white-space: pre-line">[[ restartResult ]]</span></div></div>
+                <a-tabs default-active-key="tpl-basic" :animated="false" @change="(activeKey) => { this.changePage(activeKey); }">
+                        <a-tab-pane key="tpl-basic" tab='{{ i18n "pages.xray.basicTemplate"}}'>
+                            <a-collapse :default-active-key="['0','1','2','3','4','5','6','7','8','9']">
                                 <a-collapse-panel header='{{ i18n "pages.xray.generalConfigs"}}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
-                                            <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled" style="color: #FFA031"></a-icon>
-                                                {{ i18n "pages.xray.generalConfigsDesc" }}
-                                            </template>
-                                        </a-alert>
-                                    </a-row>
+                                    <p class="sb-gd">{{ i18n "pages.xray.generalConfigsDesc" }}</p>
                                     <a-list-item>
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
@@ -155,16 +77,9 @@
                                         message='{{ i18n "pages.xray.scriptRulesNote" }}'></a-alert>
                                 </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.xray.logConfigs" }}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
-                                            <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled" style="color: #FFA031"></a-icon>
-                                                {{ i18n "pages.xray.logConfigsDesc" }}
-                                            </template>
-                                        </a-alert>
-                                    </a-row>
-                                    <a-list-item>
-                                        <a-row style="padding: 10px 20px">
+                                    <p class="sb-gd">{{ i18n "pages.xray.logConfigsDesc" }}</p>
+                                    <a-list class="sb-flat">
+                                        <a-list-item><a-row>
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.xray.logLevel" }}'
                                                     description='{{ i18n "pages.xray.logLevelDesc" }}'>
@@ -177,8 +92,8 @@
                                                     </a-select>
                                                 </template>
                                             </a-col>
-                                        </a-row>
-                                        <a-row style="padding: 10px 20px">
+                                        </a-row></a-list-item>
+                                        <a-list-item><a-row>
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.xray.accessLog" }}'
                                                     description='{{ i18n "pages.xray.accessLogDesc" }}'>
@@ -192,8 +107,8 @@
                                                     </a-select>
                                                 </template>
                                             </a-col>
-                                        </a-row>
-                                        <a-row style="padding: 10px 20px">
+                                        </a-row></a-list-item>
+                                        <a-list-item><a-row>
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.xray.errorLog" }}'
                                                     description='{{ i18n "pages.xray.errorLogDesc" }}'>
@@ -207,8 +122,8 @@
                                                     </a-select>
                                                 </template>
                                             </a-col>
-                                        </a-row>
-                                        <a-row style="padding: 10px 20px">
+                                        </a-row></a-list-item>
+                                        <a-list-item><a-row>
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.xray.maskAddress" }}'
                                                     description='{{ i18n "pages.xray.maskAddressDesc" }}'>
@@ -223,31 +138,17 @@
                                                     </a-select>
                                                 </template>
                                             </a-col>
-                                        </a-row>
+                                        </a-row></a-list-item>
                                         <setting-list-item type="switch" title='{{ i18n "pages.xray.dnsLog"}}' desc='{{ i18n "pages.xray.dnsLogDesc"}}'
                                             v-model="dnslog"></setting-list-item>
-                                    </a-list-item>
+                                    </a-list>
                                 </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.xray.blockConfigs"}}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
-                                            <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled" style="color: #FFA031"></a-icon>
-                                                {{ i18n "pages.xray.blockConfigsDesc" }}
-                                            </template>
-                                        </a-alert>
-                                    </a-row>
+                                    <p class="sb-gd">{{ i18n "pages.xray.blockConfigsDesc" }}</p>
                                     <setting-list-item type="switch" title='{{ i18n "pages.xray.Family"}}' desc='{{ i18n "pages.xray.FamilyDesc"}}' v-model="familyProtectSettings"></setting-list-item>
                                 </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.xray.metrics.title"}}'>
-                                    <a-row :xs="24" :sm="24" :lg="12">
-                                        <a-alert type="warning" style="text-align: center;">
-                                            <template slot="message">
-                                                <a-icon type="exclamation-circle" theme="filled" style="color: #FFA031"></a-icon>
-                                                {{ i18n "pages.xray.metrics.desc" }}
-                                            </template>
-                                        </a-alert>
-                                    </a-row>
+                                    <p class="sb-gd">{{ i18n "pages.xray.metrics.desc" }}</p>
                                     <setting-list-item type="switch" title='{{ i18n "enable"}}' desc='{{ i18n "pages.xray.metrics.enableDesc"}}' v-model="metricsEnable"></setting-list-item>
                                     <template v-if="metricsEnable">
                                         <setting-list-item type="text" title='{{ i18n "address"}}' desc='{{ i18n "pages.xray.metrics.listenDesc"}}' v-model="metricsListen"></setting-list-item>
@@ -255,13 +156,13 @@
                                     </template>
                                 </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.settings.resetDefaultConfig"}}'>
-                                    <a-space direction="horizontal" style="padding: 0 20px">
+                                    <a-space direction="horizontal">
                                         <a-button type="danger" @click="resetXrayConfigToDefault">{{ i18n "pages.settings.resetDefaultConfig" }}</a-button>
                                     </a-space>
                                 </a-collapse-panel>
                             </a-collapse>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-balancer" tab='{{ i18n "pages.xray.Balancers"}}' style="padding-top: 20px;" force-render="true">
+                        <a-tab-pane key="tpl-balancer" tab='{{ i18n "pages.xray.Balancers"}}' force-render="true">
                             <a-button type="primary" icon="plus" @click="addBalancer()" style="margin-bottom: 10px;">{{ i18n "pages.xray.balancer.addBalancer"}}</a-button>
                             <a-table :columns="balancerColumns" bordered v-if="balancersData.length>0"
                             :row-key="r => r.key"
@@ -307,9 +208,9 @@
                                 <a-radio-button value="observatory" v-if="observatoryEnable">Observatory</a-radio-button>
                                 <a-radio-button value="burstObservatory" v-if="burstObservatoryEnable">Burst Observatory</a-radio-button>
                             </a-radio-group>
-                            <textarea style="position:absolute; left: -800px;" id="obsSetting"></textarea>
+                            <textarea style="display: none" id="obsSetting"></textarea>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-dns" tab='DNS' style="padding-top: 20px;" force-render="true">
+                        <a-tab-pane key="tpl-dns" tab='DNS' force-render="true">
                             <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.enable" }}' desc='{{ i18n "pages.xray.dns.enableDesc" }}' v-model="enableDNS"></setting-list-item>
                             <template v-if="enableDNS">
                                 <setting-list-item type="text" title='{{ i18n "pages.xray.dns.tag" }}' desc='{{ i18n "pages.xray.dns.tagDesc" }}' v-model="dnsTag"></setting-list-item>
@@ -379,11 +280,7 @@
                                     </template>
                                 </a-table>
                                 <a-divider>{{ i18n "pages.xray.dns.hosts" }}</a-divider>
-                                <a-row :xs="24" :sm="24" :lg="12">
-                                    <a-alert type="info" style="text-align: center; margin-bottom: 10px;">
-                                        <template slot="message">{{ i18n "pages.xray.dns.hostsDesc" }}</template>
-                                    </a-alert>
-                                </a-row>
+                                <p class="sb-gd">{{ i18n "pages.xray.dns.hostsDesc" }}</p>
                                 <a-button type="primary" icon="plus" @click="addDnsHost()" style="margin-bottom: 10px;">{{ i18n "pages.xray.dns.addHost" }}</a-button>
                                 <a-input-group compact v-for="(host, index) in dnsHostsArray" :key="index" style="margin-bottom: 8px; display: flex; max-width: 500px;">
                                     <a-input style="width: 45%;" v-model.trim="host.domain" @change="applyDnsHosts" placeholder="domain:example.com"></a-input>
@@ -419,7 +316,7 @@
                                 </a-table>
                             </template>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-geodata" tab='{{ i18n "pages.xray.geodata.title"}}' style="padding-top: 20px;" force-render="true">
+                        <a-tab-pane key="tpl-geodata" tab='{{ i18n "pages.xray.geodata.title"}}' force-render="true">
                             <setting-list-item type="switch" title='{{ i18n "pages.xray.geodata.enable" }}' desc='{{ i18n "pages.xray.geodata.enableDesc" }}' v-model="enableGeoData"></setting-list-item>
                             <template v-if="enableGeoData">
                                 <setting-list-item type="text" title='{{ i18n "pages.xray.geodata.cron" }}' desc='{{ i18n "pages.xray.geodata.cronDesc" }}' v-model="geodataCron"></setting-list-item>
@@ -465,13 +362,12 @@
                                 </a-table>
                             </template>
                         </a-tab-pane>
-                        <a-tab-pane key="tpl-advanced" tab='{{ i18n "pages.xray.advancedTemplate"}}' style="padding-top: 20px;" force-render="true">
+                        <a-tab-pane key="tpl-advanced" tab='{{ i18n "pages.xray.advancedTemplate"}}' force-render="true">
                             <a-list-item-meta title='{{ i18n "pages.xray.Template"}}' description='{{ i18n "pages.xray.TemplateDesc"}}'></a-list-item-meta>
-                            <textarea style="position:absolute; left: -800px;" id="xraySetting"></textarea>
+                            <textarea style="display: none" id="xraySetting"></textarea>
                         </a-tab-pane>
                     </a-tabs>
-                </a-space>
-            </a-spin>
+            </div>
         </a-layout-content>
     </a-layout>
 </a-layout>

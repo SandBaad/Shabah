@@ -2,18 +2,48 @@
 <html lang="{{ .lang }}">
 {{template "head" .}}
 <style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-        .ant-card-hoverable {
-            margin-inline: 0.3rem;
-        }
-    }
-
-
-    .ant-card-dark h2 {
-        color: hsla(0,0%,100%,.65);
+    .ov-map { padding: 14px 28px 18px; border-bottom: 1px solid var(--sb-line); }
+    .ov-grid { display: grid; grid-template-columns: 104px 44px minmax(130px, 168px) 36px minmax(220px, 1fr) 44px minmax(140px, 196px); }
+    .ov-head { font-size: 13px; color: var(--sb-mute); padding-bottom: 8px; }
+    .ov-head span:nth-child(3) { display: flex; justify-content: space-between; gap: 12px; }
+    .ov-col { position: relative; min-width: 0; }
+    .ov-col > * { position: absolute; inset-inline: 0; }
+    #app .ov-col > a { color: var(--sb-text); }
+    .ov-col .sb-node { transform: translateY(-50%); min-height: 64px; }
+    .ov-users { min-height: 100px !important; }
+    #app .ov-users b { font-size: 36px; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
+    .ov-direct::before { content: ''; position: absolute; inset-inline: 0; top: 50%; border-top: 1.5px solid var(--sb-accent); }
+    .ov-direct span { position: absolute; inset-inline-start: 12px; bottom: calc(50% + 6px); font-size: 13px; color: var(--sb-mute); }
+    .ov-net { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 196px; gap: 20px 52px; padding: 16px 28px 18px; }
+    .ov-net-l { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .ov-net-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+    .ov-net-h .r { margin-inline-start: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--sb-mute); }
+    .ov-boot { display: flex; flex-direction: column; }
+    .ov-boot h2 { min-height: 32px; padding-bottom: 8px; }
+    .ov-boot .sb-kv { flex: 1; border-top: 1px solid var(--sb-line); padding-top: 7px; font-size: 13px; }
+    .ov-boot .sb-kv b { font-size: 16px; direction: ltr; }
+    .ov-list { display: none; }
+    .ov-log { font-family: var(--sb-mono); font-size: 12px; line-height: 1.7; direction: ltr; text-align: left; }
+    .ov-log div { display: grid; grid-template-columns: 132px 62px minmax(0, 1fr); gap: 0 10px; padding: 5px 0; border-bottom: 1px solid var(--sb-line); overflow-wrap: anywhere; }
+    .ov-ver { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: 0; border-bottom: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 500 14px var(--tm-font); cursor: pointer; direction: ltr; }
+    .ov-ver i { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--sb-field); border-radius: 50%; }
+    .ov-ver[aria-checked=true] i { border: 5px solid var(--sb-accent); }
+    .ov-ver span { margin-left: auto; font-size: 13px; color: var(--sb-mute); font-weight: 400; }
+    @media (max-width: 860px) {
+        .ov-map { padding: 0; }
+        .ov-grid, .ov-head { display: none; }
+        .ov-list { display: block; }
+        .ov-r { padding: 13px 18px 12px; border-bottom: 1px solid var(--sb-line); display: flex; flex-direction: column; gap: 8px; }
+        .ov-r:last-child { border-bottom: 0; }
+        .ov-r > div:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .ov-r > div:first-child b { font-weight: 600; font-size: 15px; }
+        .ov-r > div:first-child i { flex: 0 0 20px; height: 1.5px; background: var(--sb-accent); }
+        .ov-r > div:first-child em { margin-inline-start: auto; font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; }
+        .ov-r .sb-trace { height: 40px; min-height: 40px; flex: none; }
+        .ov-r .n { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+        .ov-net { grid-template-columns: minmax(0, 1fr); padding: 16px 18px; }
+        .ov-net .sb-chart { min-height: 190px; }
+        .ov-boot .sb-kv { padding: 8px 0; }
     }
 </style>
 <body>
@@ -21,252 +51,184 @@
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="200" :tip="loadingTip"/>
-            <transition name="list" appear>
-                <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
-                message='{{ i18n "secAlertTitle" }}'
-                color="red"
-                description='{{ i18n "secAlertSsl" }}'
-                show-icon closable
-                >
-                </a-alert>
-            </transition>
-            <transition name="list" appear>
-            <div class="tm-wg">
-                <!-- network: live chart -->
-                <section class="tm-w tm-net">
-                    <header class="tm-w-head">
-                        <span class="tm-w-title"><span class="tm-live"><i></i></span>Network</span>
-                        <div class="tm-seg" role="tablist" aria-label="Range">
-                            <button type="button" v-for="r in [{k:30,l:'1m'},{k:150,l:'5m'}]" :key="r.k"
-                                    :class="{ 'is-on': chartRange === r.k }" @click="chartRange = r.k">[[ r.l ]]</button>
+            <a-spin :spinning="spinning" :delay="200" :tip="loadingTip"></a-spin>
+            <div class="sb-page has-side">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t">
+                            <h1 class="sb-h1" :class="headline.cls">[[ headline.text ]]</h1>
+                            <p>[[ headline.sub ]]</p>
                         </div>
-                    </header>
-                    <div class="tm-net-now">
-                        <a-tooltip title='{{ i18n "pages.index.downSpeed" }}'>
-                            <div class="tm-net-val">
-                                <span class="tm-net-key"><i class="is-down"></i>Down</span>
-                                <strong>[[ speedParts(status.netIO.down)[0] ]]<small>[[ speedParts(status.netIO.down)[1] ]]/s</small></strong>
+                        <div class="sb-reads">
+                            <div class="sb-read"><span>{{ i18n "sb.download" }}</span><b>[[ speedParts(status.netIO.down)[0] ]]<small>[[ speedParts(status.netIO.down)[1].trim() ]]/s</small></b></div>
+                            <div class="sb-read"><span>{{ i18n "sb.upload" }}</span><b>[[ speedParts(status.netIO.up)[0] ]]<small>[[ speedParts(status.netIO.up)[1].trim() ]]/s</small></b></div>
+                            <div class="sb-read"><span>{{ i18n "sb.connections" }}</span><b>[[ status.tcpCount + status.udpCount ]]</b></div>
+                        </div>
+                    </div>
+
+                    <section class="ov-map" aria-label="{{ i18n "pages.nodes.routes" }}">
+                        <div class="ov-grid ov-head">
+                            <span style="grid-column: 1 / 3">{{ i18n "sb.users" }}</span><span style="grid-column: 3 / 5">{{ i18n "sb.entry" }}</span>
+                            <span style="grid-column: 5 / 7">[[ map.rows.length > 1 ? "{{ i18n "sb.privateTunnel" }}" : "{{ i18n "sb.path" }}" ]]<em v-if="map.rows.length > 1" style="font-style: normal; padding-inline-end: 44px">{{ i18n "sb.pingWindow" }}</em></span><span>{{ i18n "sb.exit" }}</span>
+                        </div>
+                        <div class="ov-grid" :style="{ height: map.h + 'px' }">
+                            <div class="ov-col">
+                                <a class="sb-node ov-users" href="{{ .base_path }}xui/inbounds" style="top: 50%"><b class="sb-num">[[ people.online ]]</b><small>[[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</small></a>
                             </div>
-                        </a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.upSpeed" }}'>
-                            <div class="tm-net-val is-up">
-                                <span class="tm-net-key"><i class="is-up"></i>Up</span>
-                                <strong>[[ speedParts(status.netIO.up)[0] ]]<small>[[ speedParts(status.netIO.up)[1] ]]/s</small></strong>
+                            <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="e in map.entries" :key="e.key" :d="wire(map.h / 2, e.y)" :class="{ 'is-bad': e.bad }"/></svg>
+                            <div class="ov-col">
+                                <component :is="e.direct ? 'div' : 'a'" v-for="e in map.entries" :key="e.key" :href="e.direct ? null : '{{ .base_path }}xui/nodes'" class="sb-node" :style="{ top: e.y + 'px' }">
+                                    <b><i class="sb-dot" :class="e.dot"></i><span class="sb-cut">[[ e.name ]]</span></b><span class="sb-cut">[[ e.role ]]</span><small v-if="e.meta" class="sb-cut">[[ e.meta ]]</small>
+                                </component>
                             </div>
-                        </a-tooltip>
-                        <div class="tm-net-peak">peak<b>[[ sizeFormat(netChart.peak) ]]/s</b></div>
-                    </div>
-                    <div class="tm-chart">
-                        <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
-                            <defs>
-                                <linearGradient id="tmFill" x1="0" x2="0" y1="0" y2="1">
-                                    <stop offset="0" stop-color="currentColor" stop-opacity=".16"/>
-                                    <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-                                </linearGradient>
-                            </defs>
-                            <line v-for="y in [25,50,75]" :key="y" x1="0" x2="300" :y1="y" :y2="y" class="tm-grid"/>
-                            <path :d="netChart.downArea" class="tm-area"/>
-                            <path :d="netChart.down" class="tm-line"/>
-                            <path :d="netChart.up" class="tm-line is-up"/>
-                        </svg>
-                        <span class="tm-chart-dot" :style="{ top: netChart.lastY + '%' }"></span>
-                    </div>
-                    <footer class="tm-net-foot">
-                        <a-tooltip title='{{ i18n "pages.index.totalReceive" }}'><div><span>Total in</span><b>[[ sizeFormat(status.netTraffic.recv) ]]</b></div></a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.totalSent" }}'><div><span>Total out</span><b>[[ sizeFormat(status.netTraffic.sent) ]]</b></div></a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.connectionTcpCountDesc" }}'><div><span>TCP</span><b>[[ status.tcpCount ]]</b></div></a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.connectionUdpCountDesc" }}'><div><span>UDP</span><b>[[ status.udpCount ]]</b></div></a-tooltip>
-                    </footer>
-                </section>
-
-                <!-- resources: rings -->
-                <section class="tm-w tm-res">
-                    <header class="tm-w-head">
-                        <span class="tm-w-title">Resources</span>
-                        <a-tooltip title='{{ i18n "pages.index.systemLoadDesc" }}'>
-                            <span class="tm-pill-soft">load [[ status.loads[0] ]]</span>
-                        </a-tooltip>
-                    </header>
-                    <div class="tm-res-body">
-                        <div class="tm-rings">
-                            <svg viewBox="0 0 160 160" aria-hidden="true">
-                                <g v-for="(r, i) in rings" :key="r.key">
-                                    <circle cx="80" cy="80" :r="r.radius" class="tm-ring-track"/>
-                                    <circle cx="80" cy="80" :r="r.radius" class="tm-ring" :class="'is-' + r.level + ' is-r' + i"
-                                            :stroke-dasharray="r.dash" transform="rotate(-90 80 80)"/>
-                                </g>
-                            </svg>
-                            <div class="tm-rings-center"><b>[[ Math.round(status.cpu.percent) ]]%</b><span>CPU</span></div>
+                            <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="r in map.rows" :key="r.key" :d="wire(r.ey, r.y)" :class="r.wire"/></svg>
+                            <div class="ov-col">
+                                <template v-for="r in map.rows">
+                                    <div v-if="r.direct" :key="r.key" class="ov-direct" :style="{ top: r.y - map.row / 2 + 'px', height: map.row + 'px' }"><span>[[ map.rows.length > 1 ? "{{ i18n "sb.directHint" }}" : "{{ i18n "sb.directHintSingle" }}" ]]</span></div>
+                                    <div v-else :key="r.key" class="sb-strip" :style="{ top: r.y - map.row / 2 + 6 + 'px', height: map.row - 12 + 'px' }">
+                                        <div class="sb-strip-h"><span>
+                                            <span class="sb-m" v-if="r.ping != null">{{ i18n "pages.nodes.ping" }} <b>[[ r.ping ]]<small>ms</small></b></span>
+                                            <span class="sb-m" v-if="r.loss != null">{{ i18n "sb.loss" }} <b :class="{ 'is-bad-t': r.loss > 0 }">[[ r.loss ]]<small>%</small></b></span>
+                                            <span class="sb-m" v-if="r.jitter != null">{{ i18n "pages.nodes.jitter" }} <b>[[ r.jitter ]]<small>ms</small></b></span>
+                                            <span class="sb-m" v-if="r.active != null">{{ i18n "sb.connections" }} <b>[[ r.active ]]</b></span>
+                                        </span><b class="sb-cap" :class="r.gcls">[[ r.grade ]]</b></div>
+                                        <div class="sb-trace" :class="{ 'is-idle': r.idle }"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="5" y2="5"/><line x1="0" x2="100" y1="20" y2="20"/><line x1="0" x2="100" y1="35" y2="35"/><path :d="r.trace.d"/><line v-for="(x, i) in r.trace.lost" :key="i" class="lost" :x1="x" :x2="x" y1="2" y2="38"/></svg></div>
+                                    </div>
+                                </template>
+                            </div>
+                            <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="r in map.rows" :key="r.key" :d="wire(r.y, r.xy)" :class="r.wire"/></svg>
+                            <div class="ov-col">
+                                <a v-for="e in map.exits" :key="e.key" href="{{ .base_path }}xui/nodes" class="sb-node" :class="{ 'is-sel': e.self }" :style="{ top: e.y + 'px' }">
+                                    <b><i class="sb-dot" :class="e.dot"></i><span class="sb-cut">[[ e.name ]]</span></b><span class="sb-cut">[[ e.role ]]</span><small v-if="e.meta" class="sb-cut">[[ e.meta ]]</small>
+                                </a>
+                            </div>
                         </div>
-                        <ul class="tm-legend">
-                            <li v-for="(r, i) in rings" :key="r.key" :class="'is-' + r.level">
-                                <i :class="'is-r' + i"></i>
-                                <b>[[ Math.round(r.pct) ]]%</b>
-                                <span><em>[[ r.label ]]</em>[[ r.detail ]]</span>
-                            </li>
-                        </ul>
-                    </div>
-                </section>
-
-                <!-- xray -->
-                <section class="tm-w tm-xray">
-                    <header class="tm-w-head">
-                        <span class="tm-badge"><a-icon type="api"></a-icon></span>
-                        <div class="tm-w-stack">
-                            <span class="tm-w-title">Xray core</span>
-                            <span class="tm-state" :class="'is-' + status.xray.color"><i></i>[[ status.xray.state ]]</span>
-                        </div>
-                        <a-popover v-if="status.xray.state === State.Error" :overlay-class-name="themeSwitcher.currentTheme">
-                            <span slot="title" style="font-size: 12pt">An error occurred while running Xray
-                                <a-tag color="purple" style="cursor: pointer; float: right;" @click="openLogs()">{{ i18n "pages.index.logs" }}</a-tag>
-                            </span>
-                            <template slot="content">
-                                <p style="max-width: 400px" v-for="line in status.xray.errorMsg.split('\n')">[[ line ]]</p>
-                            </template>
-                            <a-icon type="exclamation-circle" class="tm-err"></a-icon>
-                        </a-popover>
-                    </header>
-                    <div class="tm-chips">
-                        <a-tooltip title='{{ i18n "pages.index.xraySwitch" }}'>
-                            <button type="button" class="tm-chip is-ink" @click="openSelectV2rayVersion">v[[ status.xray.version ]] <a-icon type="swap"></a-icon></button>
-                        </a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.xrayoperationHoursDesc" }}'>
-                            <span class="tm-chip"><a-icon type="clock-circle"></a-icon>[[ formatSecond(status.appStats.uptime) ]]</span>
-                        </a-tooltip>
-                        <span class="tm-chip"><a-icon type="database"></a-icon>[[ sizeFormat(status.appStats.mem) ]]</span>
-                    </div>
-                    <div class="tm-btns">
-                        <button type="button" class="tm-btn" @click="restartXrayService"><a-icon type="reload"></a-icon>{{ i18n "pages.index.restartXray" }}</button>
-                        <button type="button" class="tm-btn is-danger" @click="stopXrayService"><a-icon type="poweroff"></a-icon>{{ i18n "pages.index.stopXray" }}</button>
-                    </div>
-                </section>
-
-                <!-- server -->
-                <section class="tm-w tm-server">
-                    <header class="tm-w-head">
-                        <span class="tm-badge is-soft"><a-icon type="cloud-server"></a-icon></span>
-                        <div class="tm-w-stack">
-                            <span class="tm-w-title">{{ i18n "pages.index.serverInfo" }}</span>
-                            <a-tooltip title='{{ i18n "pages.index.hostname" }}'>
-                                <span class="tm-host">[[ status.hostInfo.hostname ]]</span>
-                            </a-tooltip>
-                        </div>
-                    </header>
-                    <div class="tm-chips">
-                        <a-tooltip v-if="status.hostInfo.ipv4" :title="status.hostInfo.ipv4"><span class="tm-chip"><i class="tm-ok"></i>IPv4</span></a-tooltip>
-                        <a-tooltip v-if="status.hostInfo.ipv6" :title="status.hostInfo.ipv6"><span class="tm-chip"><i class="tm-ok"></i>IPv6</span></a-tooltip>
-                        <a-tooltip title='{{ i18n "pages.index.operationHoursDesc" }}'>
-                            <span class="tm-chip"><a-icon type="clock-circle"></a-icon>OS [[ formatSecond(status.uptime) ]]</span>
-                        </a-tooltip>
-                    </div>
-                    <div class="tm-loads">
-                        <a-tooltip title='{{ i18n "pages.index.systemLoadDesc" }}'>
-                            <div class="tm-load-bars">
-                                <div v-for="(l, i) in status.loads" :key="i">
-                                    <i :style="{ height: Math.max(8, Math.min(100, l / Math.max(1, status.cpuCount) * 100)) + '%' }"></i>
-                                    <span>[[ ['1m','5m','15m'][i] ]]</span>
+                        <div class="ov-list">
+                            <div class="ov-r">
+                                <div><span class="sb-dot is-ok"></span><b>{{ i18n "sb.directRow" }}</b><i></i><b class="sb-cut">[[ selfName ]]</b><em>[[ people.online ]] [[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</em></div>
+                            </div>
+                            <div class="ov-r" v-for="r in map.rows.filter(r => !r.direct)" :key="'m' + r.key">
+                                <div><b class="sb-cut">[[ r.from ]]</b><i></i><b class="sb-cut">[[ r.to ]]</b><em class="sb-cap" :class="r.gcls">[[ r.grade ]]</em></div>
+                                <div class="sb-trace" :class="{ 'is-idle': r.idle }" v-if="r.trace.d"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="5" y2="5"/><line x1="0" x2="100" y1="35" y2="35"/><path :d="r.trace.d"/><line v-for="(x, i) in r.trace.lost" :key="i" class="lost" :x1="x" :x2="x" y1="2" y2="38"/></svg></div>
+                                <div class="n">
+                                    <span class="sb-m" v-if="r.ping != null">{{ i18n "pages.nodes.ping" }} <b>[[ r.ping ]]<small>ms</small></b></span>
+                                    <span class="sb-m" v-if="r.loss != null">{{ i18n "sb.loss" }} <b :class="{ 'is-bad-t': r.loss > 0 }">[[ r.loss ]]<small>%</small></b></span>
+                                    <span class="sb-m" v-if="r.jitter != null">{{ i18n "pages.nodes.jitter" }} <b>[[ r.jitter ]]<small>ms</small></b></span>
                                 </div>
                             </div>
-                        </a-tooltip>
-                        <div class="tm-load-txt"><span>{{ i18n "pages.index.systemLoad" }}</span><b>[[ status.loads[0] ]] · [[ status.loads[1] ]] · [[ status.loads[2] ]]</b></div>
-                    </div>
-                </section>
+                        </div>
+                    </section>
 
-                <!-- shortcuts -->
-                <section class="tm-w tm-quick">
-                    <header class="tm-w-head"><span class="tm-w-title">Shortcuts</span></header>
-                    <div class="tm-apps">
-                        <button type="button" class="tm-app" @click="openLogs()"><i><a-icon type="file-text"></a-icon></i><span>{{ i18n "pages.index.logs" }}</span></button>
-                        <button type="button" class="tm-app" @click="openConfig"><i><a-icon type="code"></a-icon></i><span>{{ i18n "pages.index.config" }}</span></button>
-                        <button type="button" class="tm-app" @click="openBackup"><i><a-icon type="cloud-sync"></a-icon></i><span>{{ i18n "pages.index.backup" }}</span></button>
-                        <a class="tm-app" href="https://github.com/SandBaad/Shabah/releases" target="_blank" rel="noopener"><i><a-icon type="tag"></a-icon></i><span>v{{ .cur_ver }}</span></a>
+                    <section class="ov-net">
+                        <div class="ov-net-l">
+                            <div class="ov-net-h">
+                                <h2 class="sb-h2">{{ i18n "sb.throughput" }}</h2>
+                                <span class="sb-key"><i></i>{{ i18n "sb.download" }}</span><span class="sb-key"><i class="up"></i>{{ i18n "sb.upload" }}</span>
+                                <span class="r"><span class="sb-ltr">[[ net.unit ]]/s</span>
+                                    <span class="sb-seg is-small" role="group"><button type="button" v-for="r in [{ k: 30, l: '\u20661 m\u2069' }, { k: 150, l: '\u20665 m\u2069' }]" :key="r.k" :class="{ 'is-on': chartRange === r.k }" @click="chartRange = r.k">[[ r.l ]]</button></span></span>
+                            </div>
+                            <div class="sb-chart">
+                                <span class="y" v-for="(t, i) in net.ticks" :key="i" :style="{ top: i * 25 + '%' }">[[ t ]]</span>
+                                <div class="plot">
+                                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                        <line v-for="y in [0, 25, 50, 75, 100]" :key="y" x1="0" x2="100" :y1="y" :y2="y"/>
+                                        <path class="a" :d="net.area"/><path class="l up" :d="net.up"/><path class="l" :d="net.down"/>
+                                    </svg>
+                                    <template v-if="net.peak"><span class="peak" :style="{ left: net.peak.x + '%', top: net.peak.y + '%' }"></span>
+                                    <span class="peak-t" :style="net.peak.x < 70 ? { left: 'calc(' + net.peak.x + '% + 9px)', top: net.peak.y + '%' } : { right: 'calc(' + (100 - net.peak.x) + '% + 9px)', top: net.peak.y + '%' }">{{ i18n "sb.peak" }} [[ net.peak.v ]]</span></template>
+                                </div>
+                            </div>
+                            <div class="sb-axis"><span>[[ "{{ i18n "sb.agoS" }}".replace('{n}', chartRange * 2) ]]</span><span>[[ chartRange * 3 / 2 ]]</span><span>[[ chartRange ]]</span><span>[[ chartRange / 2 ]]</span><span>{{ i18n "sb.now" }}</span></div>
+                        </div>
+                        <div class="ov-boot">
+                            <h2 class="sb-h2">{{ i18n "sb.sinceBoot" }}</h2>
+                            <div class="sb-kv"><span>{{ i18n "sb.received" }}</span><b class="sb-ltr">[[ sizeFormat(status.netTraffic.recv) ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "sb.sent" }}</span><b class="sb-ltr">[[ sizeFormat(status.netTraffic.sent) ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "sb.uptime" }}</span><b class="sb-ltr">[[ formatSecond(status.uptime) ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "sb.tcpOpen" }}</span><b>[[ status.tcpCount ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "sb.udpOpen" }}</span><b>[[ status.udpCount ]]</b></div>
+                        </div>
+                    </section>
+                </main>
+
+                <aside class="sb-side">
+                    <div class="sb-state-t"><h2 class="sb-h1">[[ selfName ]]</h2><p class="sb-cut">[[ selfRole ]]</p></div>
+                    <div class="sb-sec">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+                            <b style="display: inline-flex; align-items: center; gap: 9px; font-weight: 600"><i class="sb-dot" :class="xrayDot"></i>[[ xrayText ]]</b>
+                            <button type="button" class="sb-btn is-bare sb-ltr" style="min-height: 32px" title='{{ i18n "pages.index.xraySwitch" }}' @click="openSelectV2rayVersion">v[[ status.xray.version ]]<svg class="sb-ic "><use href="#i-swap"/></svg></button>
+                        </div>
+                        <div v-if="status.xray.state === State.Error" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span class="sb-ltr" style="overflow-wrap: anywhere; min-width: 0">[[ status.xray.errorMsg ]]</span></div>
+                        <div v-if="roll && roll.target" class="sb-alert" :class="{ 'is-bad': roll.paused }"><a-icon v-if="!roll.paused" type="loading" style="margin-top: 4px"></a-icon><svg v-else><use href="#i-warn"/></svg><span>[[ "{{ i18n "sb.rollingOut" }}".replace('{v}', roll.target) ]]<br><a href="{{ .base_path }}xui/nodes" style="text-decoration: underline">{{ i18n "menu.nodes" }}</a></span></div>
+                        <div class="sb-btns" style="flex-wrap: nowrap">
+                            <button type="button" class="sb-btn is-grow" @click="restartXrayService"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.index.restartXray" }}</button>
+                            <button type="button" class="sb-btn is-grow is-bad" @click="stopXrayService"><svg class="sb-ic "><use href="#i-stop"/></svg>{{ i18n "pages.index.stopXray" }}</button>
+                        </div>
                     </div>
-                </section>
+                    <div class="sb-sec" style="gap: 17px">
+                        <div class="sb-gauge" v-for="g in gauges" :key="g.key" :class="'is-' + g.level">
+                            <div class="sb-gauge-h"><b>[[ g.label ]]</b><span>[[ g.detail ]]</span><strong>[[ Math.round(g.pct) ]]<small>%</small></strong></div>
+                            <div class="sb-gauge-b"><i :style="{ width: Math.min(100, g.pct) + '%' }"></i><u v-for="t in [0, 25, 50, 75]" :key="t" :style="{ insetInlineStart: t + '%' }"></u><u class="w" style="inset-inline-start: 80%"></u><u class="b" style="inset-inline-start: 90%"></u></div>
+                        </div>
+                    </div>
+                    <div class="sb-sec is-tight">
+                        <div class="sb-kv"><span>{{ i18n "sb.load" }}</span><b class="sb-ltr sb-num">[[ status.loads.join('  ') ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.xrayUptime" }}</span><b class="sb-ltr">[[ formatSecond(status.appStats.uptime) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.xrayMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.mem) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "pages.index.hostname" }}</span><b class="sb-ltr">[[ status.hostInfo.hostname ]]</b></div>
+                        <div class="sb-kv" v-if="status.hostInfo.ipv4"><span>IPv4</span><b class="sb-ltr">[[ status.hostInfo.ipv4 ]]</b></div>
+                        <div class="sb-kv" v-if="status.hostInfo.ipv6"><span>IPv6</span><b class="sb-ltr">[[ status.hostInfo.ipv6 ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.panelVersion" }}</span><a class="sb-ltr" href="https://github.com/SandBaad/Shabah/releases" target="_blank" rel="noopener">v{{ .cur_ver }}</a></div>
+                    </div>
+                    <div class="sb-sec" v-if="showAlert"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.noTls" }}</span></div></div>
+                    <div class="sb-sec sb-foot" style="flex-flow: row wrap; justify-content: space-between; gap: 0 12px; padding-top: 8px">
+                        <button type="button" class="sb-btn is-bare" @click="openLogs()"><svg class="sb-ic "><use href="#i-log"/></svg>{{ i18n "pages.index.logs" }}</button>
+                        <button type="button" class="sb-btn is-bare" @click="openConfig"><svg class="sb-ic "><use href="#i-cfg"/></svg>{{ i18n "pages.index.config" }}</button>
+                        <button type="button" class="sb-btn is-bare" @click="openBackup"><svg class="sb-ic "><use href="#i-bak"/></svg>{{ i18n "sb.backup" }}</button>
+                    </div>
+                </aside>
             </div>
-            </transition>
         </a-layout-content>
     </a-layout>
 
-    <a-modal id="version-modal" v-model="versionModal.visible" title='{{ i18n "pages.index.xraySwitch" }}'
-             :closable="true" @ok="() => versionModal.visible = false"
-             :class="themeSwitcher.currentTheme"
-             footer="">
-        <a-alert type="warning" style="margin-bottom: 12px; width: fit-content"
-        :message='`{{ i18n "pages.index.xraySwitchClick" }}\n{{ i18n "pages.index.xraySwitchClickDesk" }}`'
-        show-icon
-        ></a-alert>
-        <template v-for="version, index in versionModal.versions">
-            <a-tag :color="index % 2 == 0 ? 'purple' : 'blue'"
-                   style="margin: 10px" @click="switchV2rayVersion(version)">
-                [[ version ]]
-            </a-tag>
+    <a-modal id="version-modal" v-model="versionModal.visible" title='{{ i18n "pages.index.xraySwitch" }}' :class="themeSwitcher.currentTheme" :footer="roll && roll.member ? null : undefined">
+        <div v-if="roll && roll.member" class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.xrayFollowsMain" }}</span></div>
+        <template v-else>
+            <p class="sb-mute" style="margin: 0 0 6px">{{ i18n "sb.xraySafe" }}</p>
+            <p v-if="roll && roll.nodes.length > 1" class="sb-mute" style="margin: 0 0 6px">{{ i18n "sb.xrayAllServers" }}</p>
+            <div role="radiogroup" style="border-top: 1px solid var(--sb-line); margin-top: 14px">
+                <button type="button" class="ov-ver" role="radio" v-for="v in versionModal.versions" :key="v" :aria-checked="v === versionModal.pick ? 'true' : 'false'" @click="versionModal.pick = v"><i></i>[[ v ]]<span v-if="v === 'v' + status.xray.version">{{ i18n "sb.running" }}</span></button>
+            </div>
+        </template>
+        <template slot="footer">
+            <a-button type="primary" :disabled="!versionModal.pick || versionModal.pick === 'v' + status.xray.version" @click="switchV2rayVersion(versionModal.pick)">[[ "{{ i18n "sb.switchTo" }}".replace('{v}', versionModal.pick || '…') ]]</a-button>
+            <a-button @click="versionModal.hide()">{{ i18n "cancel" }}</a-button>
         </template>
     </a-modal>
 
-    <a-modal id="log-modal" v-model="logModal.visible"
-             :closable="true" @cancel="() => logModal.visible = false"
-             :class="themeSwitcher.currentTheme"
-             width="800px" footer="">
-        <template slot="title">
-            {{ i18n "pages.index.logs" }}
-            <a-icon :spin="logModal.loading"
-                    type="sync"
-                    style="vertical-align: middle; margin-left: 10px;"
-                    :disabled="logModal.loading"
-                    aria-label='{{ i18n "a11y.refresh" }}'
-                    @click="openLogs()">
-            </a-icon>
-        </template>
-        <a-form layout="inline">
-            <a-form-item>
-                <a-input-group compact>
-                    <a-select v-model="logModal.rows" style="width:70px;"
-                    @change="openLogs()" :dropdown-class-name="themeSwitcher.currentTheme">
-                        <a-select-option value="10">10</a-select-option>
-                        <a-select-option value="20">20</a-select-option>
-                        <a-select-option value="50">50</a-select-option>
-                        <a-select-option value="100">100</a-select-option>
-                        <a-select-option value="500">500</a-select-option>
-                    </a-select>
-                    <a-select v-model="logModal.level" style="width:100px;"
-                    @change="openLogs()" :dropdown-class-name="themeSwitcher.currentTheme">
-                        <a-select-option value="debug">Debug</a-select-option>
-                        <a-select-option value="info">Info</a-select-option>
-                        <a-select-option value="warning">Warning</a-select-option>
-                        <a-select-option value="err">Error</a-select-option>
-                    </a-select>
-                </a-input-group>
-            </a-form-item>
-            <a-form-item>
-                <a-checkbox v-model="logModal.syslog" @change="openLogs()">SysLog</a-checkbox>
-            </a-form-item>
-            <a-form-item style="float: right;">
-                <a-button type="primary" icon="download"
-                :href="'data:application/text;charset=utf-8,' + encodeURIComponent(logModal.logs?.join('\n'))" download="x-ui.log">
-                </a-button>
-            </a-form-item>
-        </a-form>
-        <div class="ant-input log-view" dir="ltr" style="height: auto; max-height: 500px; overflow: auto;" v-html="logModal.formattedLogs"></div>
+    <a-modal id="log-modal" v-model="logModal.visible" title='{{ i18n "pages.index.logs" }}' :class="themeSwitcher.currentTheme" footer="">
+        <div class="sb-btns" style="margin-bottom: 14px">
+            <a-select v-model="logModal.rows" style="width: 112px" @change="openLogs()" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option v-for="n in [10, 20, 50, 100, 500]" :key="n" :value="n">[[ "{{ i18n "sb.rowsN" }}".replace('{n}', n) ]]</a-select-option>
+            </a-select>
+            <span class="sb-seg" role="group"><button type="button" v-for="l in ['debug', 'info', 'warning', 'err']" :key="l" :class="{ 'is-on': logModal.level === l }" @click="logModal.level = l; openLogs()">[[ { debug: 'Debug', info: 'Info', warning: 'Warning', err: 'Error' }[l] ]]</button></span>
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px">SysLog <a-switch v-model="logModal.syslog" @change="openLogs()"></a-switch></label>
+            <span style="margin-inline-start: auto; display: flex">
+                <button type="button" class="sb-ib" aria-label="{{ i18n "sb.refresh" }}" @click="openLogs()"><svg class="sb-ic "><use href="#i-re"/></svg></button>
+                <a class="sb-ib" aria-label='{{ i18n "a11y.download" }}' :href="'data:application/text;charset=utf-8,' + encodeURIComponent((logModal.logs || []).join('\n'))" download="shabah.log"><svg class="sb-ic "><use href="#i-dl"/></svg></a>
+            </span>
+        </div>
+        <div class="ov-log" v-if="logRows.length"><div v-for="(l, i) in logRows" :key="i"><span class="sb-mute">[[ l.time ]]</span><b :class="l.cls">[[ l.level ]]</b><span>[[ l.text ]]</span></div></div>
+        <p v-else class="sb-mute">{{ i18n "sb.noLogs" }}</p>
     </a-modal>
 
-    <a-modal id="backup-modal" v-model="backupModal.visible" :title="backupModal.title"
-            :closable="true" footer=""
-            :class="themeSwitcher.currentTheme">
-            <a-alert type="warning" style="margin-bottom: 10px; width: fit-content"
-            :message="backupModal.description"
-            show-icon
-            ></a-alert>
-        <a-space direction="horizontal" style="text-align: center" style="margin-bottom: 10px;">
-            <a-button type="primary" @click="exportDatabase()">
-                [[ backupModal.exportText ]]
-            </a-button>
-            <a-button type="primary" @click="importDatabase()">
-                [[ backupModal.importText ]]
-            </a-button>
-        </a-space>
+    <a-modal id="backup-modal" v-model="backupModal.visible" :title="backupModal.title" footer="" :class="themeSwitcher.currentTheme">
+        <p class="sb-mute" style="margin: 0 0 16px">[[ backupModal.description ]]</p>
+        <div style="display: grid; gap: 10px">
+            <button type="button" class="sb-btn is-main" @click="exportDatabase()"><svg class="sb-ic "><use href="#i-dl"/></svg>[[ backupModal.exportText ]]</button>
+            <button type="button" class="sb-btn" @click="importDatabase()"><svg class="sb-ic "><use href="#i-re"/></svg>[[ backupModal.importText ]]</button>
+        </div>
     </a-modal>
-
 </a-layout>
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
@@ -360,8 +322,10 @@
     const versionModal = {
         visible: false,
         versions: [],
+        pick: '',
         show(versions) {
             this.visible = true;
+            this.pick = '';
             this.versions = versions;
         },
         hide() {
@@ -379,43 +343,6 @@
         show(logs) {
             this.visible = true;
             this.logs = logs; 
-            this.formattedLogs = this.logs?.length > 0 ? this.formatLogs(this.logs) : "No Record...";
-        },
-        formatLogs(logs) {
-            let formattedLogs = '';
-            const levels = ["DEBUG","INFO","WARNING","ERROR"];
-            const levelColors = ["#3c89e8","#008771","#f37b24","#e04141","#bcbcbc"];
-
-            logs.forEach((log, index) => {
-                let [data, message] = log.split(" - ",2);
-                const parts = data.split(" ")
-                if(index>0) formattedLogs += '<br>';
-
-                if (parts.length === 3) {
-                    const d = parts[0];
-                    const t = parts[1];
-                    const level = parts[2];
-                    const levelIndex = levels.indexOf(level,levels) || 4;
-
-                    //formattedLogs += `<span style="color: gray;">${index + 1}.</span>`;
-                    formattedLogs += `<span style="color: ${levelColors[0]};">${d} ${t}</span> `;
-                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${level}</span>`;
-                } else {
-                    const levelIndex = levels.indexOf(data,levels) || 4;
-                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${data}</span>`;
-                }
-
-                if(message){
-                    if(message.startsWith("XRAY:"))
-                        message = "<b>XRAY: </b>" + message.substring(5);
-                    else
-                        message = "<b>Shabah: </b>" + message;
-                }
-
-                formattedLogs += message ? ' - ' + message : '';
-            });
-
-            return formattedLogs;
         },
         hide() {
             this.visible = false;
@@ -458,56 +385,134 @@
             spinning: false,
             loadingTip: '{{ i18n "loading"}}',
             showAlert: false,
+            State,
             netHistory: [],
+            view: { self: {}, nodes: [], relays: [], tunnels: [], selfRelays: [], selfTunnels: [], now: 0 },
+            links: [],
+            roll: null,
+            people: { online: 0, total: 0 },
             chartRange: 30,
         },
         computed: {
-            netChart() {
-                const pts = this.netHistory.slice(-this.chartRange);
-                const n = this.chartRange;
-                const peak = pts.reduce((m, p) => Math.max(m, p.down, p.up), 0);
-                const max = Math.max(peak, 1024) * 1.15;
-                const x = i => (300 * (n - pts.length + i) / Math.max(1, n - 1)).toFixed(1);
-                const y = v => (96 - (v / max) * 88).toFixed(1);
-                const line = key => {
-                    if (pts.length === 0) return 'M0 96 L300 96';
-                    if (pts.length === 1) return `M0 ${y(pts[0][key])} L300 ${y(pts[0][key])}`;
-                    let d = `M${x(0)} ${y(pts[0][key])}`;
-                    for (let i = 1; i < pts.length; i++) {
-                        const cx = ((+x(i - 1) + +x(i)) / 2).toFixed(1);
-                        d += ` C${cx} ${y(pts[i - 1][key])} ${cx} ${y(pts[i][key])} ${x(i)} ${y(pts[i][key])}`;
-                    }
-                    return d;
-                };
+            net() {
+                const n = this.chartRange, pts = this.netHistory.slice(-n);
+                const top = pts.reduce((m, p) => Math.max(m, p.down, p.up), 0);
+                const units = ['B', 'KB', 'MB', 'GB'];
+                let u = 0, div = 1;
+                while (top / div >= 1000 && u < 3) { div *= 1024; u++; }
+                if (top < 1024) { u = 1; div = 1024; }
+                const max = SbDraw.niceMax(top / div * 1.08), x = i => 100 * (n - pts.length + i) / (n - 1), y = v => 100 - v / div / max * 100;
+                const line = k => pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(p[k]).toFixed(2)).join(' ');
                 const down = line('down');
-                const startX = pts.length > 1 ? x(0) : 0;
-                const last = pts.length ? pts[pts.length - 1].down : 0;
+                let pi = -1;
+                pts.forEach((p, i) => { if (pi < 0 || p.down > pts[pi].down) pi = i; });
+                const fmt = v => v === 0 ? '0' : (v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v)).toString();
                 return {
-                    down,
-                    up: line('up'),
-                    downArea: `${down} L300 100 L${startX} 100 Z`,
-                    peak,
-                    lastY: +y(last),
+                    unit: units[u], down, up: line('up'),
+                    area: pts.length > 1 ? `${down} L100 100 L${x(0).toFixed(2)} 100 Z` : '',
+                    ticks: [1, .75, .5, .25, 0].map(q => fmt(max * q)),
+                    peak: pts.length > 4 && pts[pi].down > 0 ? { x: x(pi), y: Math.max(4, y(pts[pi].down)), v: fmt(pts[pi].down / div) } : null,
                 };
             },
-            rings() {
-                const s = this.status;
-                const lvl = p => p < 80 ? 'ok' : (p < 90 ? 'warn' : 'bad');
-                const items = [
+            gauges() {
+                const s = this.status, lvl = p => p < 80 ? 'ok' : (p < 90 ? 'warn' : 'bad');
+                const of = c => sizeFormat(c.current) + ' / ' + sizeFormat(c.total);
+                return [
                     { key: 'cpu', label: 'CPU', pct: +s.cpu.percent || 0, detail: cpuCoreFormat(s.cpuCount) },
-                    { key: 'mem', label: '{{ i18n "pages.index.memory"}}', pct: +s.mem.percent || 0, detail: sizeFormat(s.mem.current) + ' / ' + sizeFormat(s.mem.total) },
-                    { key: 'swap', label: 'Swap', pct: +s.swap.percent || 0, detail: sizeFormat(s.swap.current) + ' / ' + sizeFormat(s.swap.total) },
-                    { key: 'disk', label: '{{ i18n "pages.index.hard"}}', pct: +s.disk.percent || 0, detail: sizeFormat(s.disk.current) + ' / ' + sizeFormat(s.disk.total) },
-                ];
-                return items.map((it, i) => {
-                    const radius = 70 - i * 16;
-                    const c = 2 * Math.PI * radius;
-                    const pct = Math.min(100, Math.max(0, it.pct));
-                    return Object.assign(it, { radius, dash: `${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}`, level: lvl(pct) });
+                    { key: 'mem', label: '{{ i18n "pages.index.memory" }}', pct: +s.mem.percent || 0, detail: of(s.mem) },
+                    { key: 'swap', label: 'Swap', pct: +s.swap.percent || 0, detail: of(s.swap) },
+                    { key: 'disk', label: '{{ i18n "pages.index.hard" }}', pct: +s.disk.percent || 0, detail: of(s.disk) },
+                ].map(g => Object.assign(g, { level: lvl(g.pct) }));
+            },
+            xrayDot() { return { Running: 'is-ok', Stop: 'is-warn', Error: 'is-bad' }[this.status.xray.state] || ''; },
+            xrayText() {
+                return { Running: '{{ i18n "sb.xrayRunning" }}', Stop: '{{ i18n "sb.xrayStopped" }}', Error: '{{ i18n "sb.xrayFailed" }}' }[this.status.xray.state] || 'Xray';
+            },
+            selfName() { return (this.view.member && this.view.member.name) || (this.view.self && this.view.self.name) || this.status.hostInfo.hostname || 'Shabah'; },
+            selfRole() {
+                const r = this.view.member ? this.view.member.role : this.view.self && this.view.self.role;
+                return (this.multi ? this.roleName(r) + ' · ' : '') + '{{ i18n "pages.nodes.thisServerTitle" }}';
+            },
+            multi() { return !!this.view.member || (this.view.nodes || []).length > 0; },
+            // users, entries, routes and exits with the heights the drawing needs
+            map() {
+                const v = this.view, row = 86, member = v.member;
+                const nodes = [{ id: 0, self: true, name: this.selfName, role: member ? member.role : (v.self || {}).role, status: 'active' }, ...(v.nodes || []).filter(n => n.status === 'active')];
+                const node = id => nodes.find(n => n.id === id);
+                const online = n => n.self || (n.lastSeen && v.now - n.lastSeen < 70);
+                const grades = { good: ['{{ i18n "pages.nodes.gradeGood" }}', 'is-ok-t'], fair: ['{{ i18n "pages.nodes.gradeFair" }}', 'is-warn-t'], poor: ['{{ i18n "pages.nodes.gradePoor" }}', 'is-bad-t'], down: ['{{ i18n "pages.nodes.gradeDown" }}', 'is-bad-t'], unknown: ['{{ i18n "pages.nodes.gradeUnknown" }}', 'sb-mute'] };
+                const rows = [{ key: 'direct', direct: true, entry: 'direct', exit: 0, wire: '' }];
+                (member ? [] : v.relays || []).filter(r => r.enable).forEach(r => {
+                    const a = node(r.entryNode), b = node(r.exitNode);
+                    if (!a || !b) return;
+                    const info = this.infoOf(a), pair = r.mode === 'direct' ? null : (v.tunnels || []).find(t => t.entryNode === r.entryNode && t.exitNode === r.exitNode);
+                    const st = (a.self ? v.selfRelays : info.relays) || [], tn = pair && ((a.self ? v.selfTunnels : info.tunnels) || []).find(t => t.pair === pair.id);
+                    const rel = st.find(x => x.id === r.id) || {}, q = pair && this.links.find(l => l.kind === 'route' && l.pair === pair.id);
+                    const idle = b.role === 'backup';
+                    let g = q ? q.grade : (!online(a) || rel.error || (tn && !tn.healthy) ? 'down' : rel.listening ? 'good' : 'unknown');
+                    const G = grades[g] || grades.unknown, ms = x => x >= 100 ? Math.round(x) : Math.round(x * 10) / 10;
+                    rows.push({
+                        key: 'r' + r.id, entry: a.id, exit: b.id, from: a.name, to: b.name, idle, down: g === 'down',
+                        grade: idle && g === 'good' ? '{{ i18n "sb.standby" }}' : G[0], gcls: G[1], wire: g === 'down' ? 'is-bad' : idle ? 'is-idle' : '',
+                        ping: q && q.avg > 0 ? ms(q.avg) : tn && tn.rtt >= 0 ? tn.rtt : null, loss: q ? Math.round(q.loss * 10) / 10 : null, jitter: q ? ms(q.jitter) : null, active: q ? null : rel.active,
+                        trace: SbDraw.trace(q ? q.samples : []), lost: q ? q.samples.filter(x => x < 0).length : 0, count: q ? q.samples.length : 0,
+                    });
+                });
+                if (member) (v.selfRelays || []).forEach(r => {
+                    const q = this.links.find(l => l.kind === 'route' && l.pair === r.pair), g = r.error ? 'down' : q ? q.grade : r.listening ? 'good' : 'unknown', G = grades[g] || grades.unknown;
+                    rows.push({ key: 'm' + r.id, entry: 0, exit: 'main', from: this.selfName, to: '{{ i18n "pages.nodes.mainPanel" }}', down: g === 'down', grade: G[0], gcls: G[1], wire: g === 'down' ? 'is-bad' : '', ping: q ? Math.round(q.avg) : null, loss: q ? q.loss : null, jitter: q ? q.jitter : null, active: r.active, trace: SbDraw.trace(q ? q.samples : []), lost: 0, count: 0 });
+                });
+                // routes of one entry stay together, so the lines do not cross
+                const order = {}; let k = 0;
+                rows.forEach(r => { if (!(r.entry in order)) order[r.entry] = k++; });
+                rows.sort((a, b) => order[a.entry] - order[b.entry]);
+                rows.forEach((r, i) => { r.y = (i + .5) * row; });
+                const group = (key, make) => {
+                    const ids = [...new Set(rows.map(r => r[key]))];
+                    return ids.map(id => { const ys = rows.filter(r => r[key] === id).map(r => r.y); return { ...make(id), key: key + id, id, y: ys.reduce((a, b) => a + b, 0) / ys.length }; });
+                };
+                const ago = n => n.self || !n.lastSeen ? '' : '{{ i18n "sb.agoS" }}'.replace('{n}', Math.max(0, v.now - n.lastSeen));
+                const block = id => {
+                    if (id === 'main') return { name: '{{ i18n "pages.nodes.mainPanel" }}', role: member.main, dot: 'is-ok', meta: '' };
+                    const n = node(id), up = online(n), bad = rows.some(r => (r.entry === id || r.exit === id) && r.down), warn = rows.some(r => r.entry === id && r.loss > 0);
+                    return { name: n.name, role: n.self ? '{{ i18n "pages.nodes.thisServerTitle" }}' : this.roleName(n.role), dot: !up ? 'is-bad' : bad || warn ? 'is-warn' : 'is-ok', bad: !up, self: n.self, meta: n.self ? '' : '\u2068v' + (n.version || '?') + '\u2069 · ' + ago(n) };
+                };
+                const entries = group('entry', id => id === 'direct' ? { direct: true, name: '{{ i18n "sb.directRow" }}', role: '{{ i18n "sb.noRelay" }}', dot: this.status.xray.state === 'Running' ? 'is-ok' : 'is-bad' } : block(id));
+                const exits = group('exit', block);
+                // blocks of different sizes must not touch each other
+                [entries, exits].forEach(l => { l.sort((a, b) => a.y - b.y); for (let i = 1; i < l.length; i++) l[i].y = Math.max(l[i].y, l[i - 1].y + 86); });
+                rows.forEach(r => { r.ey = entries.find(e => e.id === r.entry).y; r.xy = exits.find(e => e.id === r.exit).y; });
+                const h = Math.max(rows.length * row, rows.length === 1 ? 132 : 0, ...[...entries, ...exits].map(e => e.y + 44));
+                if (rows.length === 1) [rows[0], entries[0], exits[0]].forEach(o => { o.y = h / 2; o.ey = o.xy = h / 2; });
+                return { rows, entries, exits, h, row };
+            },
+            headline() {
+                const st = this.status.xray.state, rs = this.map.rows.filter(r => !r.direct), down = rs.filter(r => r.down).length;
+                if (st === 'Stop' || st === 'Error') return { text: this.xrayText, sub: '{{ i18n "sb.xrayDownHint" }}', cls: 'is-bad-t' };
+                const lossy = rs.find(r => r.lost > 0);
+                const sub = lossy ? '{{ i18n "sb.lostPackets" }}'.replace('{name}', lossy.from).replace('{n}', lossy.lost).replace('{m}', lossy.count) : '{{ i18n "sb.upFor" }}'.replace('{t}', formatSecond(this.status.uptime));
+                if (down) return { text: '{{ i18n "sb.routesDown" }}'.replace('{n}', down).replace('{m}', rs.length), sub, cls: 'is-bad-t' };
+                return { text: rs.length ? '{{ i18n "sb.allRoutesUp" }}' : '{{ i18n "sb.allRunning" }}', sub, cls: '' };
+            },
+            logRows() {
+                return (logModal.logs || []).map(l => {
+                    const i = l.indexOf(' - '), head = (i < 0 ? '' : l.slice(0, i)).split(' '), level = head.length > 2 ? head[2] : head.length === 1 ? head[0] : '';
+                    return { time: head.length > 2 ? head[0] + ' ' + head[1] : '', level, text: i < 0 ? l : l.slice(i + 3), cls: { ERROR: 'is-bad-t', WARNING: 'is-warn-t' }[level] || 'sb-mute' };
                 });
             },
         },
         methods: {
+            wire: (a, b) => SbDraw.wire(a, b),
+            infoOf(n) { try { return JSON.parse(n.info || '{}'); } catch (e) { return {}; } },
+            roleName(r) { return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r || ''; },
+            async loadNetwork() {
+                const q = u => HttpUtil.post(u, {}, { silent: true }).catch(() => null);
+                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/inbound/list', '/xui/inbound/onlines'].map(q));
+                if (v && v.success && v.obj) this.view = v.obj;
+                if (l && l.success && l.obj) this.links = l.obj.links || [];
+                if (r && r.success) this.roll = r.obj;
+                if (i && i.success && o && o.success) this.people = { online: (o.obj || []).length, total: (i.obj || []).reduce((n, x) => n + (x.clientStats || []).length, 0) };
+            },
             speedParts(v) {
                 const t = sizeFormat(v || 0).split(' ');
                 return [t[0], ' ' + (t[1] || 'B')];
@@ -550,6 +555,7 @@
                         this.loading(true, '{{ i18n "pages.index.dontRefresh"}}');
                         await HttpUtil.post(`/server/installXray/${version}`);
                         this.loading(false);
+                        this.loadNetwork();
                     },
                 });
             },
@@ -576,7 +582,6 @@
                     return;
                 }
                 logModal.show(msg.obj);
-                await PromiseUtil.sleep(500);
                 logModal.loading = false;
             },
             async openConfig() {
@@ -636,6 +641,8 @@
             if (window.location.protocol !== "https:") {
                 this.showAlert = true;
             }
+            this.loadNetwork();
+            setInterval(() => { if (!document.hidden) this.loadNetwork(); }, 6000);
             while (true) {
                 try {
                     await this.getStatus();

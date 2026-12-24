@@ -16,460 +16,199 @@
 <script src="{{ .base_path }}assets/codemirror/fold/foldgutter.js"></script>
 <script src="{{ .base_path }}assets/codemirror/fold/brace-fold.js"></script>
 <style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
+    .in-grid { flex: 1; display: grid; grid-template-columns: minmax(250px, 356px) 24px minmax(0, 1fr); align-items: start; }
+    .in-list { padding: 18px 0 18px; padding-inline-start: 28px; display: grid; gap: 10px; min-width: 0; }
+    .in-card { position: relative; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: var(--sb-panel); padding: 9px 14px 11px; padding-inline-end: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
+    .in-card.is-sel { border-color: var(--sb-accent); }
+    .in-card.is-off { color: var(--sb-mute); } .in-card.is-off .sb-m b { color: var(--sb-mute); }
+    .in-card-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .in-card-h > b { font-size: 15px; font-weight: 600; flex: 1; }
+    .in-card p { margin: 0; display: flex; gap: 10px; justify-content: space-between; font-size: 13px; color: var(--sb-mute); padding-inline-end: 8px; }
+    .in-card p b { color: var(--sb-text); font-weight: 600; }
+    .in-card > div:last-child { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+    .in-wire { height: 100%; position: relative; }
+    .in-wire i { position: absolute; inset-inline: 0; height: 1.5px; background: var(--sb-accent); }
+    .in-box { margin: 18px 0; margin-inline-end: 28px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); min-width: 0; }
+    .in-box-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+    .in-box-h h2 { font-size: 15px !important; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+    .in-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.2fr) 112px 36px; gap: 0 16px; align-items: center; min-height: 58px; padding: 6px 10px; padding-inline-start: 16px; border-top: 1px solid var(--sb-line); cursor: pointer; }
+    .in-row.is-head { min-height: 0; padding-block: 0 8px; border: 0; font-size: 13px; color: var(--sb-mute); cursor: default; }
+    .in-row.is-sel { background: var(--sb-panel); box-shadow: inset 2px 0 0 var(--sb-accent); }
+    html.is-rtl .in-row.is-sel { box-shadow: inset -2px 0 0 var(--sb-accent); }
+    .in-row .who { display: flex; flex-direction: column; min-width: 0; }
+    .in-row .who b { font-weight: 600; } .in-row .who small { font-size: 12px; }
+    .in-use { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .in-use > span:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+    .in-use b { font-weight: 600; }
+    .in-exp { font-size: 13px; line-height: 1.4; }
+    .pp-row { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) minmax(0, 180px); gap: 8px 24px; align-items: center; padding: 14px 28px; border-bottom: 1px solid var(--sb-line); }
+    .pp-row.is-head { padding-block: 10px; font-size: 13px; color: var(--sb-mute); }
+    .pp-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+    .pp-chip { min-height: 34px; max-width: 100%; padding: 0 12px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: transparent; color: var(--sb-mute); font: 500 13px var(--tm-font); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+    .pp-chip.is-live { border-color: var(--sb-ok); color: var(--sb-text); }
+    .cl-conf { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); min-width: 0; background: transparent; color: var(--sb-mute); font: 500 13px var(--tm-font); text-align: start; cursor: pointer; width: 100%; }
+    .cl-conf.is-live { border-color: var(--sb-ok); color: var(--sb-text); background: var(--sb-bg); }
+    .cl-conf em { margin-inline-start: auto; font-style: normal; font-size: 12px; flex: none; }
+    .cl-qr { width: 112px; height: 112px; padding: 5px; border: 0; background: #fff; border-radius: var(--sb-r); flex: none; cursor: pointer; }
+    .cl-qr canvas { width: 102px; height: 102px; display: block; }
+    .cl-x { display: none; }
+    @media (max-width: 1080px) {
+        /* the selected client slides over the page instead of sitting below it */
+        .in-side { position: fixed; z-index: 40; inset-block: 0; inset-inline-end: 0; width: min(100vw, 420px); overflow: auto; border-top: 0; border-inline-start: 1px solid var(--sb-line); display: none; box-sizing: border-box; }
+        .in-side.is-open { display: flex; }
+        .in-veil { position: fixed; z-index: 39; inset: 0; background: rgba(4, 8, 14, .5); }
+        .cl-x { display: inline-grid; }
     }
-
-    @media (max-width: 768px) {
-        .ant-card-body {
-            padding: .5rem;
-        }
+    @media (max-width: 860px) {
+        .in-grid { grid-template-columns: minmax(0, 1fr); }
+        .in-wire { display: none; }
+        .in-list { padding: 14px 18px 4px; }
+        .in-box { margin: 10px 18px 18px; }
+        .in-tools-r { width: 100%; }
     }
-
-    .ant-col-sm-24 {
-        margin: 0.5rem -2rem 0.5rem 2rem;
-    }
-    tr.hideExpandIcon .ant-table-row-expand-icon {
-        display: none;
-    }
-    .infinite-tag {
-        padding: 0 5px;
-        border-radius: 2rem;
-        min-width: 50px;
-    }
-    .infinite-bar .ant-progress-inner .ant-progress-bg {
-        background-color: #F2EAF1;
-        border: #D5BED2 solid 1px;
-    }
-    .dark .infinite-bar .ant-progress-inner .ant-progress-bg {
-        background-color: #3c1536;
-        border: #7a316f solid 1px;
-    }
-    .ant-collapse {
-        margin: 5px 0;
-    }
-    .online-animation .ant-badge-status-dot {
-        animation: 1.2s ease infinite normal none running onlineAnimation;
-    }
-    @keyframes onlineAnimation {
-        0%, 50%, 100%   { transform: scale(1);  opacity:  1; }
-        10%             { transform: scale(1.5); opacity: .2; }
-    }
-    .info-large-tag {
-        max-width: 200px;
-        overflow: hidden;
+    @media (max-width: 560px) {
+        .in-row { grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 6px 12px; padding-block: 10px; }
+        .in-row.is-head { display: none; }
+        .in-row .in-use, .in-row .in-exp { grid-column: 2 / 4; }
+        .in-row .in-act { grid-row: 1; grid-column: 3; }
+        .in-exp::before { content: attr(data-l) '  '; color: var(--sb-mute); }
+        .in-tools-r .ant-input-affix-wrapper, .in-tools-r .ant-input { width: 100% !important; }
+        .pp-row { grid-template-columns: minmax(0, 1fr); padding: 14px 18px; }
+        .pp-row.is-head { display: none; }
     }
 </style>
-
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
-                    message='{{ i18n "secAlertTitle" }}'
-                    color="red"
-                    description='{{ i18n "secAlertSsl" }}'
-                    show-icon closable
-                    >
-                    </a-alert>
-                </transition>
-                <transition name="list" appear>
-                    <a-card hoverable>
-                        <a-row>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <strong>{{ i18n "pages.inbounds.totalUsage" }}:</strong>
-                                <a-tag color="blue">[[ sizeFormat(total.up + total.down) ]] (↑[[ sizeFormat(total.up) ]] ↓[[ sizeFormat(total.down) ]])</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <strong>{{ i18n "pages.inbounds.inboundCount" }}:</strong>
-                                <a-tag color="blue">[[ dbInbounds.length ]]</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <strong>{{ i18n "online" }}:</strong>
-                                <template v-if="onlineClients.length">
-                                    <a-popover title='{{ i18n "clients" }}' v-if="onlineClients.length" :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="user in onlineClients">[[ user.email ]]</p>
-                                        </template>
-                                        <a-tag color="green">[[ onlineClients.length ]]</a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "pages.inbounds.onlineIps" }} ' :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="ip in onlineClients.map(user => Object.keys(user.ips)).flat()">[[ ip ]]</p>
-                                        </template>
-                                        <a-tag color="blue">[[ onlineClients.map(user => Object.keys(user.ips)).flat().length ]]</a-tag>
-                                    </a-popover>
-                                </template>
-                                <a-tag v-else>0</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <template>
-                                    <div>
-                                        <a-back-top :target="() => document.getElementById('content-layout')" visibility-height="200"></a-back-top>
-                                        <strong>{{ i18n "clients" }}:</strong>
-                                        <a-tag color="blue">[[ total.clients ]]</a-tag>
-                                        <a-popover title='{{ i18n "disabled" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.deactive">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag v-if="total.deactive.length">[[ total.deactive.length ]]</a-tag>
-                                        </a-popover>
-                                        <a-popover title='{{ i18n "depleted" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.depleted">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag color="red" v-if="total.depleted.length">[[ total.depleted.length ]]</a-tag>
-                                        </a-popover>
-                                        <a-popover title='{{ i18n "depletingSoon" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                            <template slot="content">
-                                                <p v-for="clientEmail in total.expiring">[[ clientEmail ]]</p>
-                                            </template>
-                                            <a-tag color="orange" v-if="total.expiring.length">[[ total.expiring.length ]]</a-tag>
-                                        </a-popover>
-                                    </div>
-                                </template>
-                            </a-col>
-                        </a-row>
-                    </a-card>
-                </transition>
-                <transition name="list" appear>
-                    <a-card hoverable>
-                        <div slot="title">
-                            <a-row>
-                                <a-col :xs="12" :sm="12" :lg="12">
-                                    <a-button type="primary" icon="plus" @click="openAddInbound">
-                                        <template v-if="!isMobile">{{ i18n "pages.inbounds.addInbound" }}</template>
-                                    </a-button>
-                                    <a-dropdown :trigger="['click']">
-                                        <a-button type="primary" icon="menu">
-                                            <template v-if="!isMobile">{{ i18n "pages.inbounds.generalActions" }}</template>
-                                        </a-button>
-                                        <a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item key="import">
-                                                <a-icon type="import"></a-icon>
-                                                {{ i18n "pages.inbounds.importInbound" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="export">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="subs" v-if="subSettings.enable">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="resetInbounds">
-                                                <a-icon type="reload"></a-icon>
-                                                {{ i18n "pages.inbounds.resetAllTraffic" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="resetClients">
-                                                <a-icon type="file-done"></a-icon>
-                                                {{ i18n "pages.inbounds.resetAllClientTraffics" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="delDepletedClients" style="color: #FF4D4F;">
-                                                <a-icon type="rest"></a-icon>
-                                                {{ i18n "pages.inbounds.delDepletedClients" }}
-                                            </a-menu-item>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
+            <div class="sb-page" :class="{ 'has-side': view === 'config' && sel }">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t">
+                            <h1 class="sb-h1">[[ "{{ i18n "sb.clientsOnline" }}".replace('{n}', onlineClients.length).replace('{m}', total.clients) ]]</h1>
+                            <p>[[ total.expiring.length + total.depleted.length ? "{{ i18n "sb.clientsNear" }}".replace('{n}', total.expiring.length).replace('{m}', total.depleted.length) : "{{ i18n "sb.clientsFine" }}" ]]</p>
+                        </div>
+                        <div class="sb-reads">
+                            <div class="sb-read"><span>{{ i18n "sb.totalUsage" }}</span><b>[[ size(total.up + total.down)[0] ]]<small>[[ size(total.up + total.down)[1] ]]</small></b></div>
+                            <div class="sb-read"><span>{{ i18n "menu.inbounds" }}</span><b>[[ dbInbounds.length ]]</b></div>
+                            <div class="sb-read"><span>{{ i18n "sb.onlineIps" }}</span><b>[[ onlineClients.reduce((n, u) => n + Object.keys(u.ips || {}).length, 0) ]]</b></div>
+                        </div>
+                    </div>
+                    <div class="sb-tools">
+                        <button type="button" class="sb-btn is-main" @click="openAddInbound"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.inbounds.addInbound" }}</button>
+                        <a-dropdown :trigger="['click']">
+                            <button type="button" class="sb-btn"><svg class="sb-ic "><use href="#i-dots"/></svg>{{ i18n "sb.actions" }}</button>
+                            <a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme"><a-menu-item key="import"><svg class="sb-ic "><use href="#i-dl"/></svg>{{ i18n "pages.inbounds.importInbound" }}</a-menu-item><a-menu-item key="export"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.inbounds.export" }}</a-menu-item><a-menu-item key="subs" v-if="subSettings.enable"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}</a-menu-item><a-menu-item key="resetInbounds"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetAllTraffic" }}</a-menu-item><a-menu-item key="resetClients"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetAllClientTraffics" }}</a-menu-item><a-menu-item key="delDepletedClients" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "pages.inbounds.delDepletedClients" }}</a-menu-item></a-menu>
+                        </a-dropdown>
+                        <span class="sb-seg" role="group"><button type="button" :class="{ 'is-on': view === 'config' }" @click="setView('config')">{{ i18n "sb.byConfig" }}</button><button type="button" :class="{ 'is-on': view === 'person' }" @click="setView('person')">{{ i18n "sb.byPerson" }}</button></span>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sb-mute)">{{ i18n "a11y.autoRefresh" }}<a-switch v-model="isRefreshEnabled" @change="toggleRefresh"></a-switch></label>
+                        <a-select v-if="isRefreshEnabled" v-model="refreshInterval" style="width: 76px" aria-label='{{ i18n "a11y.refreshInterval" }}' @change="changeRefreshInterval" :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="k in [5, 10, 30, 60]" :key="k" :value="k * 1000"><span class="sb-ltr">[[ k ]]s</span></a-select-option></a-select>
+                        <button type="button" class="sb-ib" aria-label='{{ i18n "sb.refresh" }}' @click="manualRefresh"><svg class="sb-ic "><use href="#i-re"/></svg></button>
+                        <div class="sb-end in-tools-r">
+                            <a-input v-model="searchKey" placeholder='{{ i18n "search" }}' aria-label='{{ i18n "search" }}' style="width: 150px" allow-clear @change="filterBy = ''; enableFilter = false"></a-input>
+                            <span v-if="view === 'config'" class="sb-seg" role="group"><button type="button" v-for="f in [['', '{{ i18n "sb.all" }}'], ['online', '{{ i18n "sb.online" }}'], ['expiring', '{{ i18n "depletingSoon" }}'], ['depleted', '{{ i18n "depleted" }}'], ['deactive', '{{ i18n "disabled" }}']]" :key="f[0]" :class="{ 'is-on': filterBy === f[0] }" @click="setFilter(f[0])">[[ f[1] ]]</button></span>
+                        </div>
+                    </div>
+
+                    <!-- one line per person: every config of a subscription, the live one lit -->
+                    <div v-if="view === 'person'">
+                        <div class="pp-row is-head"><span>{{ i18n "sb.person" }}</span><span>{{ i18n "sb.configs" }}</span><span>{{ i18n "sb.totalUsage" }}</span></div>
+                        <div class="pp-row" v-for="p in people" :key="p.key">
+                            <div style="display: flex; align-items: center; gap: 10px; min-width: 0"><i class="sb-dot" :class="{ 'is-ok': p.live.length }"></i><div class="sb-cut"><b style="font-weight: 600">[[ p.name ]]</b><br><small class="sb-mute">[[ p.live.length ? "{{ i18n "sb.online" }}" : "{{ i18n "sb.offline" }}" ]]</small></div></div>
+                            <div class="pp-chips"><button type="button" class="pp-chip" v-for="c in p.configs" :key="c.email" :class="{ 'is-live': c.live }" @click="openClient(c.inboundId, c.email)"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.inbound ]]</span><span v-if="c.live" class="is-ok-t" style="white-space: nowrap">{{ i18n "sb.usingShort" }}</span></button></div>
+                            <div class="sb-m">{{ i18n "sb.traffic" }} <b>[[ sizeFormat(p.used) ]]</b></div>
+                        </div>
+                        <div v-if="!people.length" class="sb-empty">{{ i18n "sb.nothingFound" }}</div>
+                    </div>
+
+                    <div v-else-if="dbInbounds.length" class="in-grid">
+                        <div class="in-list">
+                            <div v-for="d in pagedInbounds" :key="d.id" class="in-card" :class="{ 'is-sel': cur && d.id === cur.id, 'is-off': !d.enable }" @click="pick(d.id)">
+                                <div class="in-card-h"><i class="sb-dot" :class="{ 'is-ok': d.enable }"></i><b class="sb-cut">[[ d.remark || d.port ]]</b>
+                                    <span @click.stop style="display: flex; align-items: center"><a-switch v-model="d.enable" @change="switchEnable(d.id, d.enable)" :aria-label="'{{ i18n "enable" }} ' + (d.remark || d.port)"></a-switch>
+                                    <a-dropdown :trigger="['click']"><button type="button" class="sb-ib" aria-label='{{ i18n "a11y.moreActions" }}'><svg class="sb-ic "><use href="#i-dots"/></svg></button>
+                                        <a-menu slot="overlay" @click="a => clickAction(a, d)" :theme="themeSwitcher.currentTheme">
+                                            <a-menu-item key="edit"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "edit" }}</a-menu-item><a-menu-item key="qrcode" v-if="d.isSS && !d.toInbound().isSSMultiUser"><svg class="sb-ic "><use href="#i-qr"/></svg>{{ i18n "qrCode" }}</a-menu-item>
+                                            <template v-if="d.isMultiUser()"><a-menu-item key="addClient"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.client.add" }}</a-menu-item><a-menu-item key="addBulkClient"><svg class="sb-ic "><use href="#i-bulk"/></svg>{{ i18n "pages.client.bulk" }}</a-menu-item><a-menu-item key="resetClients"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetInboundClientTraffics" }}</a-menu-item><a-menu-item key="export"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.inbounds.export" }}</a-menu-item><a-menu-item key="subs" v-if="subSettings.enable && !d.isWireguard"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.inbounds.export" }} - {{ i18n "pages.settings.subSettings" }}</a-menu-item><a-menu-item key="delDepletedClients" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "pages.inbounds.delDepletedClients" }}</a-menu-item></template>
+                                            <a-menu-item key="showInfo" v-else><svg class="sb-ic "><use href="#i-info"/></svg>{{ i18n "info" }}</a-menu-item><a-menu-item key="resetTraffic"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetTraffic" }}</a-menu-item><a-menu-item key="clipboard"><svg class="sb-ic "><use href="#i-copy"/></svg>{{ i18n "pages.inbounds.exportInbound" }}</a-menu-item><a-menu-item key="clone"><svg class="sb-ic "><use href="#i-copy"/></svg>{{ i18n "pages.inbounds.clone" }}</a-menu-item><a-menu-item key="delete" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</a-menu-item>
                                         </a-menu>
-                                    </a-dropdown>
-                                </a-col>
-                                <a-col :xs="12" :sm="12" :lg="12" style="text-align: right;">
-                                    <a-select v-model="refreshInterval"
-                                              v-if="isRefreshEnabled"
-                                              aria-label='{{ i18n "a11y.refreshInterval" }}'
-                                              style="width: 70px;"
-                                              @change="changeRefreshInterval" :dropdown-class-name="themeSwitcher.currentTheme">
-                                        <a-select-option v-for="key in [5,10,30,60]" :value="key*1000">[[ key ]]s</a-select-option>
-                                    </a-select>
-                                    <a-icon type="sync" :spin="refreshing" @click="manualRefresh" style="margin: 0 5px;"
-                                            aria-label='{{ i18n "a11y.refresh" }}'></a-icon>
-                                    <a-switch v-model="isRefreshEnabled" @change="toggleRefresh"
-                                              aria-label='{{ i18n "a11y.autoRefresh" }}'></a-switch>
-                                </a-col>
-                            </a-row>
+                                    </a-dropdown></span>
+                                </div>
+                                <p><span class="sb-cut">[[ kindOf(d) ]]</span><span style="flex: none">{{ i18n "sb.port" }} <b>[[ d.port ]]</b></span></p>
+                                <div>
+                                    <span class="sb-m" v-if="clientCount[d.id]">{{ i18n "sb.online" }} <b>[[ clientCount[d.id].online.length ]]<small>/ [[ clientCount[d.id].clients ]]</small></b></span>
+                                    <span class="sb-m">{{ i18n "sb.traffic" }} <b>[[ sizeFormat(d.up + d.down) ]]<small v-if="d.total > 0">/ [[ sizeFormat(d.total) ]]</small></b></span>
+                                    <span class="sb-m" v-if="d.expiryTime > 0">{{ i18n "sb.expiresIn" }} <b>[[ remainedDays(d._expiryTime) ]]</b></span>
+                                </div>
+                            </div>
+                            <p v-if="!searchedInbounds.length" class="sb-mute" style="margin: 0; padding: 20px 0">{{ i18n "sb.nothingFound" }}</p>
+                            <a-pagination v-if="pageSize > 0 && searchedInbounds.length > pageSize" size="small" v-model="page" :page-size="pageSize" :total="searchedInbounds.length"></a-pagination>
                         </div>
-                        <div :style="isMobile ? '' : 'display: flex; align-items: center; justify-content: flex-start;'">
-                            <a-tooltip :title='`{{ i18n "filter" }}`'>
-                            <a-switch v-model="enableFilter"
-                                :style="isMobile ? 'margin-bottom: .5rem; display: flex;' : 'margin-right: .5rem;'"
-                                @change="toggleFilter">
-                                <a-icon slot="checkedChildren" type="search"></a-icon>
-                                <a-icon slot="unCheckedChildren" type="filter"></a-icon>
-                            </a-switch>
-                            </a-tooltip>
-                            <a-input v-if="!enableFilter" v-model.lazy="searchKey" placeholder='{{ i18n "search" }}' aria-label='{{ i18n "search" }}' autofocus style="max-width: 300px" :size="isMobile ? 'small' : ''"></a-input>
-                            <a-radio-group v-if="enableFilter" v-model="filterBy" @change="filterInbounds" button-style="solid" :size="isMobile ? 'small' : ''">
-                                <a-radio-button value="">{{ i18n "none" }}</a-radio-button>
-                                <a-radio-button value="deactive">{{ i18n "disabled" }}</a-radio-button>
-                                <a-radio-button value="depleted">{{ i18n "depleted" }}</a-radio-button>
-                                <a-radio-button value="expiring">{{ i18n "depletingSoon" }}</a-radio-button>
-                                <a-radio-button value="online">{{ i18n "online" }}</a-radio-button>
-                            </a-radio-group>
-                        </div>
-                        <a-back-top></a-back-top>
-                        <a-table :columns="isMobile ? mobileColumns : columns" :row-key="dbInbound => dbInbound.id"
-                                 :data-source="searchedInbounds"
-                                 :scroll="isMobile ? {} : { x: 1000 }"
-                                 :pagination=pagination(searchedInbounds)
-                                 :expand-icon-as-cell="false"
-                                 :expand-row-by-click="false"
-                                 :expand-icon-column-index="0"
-                                 :indent-size="0"
-                                 :row-class-name="dbInbound => (dbInbound.isMultiUser() ? '' : 'hideExpandIcon')"
-                                 style="margin-top: 10px">
-                            <template slot="action" slot-scope="text, dbInbound">
-                                <a-dropdown :trigger="['click']">
-                                    <a-icon @click="e => e.preventDefault()" type="more" style="font-size: 20px; text-decoration: solid;"></a-icon>
-                                    <a-menu slot="overlay" @click="a => clickAction(a, dbInbound)" :theme="themeSwitcher.currentTheme">
-                                        <a-menu-item key="edit">
-                                            <a-icon type="edit"></a-icon>
-                                            {{ i18n "edit" }}
-                                        </a-menu-item>
-                                        <a-menu-item key="qrcode" v-if="dbInbound.isSS && !dbInbound.toInbound().isSSMultiUser">
-                                            <a-icon type="qrcode"></a-icon>
-                                            {{ i18n "qrCode" }}
-                                        </a-menu-item>
-                                        <template v-if="dbInbound.isMultiUser()">
-                                            <a-menu-item key="addClient">
-                                                <a-icon type="user-add"></a-icon>
-                                                {{ i18n "pages.client.add"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="addBulkClient">
-                                                <a-icon type="usergroup-add"></a-icon>
-                                                {{ i18n "pages.client.bulk"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="resetClients">
-                                                <a-icon type="file-done"></a-icon>
-                                                {{ i18n "pages.inbounds.resetInboundClientTraffics"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="export">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export"}}
-                                            </a-menu-item>
-                                            <a-menu-item key="subs" v-if="subSettings.enable && !dbInbound.isWireguard">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "pages.inbounds.export"}} - {{ i18n "pages.settings.subSettings" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="delDepletedClients" style="color: #FF4D4F;">
-                                                <a-icon type="rest"></a-icon>
-                                                {{ i18n "pages.inbounds.delDepletedClients" }}
-                                            </a-menu-item>
-                                        </template>
-                                        <template v-else>
-                                            <a-menu-item key="showInfo">
-                                                <a-icon type="info-circle"></a-icon>
-                                                {{ i18n "info"}}
-                                            </a-menu-item>
-                                        </template>
-                                        <a-menu-item key="resetTraffic">
-                                            <a-icon type="retweet"></a-icon> {{ i18n "pages.inbounds.resetTraffic" }}
-                                        </a-menu-item>
-                                        <a-menu-item key="clipboard">
-                                            <a-icon type="copy"></a-icon>
-                                            {{ i18n "pages.inbounds.exportInbound" }}
-                                        </a-menu-item>
-                                        <a-menu-item key="clone">
-                                            <a-icon type="block"></a-icon> {{ i18n "pages.inbounds.clone"}}
-                                        </a-menu-item>
-                                        <a-menu-item key="delete">
-                                            <span style="color: #FF4D4F">
-                                                <a-icon type="delete"></a-icon> {{ i18n "delete"}}
-                                            </span>
-                                        </a-menu-item>
-                                        <a-menu-item v-if="isMobile">
-                                            <a-switch size="small" v-model="dbInbound.enable" @change="switchEnable(dbInbound.id,dbInbound.enable)"></a-switch>
-                                            {{ i18n "enable" }}
-                                        </a-menu-item>
-                                    </a-menu>
-                                </a-dropdown>
+                        <div class="in-wire" aria-hidden="true"><i v-if="cur" :style="{ top: wireTop + 'px' }"></i></div>
+                        <section v-if="cur" class="in-box" ref="box">
+                            <div class="in-box-h"><h2 class="sb-h2">[[ "{{ i18n "sb.clientsOf" }}".replace('{name}', cur.remark || cur.port) ]]</h2>
+                                <span class="sb-btns" v-if="cur.isMultiUser()"><button type="button" class="sb-btn" @click="openAddBulkClient(cur.id)"><svg class="sb-ic "><use href="#i-bulk"/></svg>{{ i18n "pages.client.bulk" }}</button><button type="button" class="sb-btn is-main" @click="openAddClient(cur.id)"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.client.add" }}</button></span>
+                                <button v-else type="button" class="sb-btn" @click="showInfo(cur.id)"><svg class="sb-ic "><use href="#i-info"/></svg>{{ i18n "info" }}</button>
+                            </div>
+                            <template v-if="cur.isMultiUser()">
+                                <div class="in-row is-head"><span></span><span>{{ i18n "sb.client" }}</span><span>{{ i18n "sb.traffic" }}</span><span>{{ i18n "sb.expiresIn" }}</span><span></span></div>
+                                <div v-for="c in curClients" :key="c.email" class="in-row" :class="{ 'is-sel': selEmail === c.email }" @click="openClient(cur.id, c.email)">
+                                    <span @click.stop style="display: flex"><a-switch v-model="c.enable" @change="switchEnableClient(cur.id, c)" :aria-label="'{{ i18n "enable" }} ' + c.email"></a-switch></span>
+                                    <span class="who"><b class="sb-cut" :title="c.email">[[ c.email ]]</b><small :class="stateOf(cur, c).cls">[[ stateOf(cur, c).text ]]</small></span>
+                                    <span class="in-use"><span><b class="sb-ltr">[[ sizeFormat(getSumStats(cur, c.email)) ]]</b><span class="sb-mute sb-num">[[ c.totalGB > 0 ? "{{ i18n "sb.ofTotal" }}".replace('{n}', '\u2066' + sizeFormat(c.totalGB) + '\u2069') : "{{ i18n "sb.noLimit" }}" ]]</span></span>
+                                        <span v-if="c.totalGB > 0" class="sb-bar" :class="stateOf(cur, c).bar"><i :style="{ width: Math.min(100, statsProgress(cur, c.email)) + '%' }"></i></span></span>
+                                    <span class="in-exp" data-l='{{ i18n "sb.expiresIn" }}' :title="c.expiryTime > 0 ? DateUtil.formatMillis(c.expiryTime) : ''">[[ expiryText(c) ]]</span>
+                                    <span class="in-act" @click.stop><a-dropdown :trigger="['click']"><button type="button" class="sb-ib" :aria-label="'{{ i18n "a11y.moreActions" }} ' + c.email"><svg class="sb-ic "><use href="#i-dots"/></svg></button>
+                                        <a-menu slot="overlay" :theme="themeSwitcher.currentTheme" @click="a => clientAction(a.key, cur.id, c)"><a-menu-item key="qr"><svg class="sb-ic "><use href="#i-qr"/></svg>{{ i18n "qrCode" }}</a-menu-item><a-menu-item key="edit"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "pages.client.edit" }}</a-menu-item><a-menu-item key="info"><svg class="sb-ic "><use href="#i-info"/></svg>{{ i18n "info" }}</a-menu-item><a-menu-item key="reset"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetTraffic" }}</a-menu-item><a-menu-item key="del" v-if="isRemovable(cur.id)" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</a-menu-item></a-menu>
+                                    </a-dropdown></span>
+                                </div>
+                                <p v-if="!curClients.length" class="sb-mute" style="margin: 0; padding: 18px 16px; border-top: 1px solid var(--sb-line)">{{ i18n "sb.nothingFound" }}</p>
                             </template>
-                            <template slot="protocol" slot-scope="text, dbInbound">
-                                <a-tag style="margin:0;" color="purple">[[ dbInbound.protocol ]]</a-tag>
-                                <template v-if="dbInbound.isVMess || dbInbound.isVLess || dbInbound.isTrojan || dbInbound.isSS">
-                                    <a-tag style="margin:0;" color="blue">[[ dbInbound.toInbound().stream.network ]]</a-tag>
-                                    <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isTls" color="green">tls</a-tag>
-                                    <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isReality" color="green">reality</a-tag>
-                                </template>
-                            </template>
-                            <template slot="clients" slot-scope="text, dbInbound">
-                                <template v-if="clientCount[dbInbound.id]">
-                                    <a-tag style="margin:0;" color="blue">[[ clientCount[dbInbound.id].clients ]]</a-tag>
-                                    <a-popover title='{{ i18n "disabled" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].deactive">[[ clientEmail ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" v-if="clientCount[dbInbound.id].deactive.length">[[ clientCount[dbInbound.id].deactive.length ]]</a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "depleted" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].depleted">[[ clientEmail ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="red" v-if="clientCount[dbInbound.id].depleted.length">[[ clientCount[dbInbound.id].depleted.length ]]</a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "depletingSoon" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].expiring">[[ clientEmail ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="orange" v-if="clientCount[dbInbound.id].expiring.length">[[ clientCount[dbInbound.id].expiring.length ]]</a-tag>
-                                    </a-popover>
-                                    <a-popover title='{{ i18n "online" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                        <template slot="content">
-                                            <p v-for="clientEmail in clientCount[dbInbound.id].online">[[ clientEmail ]]</p>
-                                        </template>
-                                        <a-tag style="margin:0; padding: 0 2px;" color="green" v-if="clientCount[dbInbound.id].online.length">[[ clientCount[dbInbound.id].online.length ]]</a-tag>
-                                    </a-popover>    
-                                </template>
-                            </template>
-                            <template slot="traffic" slot-scope="text, dbInbound">
-                                <a-popover :overlay-class-name="themeSwitcher.currentTheme">
-                                    <template slot="content">
-                                        <table cellpadding="2" width="100%">
-                                            <tr>
-                                                <td>↑[[ sizeFormat(dbInbound.up) ]]</td>
-                                                <td>↓[[ sizeFormat(dbInbound.down) ]]</td>
-                                            </tr>
-                                            <tr v-if="dbInbound.total > 0 &&  dbInbound.up + dbInbound.down < dbInbound.total">
-                                                <td>{{ i18n "remained" }}</td>
-                                                <td>[[ sizeFormat(dbInbound.total - dbInbound.up - dbInbound.down) ]]</td>
-                                            </tr>
-                                        </table>
-                                    </template>
-                                    <a-tag :color="usageColor(dbInbound.up + dbInbound.down, app.trafficDiff, dbInbound.total)">
-                                        [[ sizeFormat(dbInbound.up + dbInbound.down) ]] /
-                                        <template v-if="dbInbound.total > 0">
-                                            [[ sizeFormat(dbInbound.total) ]]
-                                        </template>
-                                        <template v-else>&infin;</template>
-                                    </a-tag>
-                                </a-popover>
-                            </template>
-                            <template slot="enable" slot-scope="text, dbInbound">
-                                <a-switch v-model="dbInbound.enable" @change="switchEnable(dbInbound.id,dbInbound.enable)"
-                                    :aria-label="'{{ i18n "enable" }} ' + (dbInbound.remark || dbInbound.port)"></a-switch>
-                            </template>
-                            <template slot="expiryTime" slot-scope="text, dbInbound">
-                                <a-popover v-if="dbInbound.expiryTime > 0" :overlay-class-name="themeSwitcher.currentTheme">
-                                    <template slot="content">
-                                        [[ DateUtil.formatMillis(dbInbound.expiryTime) ]]
-                                    </template>
-                                    <a-tag style="min-width: 50px;" :color="usageColor(new Date().getTime(), app.expireDiff, dbInbound._expiryTime)">
-                                        [[ remainedDays(dbInbound._expiryTime) ]]
-                                    </a-tag>
-                                </a-popover>
-                                <a-tag v-else color="purple" class="infinite-tag">&infin;</a-tag>
-                            </template>
-                            <template slot="info" slot-scope="text, dbInbound">
-                                <a-popover placement="bottomRight" :overlay-class-name="themeSwitcher.currentTheme" trigger="click">
-                                    <template slot="content">
-                                        <table cellpadding="2">
-                                            <tr>
-                                                <td>{{ i18n "protocol" }}</td>
-                                                <td>
-                                                    <a-tag style="margin:0;" color="purple">[[ dbInbound.protocol ]]</a-tag>
-                                                    <template v-if="dbInbound.isVMess || dbInbound.isVLess || dbInbound.isTrojan || dbInbound.isSS">
-                                                        <a-tag style="margin:0;" color="blue">[[ dbInbound.toInbound().stream.network ]]</a-tag>
-                                                        <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isTls" color="green">tls</a-tag>
-                                                        <a-tag style="margin:0;" v-if="dbInbound.toInbound().stream.isReality" color="green">reality</a-tag>
-                                                    </template>                    
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "pages.inbounds.port" }}</td>
-                                                <td><a-tag>[[ dbInbound.port ]]</a-tag></td>
-                                            </tr>
-                                            <tr v-if="clientCount[dbInbound.id]">
-                                                <td>{{ i18n "clients" }}</td>
-                                                <td>
-                                                    <a-tag style="margin:0;" color="blue">[[ clientCount[dbInbound.id].clients ]]</a-tag>
-                                                    <a-popover title='{{ i18n "disabled" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].deactive">[[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" v-if="clientCount[dbInbound.id].deactive.length">[[ clientCount[dbInbound.id].deactive.length ]]</a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "depleted" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].depleted">[[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="red" v-if="clientCount[dbInbound.id].depleted.length">[[ clientCount[dbInbound.id].depleted.length ]]</a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "depletingSoon" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].expiring">[[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="orange" v-if="clientCount[dbInbound.id].expiring.length">[[ clientCount[dbInbound.id].expiring.length ]]</a-tag>
-                                                    </a-popover>
-                                                    <a-popover title='{{ i18n "online" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <p v-for="clientEmail in clientCount[dbInbound.id].online">[[ clientEmail ]]</p>
-                                                        </template>
-                                                        <a-tag style="margin:0; padding: 0 2px;" color="green" v-if="clientCount[dbInbound.id].online.length">[[ clientCount[dbInbound.id].online.length ]]</a-tag>
-                                                    </a-popover>                
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "pages.inbounds.traffic" }}</td>
-                                                <td>
-                                                    <a-popover :overlay-class-name="themeSwitcher.currentTheme">
-                                                        <template slot="content">
-                                                            <table cellpadding="2" width="100%">
-                                                                <tr>
-                                                                    <td>↑[[ sizeFormat(dbInbound.up) ]]</td>
-                                                                    <td>↓[[ sizeFormat(dbInbound.down) ]]</td>
-                                                                </tr>
-                                                                <tr v-if="dbInbound.total > 0 &&  dbInbound.up + dbInbound.down < dbInbound.total">
-                                                                    <td>{{ i18n "remained" }}</td>
-                                                                    <td>[[ sizeFormat(dbInbound.total - dbInbound.up - dbInbound.down) ]]</td>
-                                                                </tr>
-                                                            </table>
-                                                        </template>
-                                                        <a-tag :color="usageColor(dbInbound.up + dbInbound.down, app.trafficDiff, dbInbound.total)">
-                                                            [[ sizeFormat(dbInbound.up + dbInbound.down) ]] /
-                                                            <template v-if="dbInbound.total > 0">
-                                                                [[ sizeFormat(dbInbound.total) ]]
-                                                            </template>
-                                                            <template v-else>&infin;</template>
-                                                        </a-tag>
-                                                    </a-popover>                    
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "pages.inbounds.expireDate" }}</td>
-                                                <td>
-                                                    <a-tag style="min-width: 50px; text-align: center;" v-if="dbInbound.expiryTime > 0" :color="dbInbound.isExpiry? 'red': 'blue'">
-                                                        [[ DateUtil.formatMillis(dbInbound.expiryTime) ]]
-                                                    </a-tag>
-                                                    <a-tag v-else style="text-align: center;" color="purple" class="infinite-tag">&infin;</a-tag>                    
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </template>
-                                    <a-badge>
-                                        <a-icon v-if="!dbInbound.enable" slot="count" type="pause-circle" :style="'color: ' + themeSwitcher.isDarkTheme ? '#2c3950' : '#bcbcbc'"></a-icon>
-                                        <a-button shape="round" size="small" style="font-size: 14px; padding: 0 10px;">
-                                            <a-icon type="info"></a-icon>
-                                        </a-button>
-                                    </a-badge>
-                                </a-popover>
-                            </template>
-                            <template slot="expandedRowRender" slot-scope="record">
-                                <a-table
-                                    :row-key="client => client.id"
-                                    :columns="isMobile ? innerMobileColumns : innerColumns"
-                                    :data-source="getInboundClients(record)"
-                                    :pagination=pagination(getInboundClients(record))
-                                    style="margin: -12px -6px -13px;">
-                                    {{template "client_table"}}
-                                </a-table>
-                            </template>
-                        </a-table>
-                    </a-card>
-                </transition>
-            </a-spin>
+                            <p v-else class="sb-mute" style="margin: 0; padding: 4px 16px 18px">{{ i18n "sb.noClientsHere" }}</p>
+                        </section>
+                    </div>
+                    <div v-else-if="loadedOnce" class="sb-empty"><span>{{ i18n "sb.noInbounds" }}</span><button type="button" class="sb-btn is-main" @click="openAddInbound"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.inbounds.addInbound" }}</button></div>
+                </main>
+
+                <div class="in-veil" v-if="sideOpen && narrow" @click="sideOpen = false"></div>
+                <aside v-if="sel" class="sb-side in-side" :class="{ 'is-open': sideOpen }" v-show="view === 'config' || narrow">
+                    <div style="display: flex; justify-content: space-between; gap: 12px"><div class="sb-state-t"><h2 class="sb-h1">[[ sel.c.email ]]</h2><p class="sb-cut">[[ sel.d.remark || sel.d.port ]]</p></div><button type="button" class="sb-ib cl-x" aria-label='{{ i18n "sb.close" }}' @click="sideOpen = false"><svg class="sb-ic "><use href="#i-x"/></svg></button></div>
+                    <div class="sb-sec">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline"><b class="sb-num sb-ltr" style="font-size: 26px; font-weight: 500">[[ size(getSumStats(sel.d, sel.c.email))[0] ]]<small style="font-size: 15px">[[ size(getSumStats(sel.d, sel.c.email))[1] ]]</small></b><span class="sb-mute" style="font-size: 13px">[[ sel.c.totalGB > 0 ? "{{ i18n "sb.ofTotal" }}".replace('{n}', '\u2066' + sizeFormat(sel.c.totalGB) + '\u2069') : "{{ i18n "sb.noLimit" }}" ]]</span></div>
+                        <span v-if="sel.c.totalGB > 0" class="sb-bar" style="height: 4px" :class="stateOf(sel.d, sel.c).bar"><i :style="{ width: Math.min(100, statsProgress(sel.d, sel.c.email)) + '%' }"></i></span>
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px"><span class="sb-m">{{ i18n "sb.down" }} <b>[[ sizeFormat(getDownStats(sel.d, sel.c.email)) ]]</b></span><span class="sb-m">{{ i18n "sb.up" }} <b>[[ sizeFormat(getUpStats(sel.d, sel.c.email)) ]]</b></span><span class="sb-m" v-if="sel.c.totalGB > 0">{{ i18n "sb.left" }} <b>[[ sizeFormat(getRemStats(sel.d, sel.c.email)) ]]</b></span></div>
+                    </div>
+                    <div class="sb-sec" style="gap: 8px">
+                        <h2 class="sb-h2">{{ i18n "sb.personConfigs" }}</h2>
+                        <button type="button" v-for="c in selConfigs" :key="c.email" class="cl-conf" :class="{ 'is-live': c.live }" @click="openClient(c.inboundId, c.email)"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.inbound ]]</span><em :class="{ 'is-ok-t': c.live }">[[ c.live ? "{{ i18n "sb.usingNow" }}" : "{{ i18n "sb.offline" }}" ]]</em></button>
+                        <span v-if="selConfigs.length > 1" class="sb-mute" style="font-size: 12px">{{ i18n "sb.personConfigsHint" }}</span>
+                    </div>
+                    <div class="sb-sec" style="gap: 6px" v-if="getOnlineUserIPs(sel.c.email).length">
+                        <h2 class="sb-h2">{{ i18n "sb.onlineIps" }}</h2>
+                        <div class="sb-kv" v-for="i in getOnlineUserIPs(sel.c.email)" :key="i.ip" style="font-size: 13px"><b class="sb-ltr" style="color: var(--sb-text)">[[ i.ip ]]</b><small class="sb-mute sb-ltr">[[ i.lastSeen ]]</small></div>
+                    </div>
+                    <div class="sb-sec is-tight">
+                        <div class="sb-kv"><span>{{ i18n "sb.expires" }}</span><b>[[ sel.c.expiryTime > 0 ? DateUtil.formatMillis(sel.c.expiryTime).slice(0, 10) : expiryText(sel.c) ]]</b></div>
+                        <div class="sb-kv" v-if="sel.c.reset > 0"><span>{{ i18n "sb.autoRenew" }}</span><b>[[ "{{ i18n "sb.days" }}".replace('{n}', sel.c.reset) ]]</b></div>
+                        <div class="sb-kv" v-if="sel.c.limitIp > 0"><span>{{ i18n "sb.ipLimit" }}</span><b>[[ sel.c.limitIp ]]</b></div>
+                        <div class="sb-kv" v-if="sel.c.flow"><span>Flow</span><b class="sb-ltr" style="font-size: 13px">[[ sel.c.flow ]]</b></div>
+                    </div>
+                    <div class="sb-sec"><div style="display: flex; gap: 14px">
+                        <button type="button" class="cl-qr" aria-label='{{ i18n "qrCode" }}' @click="showQrcode(sel.d.id, sel.c)"><canvas ref="qr" width="204" height="204"></canvas></button>
+                        <div style="display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0">
+                            <button type="button" class="sb-btn is-bare" style="min-height: 34px" @click="copyText(selLink)"><svg class="sb-ic "><use href="#i-copy"/></svg>{{ i18n "sb.copyLink" }}</button>
+                            <button v-if="subSettings.enable && sel.c.subId" type="button" class="sb-btn is-bare" style="min-height: 34px" @click="copyText(subLinkFor(sel.d, sel.c.subId))"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "sb.subscription" }}</button>
+                            <button type="button" class="sb-btn is-bare" style="min-height: 34px" @click="showInfo(sel.d.id, sel.c)"><svg class="sb-ic "><use href="#i-info"/></svg>{{ i18n "info" }}</button>
+                        </div></div></div>
+                    <div class="sb-sec sb-foot" style="flex-flow: row wrap; gap: 8px">
+                        <button type="button" class="sb-btn is-grow" @click="openEditClient(sel.d.id, sel.c)"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "edit" }}</button>
+                        <button type="button" class="sb-btn is-grow" @click="resetClientTraffic(sel.c, sel.d.id)"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.inbounds.resetTraffic" }}</button>
+                        <button v-if="isRemovable(sel.d.id)" type="button" class="sb-btn is-bad" style="flex: 1 1 100%" @click="delClient(sel.d.id, sel.c)"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</button>
+                    </div>
+                </aside>
+            </div>
         </a-layout-content>
     </a-layout>
 </a-layout>
@@ -481,145 +220,6 @@
 <script src="{{ .base_path }}assets/js/model/dbinbound.js?{{ .cur_ver }}"></script>
 {{template "component/themeSwitcher" .}}
 <script>
-    const columns = [{
-        title: "ID",
-        align: 'right',
-        dataIndex: "id",
-        width: 30,
-    }, {
-        title: '{{ i18n "pages.inbounds.operate" }}',
-        align: 'center',
-        width: 30,
-        scopedSlots: { customRender: 'action' },
-    }, {
-        title: '{{ i18n "enable" }}',
-        align: 'center',
-        width: 30,
-        scopedSlots: { customRender: 'enable' },
-    }, {
-        title: '{{ i18n "remark" }}',
-        align: 'center',
-        width: 50,
-        dataIndex: "remark",
-    }, {
-        title: '{{ i18n "pages.inbounds.port" }}',
-        align: 'center',
-        dataIndex: "port",
-        width: 40,
-    }, {
-        title: '{{ i18n "protocol" }}',
-        align: 'left',
-        width: 70,
-        scopedSlots: { customRender: 'protocol' },
-    }, {
-        title: '{{ i18n "clients" }}',
-        align: 'left',
-        width: 50,
-        scopedSlots: { customRender: 'clients' },
-    }, {
-        title: '{{ i18n "pages.inbounds.traffic" }}',
-        align: 'center',
-        width: 60,
-        scopedSlots: { customRender: 'traffic' },
-    }, {
-        title: '{{ i18n "pages.inbounds.expireDate" }}',
-        align: 'center',
-        width: 40,
-        scopedSlots: { customRender: 'expiryTime' },
-    }];
-
-    const mobileColumns = [{
-        title: "ID",
-        align: 'right',
-        dataIndex: "id",
-        width: 10,
-        responsive: ["s"],
-    }, {
-        title: '{{ i18n "pages.inbounds.operate" }}',
-        align: 'center',
-        width: 25,
-        scopedSlots: { customRender: 'action' },
-    }, {
-        title: '{{ i18n "remark" }}',
-        align: 'left',
-        width: 70,
-        dataIndex: "remark",
-    }, {
-        title: '{{ i18n "pages.inbounds.info" }}',
-        align: 'center',
-        width: 10,
-        scopedSlots: { customRender: 'info' },
-    }];
-
-    const innerColumns = [
-            {
-                title: '{{ i18n "pages.inbounds.operate" }}',
-                width: 50,
-                scopedSlots: { customRender: 'actions' },
-            },
-            {
-                title: '{{ i18n "enable" }}',
-                width: 20,
-                scopedSlots: { customRender: 'enable' },
-            },
-            {
-                title: '{{ i18n "online" }}',
-                width: 20,
-                scopedSlots: { customRender: 'online' },
-            },
-            {
-                title: '{{ i18n "pages.inbounds.client" }}',
-                dataIndex: 'email',
-                width: 70,
-                scopedSlots: { customRender: 'client' },
-                sorter: (a, b) => {
-                    const clientA = a.email || '';
-                    const clientB = b.email || '';
-                    return clientA.localeCompare(clientB, undefined, { sensitivity: 'base' });
-                },
-            },
-            {
-                title: '{{ i18n "pages.inbounds.traffic" }}',
-                dataIndex: 'traffic',
-                width: 80,
-                align: 'center',
-                scopedSlots: { customRender: 'traffic' },
-            },
-            {
-                title: '{{ i18n "pages.inbounds.expireDate" }}',
-                width: 70,
-                align: 'center',
-                scopedSlots: { customRender: 'expiryTime' },
-            },
-        ];
-
-        const innerMobileColumns = [
-            {
-                title: '{{ i18n "pages.inbounds.operate" }}',
-                width: 10,
-                align: 'center',
-                scopedSlots: { customRender: 'actionMenu' },
-            },
-            {
-                title: '{{ i18n "pages.inbounds.client" }}',
-                dataIndex: 'email',
-                width: 90,
-                align: 'left',
-                scopedSlots: { customRender: 'client' },
-                sorter: (a, b) => {
-                    const clientA = a.email || '';
-                    const clientB = b.email || '';
-                    return clientA.localeCompare(clientB, undefined, { sensitivity: 'base' });
-                },
-            },
-            {
-                title: '{{ i18n "pages.inbounds.info" }}',
-                width: 10,
-                align: 'center',
-                scopedSlots: { customRender: 'info' },
-            },
-        ];
-
     const app = new Vue({
         delimiters: ['[[', ']]'],
         el: '#app',
@@ -653,10 +253,80 @@
             pageSize: 0,
             isMobile: window.innerWidth <= 768,
             iplimitSupported: '{{ .iplimitSupported }}' === 'true',
+            DateUtil,
+            view: localStorage.getItem('inboundView') === 'person' ? 'person' : 'config',
+            curId: 0,
+            selEmail: '',
+            sideOpen: false,
+            narrow: window.innerWidth <= 1080,
+            loadedOnce: false,
+            page: 1,
+            wireTop: 60,
         },
         methods: {
             loading(spinning = true) {
                 this.spinning = spinning;
+            },
+            size(v) { return sizeFormat(v || 0).split(' '); },
+            setView(v) { this.view = v; this.sideOpen = false; localStorage.setItem('inboundView', v); },
+            setFilter(f) {
+                this.searchKey = '';
+                this.filterBy = f;
+                this.enableFilter = !!f;
+                this.page = 1;
+                this.filterInbounds();
+            },
+            kindOf(d) {
+                const names = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', wireguard: 'WireGuard', hysteria: 'Hysteria', masque: 'MASQUE', socks: 'Socks', http: 'HTTP', tun: 'TUN' };
+                const nets = { tcp: 'TCP', ws: 'WebSocket', grpc: 'gRPC', xhttp: 'XHTTP', httpupgrade: 'HttpUpgrade', kcp: 'mKCP', hysteria: 'UDP' };
+                const out = [names[d.protocol] || d.protocol];
+                if (d.isVMess || d.isVLess || d.isTrojan || d.isSS) {
+                    const st = d.toInbound().stream;
+                    out.push(nets[st.network] || st.network);
+                    if (st.isTls) out.push('TLS');
+                    if (st.isReality) out.push('Reality');
+                }
+                return out.join(', ');
+            },
+            // disabled, run out, close to a limit, online or offline: the first that is true
+            stateOf(d, c) {
+                const st = (d.clientStats || []).find(x => x.email === c.email), now = Date.now();
+                const out = (st && !st.enable) || (c.expiryTime > 0 && c.expiryTime < now);
+                if (out) return { text: '{{ i18n "depleted" }}', cls: 'is-bad-t', bar: 'is-bad' };
+                if (!c.enable || !d.enable) return { text: '{{ i18n "disabled" }}', cls: 'sb-mute', bar: '' };
+                const near = (c.expiryTime > 0 && c.expiryTime - now < this.expireDiff) || (c.totalGB > 0 && st && c.totalGB - st.up - st.down < this.trafficDiff);
+                const live = this.isClientOnline(c.email);
+                if (near) return { text: (live ? '{{ i18n "sb.online" }} · ' : '') + '{{ i18n "depletingSoon" }}', cls: 'is-warn-t', bar: 'is-warn' };
+                return live ? { text: '{{ i18n "sb.online" }}', cls: 'is-ok-t', bar: '' } : { text: '{{ i18n "sb.offline" }}', cls: 'sb-mute', bar: '' };
+            },
+            expiryText(c) {
+                if (!c.expiryTime) return '{{ i18n "sb.never" }}';
+                const t = this.remainedDays(c.expiryTime);
+                return c.expiryTime < 0 ? '{{ i18n "sb.startsOnUse" }}'.replace('{n}', t) : t;
+            },
+            pick(id) {
+                if (this.curId !== id) { this.curId = id; if (!this.narrow) this.selectFirst(); }
+                this.$nextTick(() => {
+                    this.placeWire();
+                    if (window.innerWidth <= 860 && this.$refs.box) this.$refs.box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            },
+            selectFirst() {
+                const l = this.curClients, live = l.find(c => this.isClientOnline(c.email));
+                this.selEmail = (live || l[0] || { email: '' }).email;
+            },
+            openClient(id, email) { this.curId = id; this.selEmail = email; this.sideOpen = true; if (!this.narrow) this.setView('config'); this.$nextTick(this.placeWire); },
+            placeWire() {
+                const card = this.$el.querySelector('.in-card.is-sel');
+                if (card) this.wireTop = card.offsetTop - card.parentElement.offsetTop + Math.min(card.offsetHeight / 2, 60) + (card.offsetParent === card.parentElement ? 0 : 0);
+            },
+            clientAction(key, id, c) {
+                ({ qr: () => this.showQrcode(id, c), edit: () => this.openEditClient(id, c), info: () => this.showInfo(id, c), reset: () => this.resetClientTraffic(c, id), del: () => this.delClient(id, c) })[key]();
+            },
+            copyText(t) { ClipboardUtil.copyToClipboard(t).then(ok => { if (ok) this.$message.success('{{ i18n "copied" }}'); }); },
+            drawQr() {
+                const el = this.$refs.qr;
+                if (el && this.selLink) new QRious({ element: el, size: 204, value: this.selLink, padding: null, background: '#ffffff', foreground: '#0b1220', level: 'L' });
             },
             async getDBInbounds() {
                 this.refreshing = true;
@@ -667,6 +337,10 @@
                 }
                 await this.getOnlineUsers();
                 this.setInbounds(msg.obj);
+                this.loadedOnce = true;
+                if (!this.cur && this.searchedInbounds.length) this.curId = this.searchedInbounds[0].id;
+                if (!this.sel && !this.narrow) this.selectFirst();
+                this.$nextTick(this.placeWire);
                 setTimeout(() => {
                     this.refreshing = false;
                 }, 500);
@@ -1405,12 +1079,16 @@
             },
             onResize() {
                 this.isMobile = window.innerWidth <= 768;
+                this.narrow = window.innerWidth <= 1080;
+                this.placeWire();
             }
         },
         watch: {
             searchKey: debounce(function (newVal) {
+                this.page = 1;
                 this.searchInbounds(newVal);
-            }, 500)
+            }, 300),
+            selLink() { this.$nextTick(this.drawQr); },
         },
         mounted() {
             if (window.location.protocol !== "https:") {
@@ -1428,7 +1106,50 @@
             }
             this.loading(false);
         },
+        updated() { if (this.$refs.qr && this.$refs.qr !== this.qrEl) { this.qrEl = this.$refs.qr; this.drawQr(); } },
         computed: {
+            pagedInbounds() { return this.pageSize > 0 ? this.searchedInbounds.slice((this.page - 1) * this.pageSize, this.page * this.pageSize) : this.searchedInbounds; },
+            cur() { return this.searchedInbounds.find(d => d.id === this.curId) || this.searchedInbounds[0] || null; },
+            curClients() { return this.cur && this.cur.isMultiUser() ? this.getInboundClients(this.cur) || [] : []; },
+            // the selected client with its inbound, looked up again after every refresh
+            sel() {
+                const d = this.dbInbounds.find(x => x.id === this.curId) || (this.curId ? null : this.dbInbounds[0]);
+                if (!d || !this.selEmail || !d.isMultiUser()) return null;
+                const c = (this.getInboundClients(d) || []).find(x => x.email === this.selEmail);
+                return c ? { d, c } : null;
+            },
+            selLink() {
+                if (!this.sel) return '';
+                try {
+                    const d = this.checkFallback(this.sel.d), l = d.toInbound().genAllLinks(d.remark, this.remarkModel, this.sel.c);
+                    return l.length ? l[0].link : '';
+                } catch (e) { return ''; }
+            },
+            // every config, with the person (subscription) it belongs to
+            configs() {
+                const out = [];
+                this.dbInbounds.forEach(d => {
+                    if (!d.isMultiUser()) return;
+                    (this.getInboundClients(d) || []).forEach(c => out.push({ key: c.subId || c.email, email: c.email, inboundId: d.id, inbound: d.remark || String(d.port), live: this.isClientOnline(c.email), used: this.getSumStats(d, c.email) }));
+                });
+                return out;
+            },
+            selConfigs() {
+                if (!this.sel) return [];
+                const key = this.sel.c.subId || this.sel.c.email;
+                return this.configs.filter(c => c.key === key);
+            },
+            people() {
+                const by = {}, q = this.searchKey.toLowerCase();
+                this.configs.forEach(c => { (by[c.key] = by[c.key] || []).push(c); });
+                return Object.keys(by).map(key => {
+                    const configs = by[key], live = configs.filter(c => c.live);
+                    // random subscription ids say nothing, so a name comes first
+                    const name = configs.length === 1 || /^[a-z0-9]{14,}$/.test(key) ? configs.map(c => c.email).reduce((a, b) => a.length <= b.length ? a : b) : key;
+                    return { key, name, configs, live, used: configs.reduce((n, c) => n + c.used, 0) };
+                }).filter(p => !q || p.name.toLowerCase().includes(q) || p.configs.some(c => (c.email + ' ' + c.inbound).toLowerCase().includes(q)))
+                    .sort((a, b) => b.live.length - a.live.length || a.name.localeCompare(b.name));
+            },
             total() {
                 let down = 0, up = 0;
                 let clients = 0, deactive = [], depleted = [], expiring = [];

@@ -1,224 +1,73 @@
 <!DOCTYPE html>
 <html lang="{{ .lang }}">
 {{template "head" .}}
-<style>
-  h1 {
-    text-align: center;
-    margin: 20px 0 50px 0;
-  }
-  #login .ant-btn,
-  #login .ant-input {
-    height: 50px;
-    border-radius: 999px !important;
-  }
-  #login .ant-input {
-    background: var(--tm-raised) !important;
-  }
-  .ant-input-group-addon {
-    border-radius: 0 999px 999px 0 !important;
-    width: 50px;
-    font-size: 18px;
-  }
-  .ant-input-affix-wrapper .ant-input-prefix {
-    left: 20px;
-  }
-  .ant-input-affix-wrapper .ant-input:not(:first-child) {
-    padding-left: 48px;
-  }
-  .centered {
-    display: flex;
-    text-align: center;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-  }
-  #login .title {
-    font-size: 34px;
-    font-weight: 600;
-    letter-spacing: -0.035em;
-    margin: 18px 0 4px;
-    color: var(--tm-ink);
-  }
-  .login-sub {
-    text-align: center;
-    color: var(--tm-muted);
-    font-size: 13px;
-    margin-bottom: 30px;
-  }
-  .login-word {
-    font-weight: 600;
-    color: var(--tm-ink);
-    letter-spacing: -0.02em;
-  }
-  .login-logo {
-    display: flex;
-    justify-content: center;
-  }
-  .login-logo .tm-logo {
-    width: 64px;
-    height: 64px;
-  }
-  #app {
-    overflow: hidden;
-  }
-  #login {
-    background-color: var(--tm-surface);
-    border-radius: 30px;
-    padding: 2.75rem 2.5rem 1.5rem;
-    box-shadow: var(--tm-shadow-lg);
-    transition: box-shadow 0.3s, transform 0.3s;
-    animation: tm-rise 0.6s cubic-bezier(.2, .8, .2, 1) both;
-  }
-  .wave {
-    position: absolute;
-    border-radius: 50%;
-    pointer-events: none;
-    filter: blur(70px);
-    opacity: 0.55;
-    width: 520px;
-    height: 520px;
-    background: var(--tm-raised);
-    top: -160px;
-    left: -120px;
-  }
-  .wave2 {
-    width: 420px;
-    height: 420px;
-    top: auto;
-    left: auto;
-    bottom: -140px;
-    right: -100px;
-    opacity: 0.45;
-  }
-  .wave3 {
-    display: none;
-  }
-  .under,
-  .dark .under {
-    background-color: var(--tm-bg) !important;
-    position: relative;
-    overflow: hidden;
-  }
-  .dark .wave {
-    background: #2a2b2a;
-    opacity: 0.5;
-  }
-  .ant-form-item {
-    margin-bottom: 14px;
-  }
-  .login-foot {
-    padding-top: 6px;
-    border-top: 1px solid var(--tm-line);
-    margin-top: 6px;
-  }
-  .login-foot .ant-select-selection {
-    border-radius: 999px !important;
-  }
-</style>
 <body>
+{{ template "icons" }}
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
-    <transition name="list" appear>
-        <a-layout-content class="under" style="min-height: 0;">
-            <div class='wave'></div>
-            <div class='wave wave2'></div>
-            <div class='wave wave3'></div>
-            <a-row type="flex" justify="center" align="middle" style="height: 100%; overflow: auto;">
-            <a-col :xs="22" :sm="20" :md="14" :lg="10" :xl="8" :xxl="6" id="login" style="margin: 3rem 0;">
-            <div class="login-logo">
-                <span class="tm-logo"><svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><mask id="tmHushLogin" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><ellipse cx="26.4" cy="25.5" rx="3.8" ry="1.5" transform="rotate(14 26.4 25.5)" fill="#000"/><ellipse cx="37.6" cy="25.5" rx="3.8" ry="1.5" transform="rotate(-14 37.6 25.5)" fill="#000"/></mask><path d="M32 5 C 42 5 47 13 47 23 L47 49 C 47 55.5 42.5 58.5 38.5 55 C 36.2 53 34 53 32 55.4 C 30 57.6 27 57.6 25 55.4 C 23 53.2 20.5 53.4 19 55 C 17.6 56.6 17 55 17 52.5 L17 23 C 17 13 22 5 32 5 Z" fill="currentColor" mask="url(#tmHushLogin)"/></svg></span>
+    <div class="sb-login">
+        <main class="sb-login-form">
+            <span class="sb-brand">{{ template "ghost" }}<span>Shabah</span></span>
+            <div class="sb-login-mid"><div class="sb-login-in">
+                <div class="sb-login-phone">{{ template "ghostBig" }}</div>
+                <template v-if="step === 'password'">
+                    <div class="sb-state-t">
+                        <h1 class="sb-h1">{{ i18n "login" }}</h1>
+                        <p class="sb-cut"><span class="sb-ltr">{{ .host }}</span></p>
+                    </div>
+                    <template v-if="pkFirst">
+                        <button type="button" class="sb-btn is-main" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="sb-ic" style="width:20px;height:20px"><use href="#i-key"/></svg>{{ i18n "pages.login.passkey.button" }}</button>
+                        <button type="button" class="sb-btn is-bare" @click="showPwd = true">{{ i18n "pages.login.passkey.usePassword" }}</button>
+                    </template>
+                    <template v-else>
+                        <label class="sb-field">{{ i18n "username" }}
+                            <a-input v-model.trim="user.username" autocomplete="username" @keydown.enter.native="login" autofocus :disabled="lockLeft > 0"></a-input>
+                        </label>
+                        <label class="sb-field">{{ i18n "password" }}
+                            <password-input v-model.trim="user.password" autocomplete="current-password" @keydown.enter.native="login"></password-input>
+                        </label>
+                    </template>
+                </template>
+                <template v-else>
+                    <div class="sb-state-t">
+                        <h1 class="sb-h1">{{ i18n "pages.login.twoFactor.title" }}</h1>
+                        <p>{{ i18n "pages.login.twoFactor.desc" }} <b>[[ user.username ]]</b></p>
+                    </div>
+                    <div v-if="!useBackup">
+                        <div class="tf-otp" dir="ltr" @paste.prevent="onOtpPaste">
+                            <input v-for="(d, i) in otp" :key="i" ref="otp" class="tf-box" :class="{ filled: d }"
+                                   inputmode="numeric" autocomplete="one-time-code" maxlength="1"
+                                   :value="d" :disabled="lockLeft > 0" :aria-label="'digit ' + (i + 1)"
+                                   @input="onOtpInput(i, $event)" @keydown="onOtpKey(i, $event)">
+                        </div>
+                        <div class="tf-hint">{{ i18n "pages.login.twoFactor.refresh" }}</div>
+                    </div>
+                    <a-input v-else v-model.trim="backupCode" dir="ltr" class="tf-backup" ref="backup"
+                             placeholder='{{ i18n "pages.login.twoFactor.backupPlaceholder" }}'
+                             @keydown.enter.native="login" :disabled="lockLeft > 0"></a-input>
+                </template>
+                <div v-if="lockLeft > 0" class="tf-lock">{{ i18n "pages.login.twoFactor.locked" }} <b dir="ltr">[[ lockText ]]</b></div>
+                <button v-if="!(step === 'password' && pkFirst)" type="button" class="sb-btn is-main" @click="login" :disabled="loading || lockLeft > 0">
+                    <a-icon v-if="loading" type="loading"></a-icon>
+                    [[ step === 'password' ? '{{ i18n "login" }}' : '{{ i18n "pages.login.twoFactor.verify" }}' ]]
+                </button>
+                <template v-if="step === 'password' && pkReady && !pkFirst">
+                    <div class="sb-or">{{ i18n "pages.login.passkey.or" }}</div>
+                    <button type="button" class="sb-btn" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="sb-ic" style="width:20px;height:20px"><use href="#i-key"/></svg>{{ i18n "pages.login.passkey.button" }}</button>
+                </template>
+                <div v-if="step === 'code'" class="tf-links">
+                    <a @click="toggleBackup">[[ useBackup ? '{{ i18n "pages.login.twoFactor.useApp" }}' : '{{ i18n "pages.login.twoFactor.useBackup" }}' ]]</a>
+                    <a @click="backToPassword">{{ i18n "pages.login.twoFactor.back" }}</a>
+                </div>
+            </div></div>
+            <div class="sb-login-foot">
+                <span class="sb-seg is-small" role="group" aria-label="Language">
+                    <button v-for="l in supportLangs" :key="l.value" type="button" :lang="l.value" :class="{ 'is-on': l.value === lang }" @click="lang = l.value; setLang(l.value)">[[ l.name ]]</button>
+                </span>
+                <theme-switch></theme-switch>
             </div>
-            <a-row type="flex" justify="center">
-                <a-col>
-                    <h2 class="title" style="text-align: center;">{{ i18n "pages.login.title" }}</h2>
-                </a-col>
-            </a-row>
-            <div class="login-sub"><span class="login-word">shabah</span> · {{ .host }}</div>
-            <a-row type="flex" justify="center">
-                <a-col span="24">
-                    <a-form>
-                      <template v-if="step === 'password' && pkFirst">
-                        <div class="pk-first">
-                            <button type="button" class="pk-btn pk-main" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="pk-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg><span>{{ i18n "pages.login.passkey.button" }}</span></button>
-                            <a class="pk-link" @click="showPwd = true">{{ i18n "pages.login.passkey.usePassword" }}</a>
-                        </div>
-                      </template>
-                      <template v-if="step === 'password' && !pkFirst">
-                        <a-form-item>
-                            <a-input v-model.trim="user.username" placeholder='{{ i18n "username" }}'
-                                     @keydown.enter.native="login" autofocus :disabled="lockLeft > 0">
-                                <a-icon slot="prefix" type="user" style="font-size: 16px;"/>
-                            </a-input>
-                        </a-form-item>
-                        <a-form-item>
-                            <password-input icon="lock" v-model.trim="user.password" autocomplete="current-password"
-                                            placeholder='{{ i18n "password" }}' @keydown.enter.native="login">
-                            </password-input>
-                        </a-form-item>
-                      </template>
-                      <template v-if="step === 'code'">
-                        <div class="tf-head">
-                            <div class="tf-title">{{ i18n "pages.login.twoFactor.title" }}</div>
-                            <div class="tf-desc">{{ i18n "pages.login.twoFactor.desc" }} <b>[[ user.username ]]</b></div>
-                        </div>
-                        <a-form-item v-if="!useBackup">
-                            <div class="tf-otp" dir="ltr" @paste.prevent="onOtpPaste">
-                                <input v-for="(d, i) in otp" :key="i" ref="otp" class="tf-box" :class="{ filled: d }"
-                                       inputmode="numeric" autocomplete="one-time-code" maxlength="1"
-                                       :value="d" :disabled="lockLeft > 0" :aria-label="'digit ' + (i + 1)"
-                                       @input="onOtpInput(i, $event)" @keydown="onOtpKey(i, $event)">
-                            </div>
-                            <div class="tf-hint"><a-icon type="clock-circle"></a-icon> {{ i18n "pages.login.twoFactor.refresh" }}</div>
-                        </a-form-item>
-                        <a-form-item v-else>
-                            <a-input v-model.trim="backupCode" dir="ltr" class="tf-backup" ref="backup"
-                                     placeholder='{{ i18n "pages.login.twoFactor.backupPlaceholder" }}'
-                                     @keydown.enter.native="login" :disabled="lockLeft > 0">
-                                <a-icon slot="prefix" type="safety" style="font-size: 16px;"/>
-                            </a-input>
-                        </a-form-item>
-                      </template>
-                        <div v-if="lockLeft > 0" class="tf-lock">
-                            <a-icon type="lock"></a-icon>
-                            {{ i18n "pages.login.twoFactor.locked" }} <b dir="ltr">[[ lockText ]]</b>
-                        </div>
-                        <a-form-item v-if="!(step === 'password' && pkFirst)">
-                            <a-row justify="center" class="centered">
-                                <a-button type="primary" :loading="loading" @click="login" :disabled="lockLeft > 0" :icon="loading ? 'poweroff' : undefined"
-                            :style="{ fontWeight: 'bold', width: loading ? '50px' : '100%', display: 'inline-block' }">
-                            [[ loading ? '' : (step === 'password' ? '{{ i18n "login" }}' : '{{ i18n "pages.login.twoFactor.verify" }}') ]]
-                                </a-button>
-                            </a-row>
-                        </a-form-item>
-                        <template v-if="step === 'password' && pkReady && !pkFirst">
-                            <div class="pk-or"><span>{{ i18n "pages.login.passkey.or" }}</span></div>
-                            <button type="button" class="pk-btn pk-alt" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="pk-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.5 4"/><path d="M8 7.5A5 5 0 0 1 17 11v2a10 10 0 0 1-.6 3.5"/><path d="M5 10a7 7 0 0 1 1.3-3.6M18.7 7.4A8 8 0 0 1 20 12v1"/><path d="M8.2 11v2.5a7 7 0 0 1-1.7 4.5"/></svg><span>{{ i18n "pages.login.passkey.button" }}</span></button>
-                        </template>
-                        <div v-if="step === 'code'" class="tf-links">
-                            <a @click="toggleBackup">[[ useBackup ? '{{ i18n "pages.login.twoFactor.useApp" }}' : '{{ i18n "pages.login.twoFactor.useBackup" }}' ]]</a>
-                            <a @click="backToPassword">{{ i18n "pages.login.twoFactor.back" }}</a>
-                        </div>
-                        <a-form-item class="login-foot">
-                            <a-row justify="center" class="centered">
-                                <a-col span="4">
-                                  <theme-switch></theme-switch>
-                                </a-col>
-                                <a-col span="20">
-                                    <a-select ref="selectLang" v-model="lang" @change="setLang(lang)" style="width: 150px;" aria-label="Language" :dropdown-class-name="themeSwitcher.currentTheme">
-                                        <a-select-option :value="l.value" label="English" v-for="l in supportLangs">
-                                            <span aria-hidden="true" v-text="l.icon"></span>
-                                            &nbsp;&nbsp;<span :lang="l.value" v-text="l.name"></span>
-                                        </a-select-option>
-                                    </a-select>
-                                </a-col>
-                            </a-row>
-                        </a-form-item>
-                    </a-form>
-                </a-col>
-            </a-row>
-            </a-col>
-            </a-row>
-        </a-layout-content>
-    </transition>
+        </main>
+        <div class="sb-login-art">{{ template "ghostBig" }}</div>
+    </div>
 </a-layout>
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}

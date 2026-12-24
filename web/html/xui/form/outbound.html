@@ -114,10 +114,10 @@
                 <a-checkbox v-for="key,value in SNIFFING_OPTION" :value="key">[[ value ]]</a-checkbox>
             </a-checkbox-group>
         </a-form-item>
-        <a-form-item label="Metadata Only">
+        <a-form-item label='{{ i18n "sb.metaOnly" }}'>
             <a-switch v-model="outbound.settings.sniffing.metadataOnly"></a-switch>
         </a-form-item>
-        <a-form-item label="Route Only">
+        <a-form-item label='{{ i18n "sb.routeOnly" }}'>
             <a-switch v-model="outbound.settings.sniffing.routeOnly"></a-switch>
         </a-form-item>
         <a-form-item label='{{ i18n "pages.inbounds.stream.sniffing.ipsExcluded" }}'>
@@ -320,10 +320,10 @@
                   <a-checkbox v-for="key,value in SNIFFING_OPTION" :value="key">[[ value ]]</a-checkbox>
                 </a-checkbox-group>
               </a-form-item>
-              <a-form-item label="Metadata Only">
+              <a-form-item label='{{ i18n "sb.metaOnly" }}'>
                 <a-switch v-model="outbound.settings.reverseSniffing.metadataOnly"></a-switch>
               </a-form-item>
-              <a-form-item label="Route Only">
+              <a-form-item label='{{ i18n "sb.routeOnly" }}'>
                 <a-switch v-model="outbound.settings.reverseSniffing.routeOnly"></a-switch>
               </a-form-item>
               <a-form-item label='{{ i18n "pages.inbounds.stream.sniffing.ipsExcluded" }}'>

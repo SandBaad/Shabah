@@ -1,86 +1,22 @@
 <!DOCTYPE html>
 <html lang="{{ .lang }}">
 {{template "head" .}}
-<style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-    }
-
-    @media (max-width: 768px) {
-        .ant-tabs-nav .ant-tabs-tab {
-            margin: 0;
-            padding: 12px .5rem;
-        }
-    }
-
-    .ant-tabs-bar {
-        font-weight: bold;
-        margin: 0;
-    }
-
-    .ant-list-item {
-        display: block;
-    }
-
-    .collapse-title {
-        color: inherit;
-        font-weight: bold;
-        font-size: 18px;
-        padding: 10px 20px;
-        border-bottom: 2px solid;
-    }
-
-    .collapse-title>i {
-        color: inherit;
-        font-size: 24px;
-    }
-</style>
-
 <body>
-
-    <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
-        {{ template "commonSider" . }}
-        <a-layout id="content-layout">
-            <a-layout-content>
-                <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                    <transition name="list" appear>
-                        <a-alert type="error" v-if="confAlerts.length>0" style="margin: 10px 5px;"
-                            message='{{ i18n "secAlertTitle" }}' color="red" show-icon closable>
-                            <template slot="description">
-                                <b>{{ i18n "secAlertConf" }}</b>
-                                <ul>
-                                    <li v-for="a in confAlerts">[[ a ]]</li>
-                                </ul>
-                            </template>
-                        </a-alert>
-                    </transition>
-                    <a-space direction="vertical">
-                        <a-card hoverable style="margin-bottom: .5rem;">
-                            <a-row>
-                                <a-col :xs="24" :sm="8" style="padding: 4px;">
-                                    <a-space direction="horizontal">
-                                        <a-button type="primary" :disabled="saveBtnDisable" @click="updateAllSetting">{{
-                                            i18n "pages.settings.save" }}</a-button>
-                                        <a-button type="danger" :disabled="!saveBtnDisable" @click="restartPanel">{{
-                                            i18n "pages.settings.restartPanel" }}</a-button>
-                                    </a-space>
-                                </a-col>
-                                <a-col :xs="24" :sm="16">
-                                    <template>
-                                        <div>
-                                            <a-back-top :target="() => document.getElementById('content-layout')"
-                                                visibility-height="200">
-                                            </a-back-top>
-                                            <a-alert type="warning" style="float: right; width: fit-content"
-                                                message='{{ i18n "pages.settings.infoDesc" }}' show-icon>
-                                        </div>
-                                    </template>
-                                </a-col>
-                            </a-row>
-                        </a-card>
-                        <a-tabs default-active-key="1">
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
+            <div class="sb-set">
+                <div class="sb-state">
+                    <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.settings" }}</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "pages.settings.infoDesc" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
+                    <div class="sb-btns">
+                        <button type="button" class="sb-btn" :disabled="!saveBtnDisable" @click="restartPanel"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.settings.restartPanel" }}</button>
+                        <button type="button" class="sb-btn is-main" :disabled="saveBtnDisable" @click="updateAllSetting">{{ i18n "pages.settings.save" }}</button>
+                    </div>
+                </div>
+                <div v-if="confAlerts.length" class="sb-bar-note"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "secAlertConf" }}<template v-for="a in confAlerts"><br>[[ a ]]</template></span></div></div>
+                <a-tabs default-active-key="1" :animated="false">
                             <a-tab-pane key="1" tab='{{ i18n "pages.settings.panelConfig"}}'>
                                 <a-list item-layout="horizontal">
                                     <a-list-item>
@@ -175,8 +111,7 @@
                                 </a-list>
                             </a-tab-pane>
                             <a-tab-pane key="2" tab='{{ i18n "pages.settings.userSettings"}}'>
-                                <a-form layout="horizontal" :colon="false" style="float: left; margin: 10px 0;"
-                                    :label-col="{ md: {span:10} }" :wrapper-col="{ md: {span:14} }">
+                                <a-form layout="vertical" :colon="false" class="sb-userform">
                                     <a-form-item label='{{ i18n "pages.settings.oldUsername"}}'>
                                         <a-input v-model="user.oldUsername"></a-input>
                                     </a-form-item>
@@ -189,7 +124,7 @@
                                     <a-form-item label='{{ i18n "pages.settings.newPassword"}}'>
                                         <password-input v-model="user.newPassword"></password-input>
                                     </a-form-item>
-                                    <a-form-item label=" ">
+                                    <a-form-item class="sb-wide">
                                         <a-button type="primary" @click="updateUser">{{ i18n "confirm" }}</a-button>
                                     </a-form-item>
                                 </a-form>
@@ -305,7 +240,7 @@
                                                 <a-switch v-model="enableMux"></a-switch>
                                             </a-col>
                                         </a-row>
-                                        <a-collapse v-if="enableMux" style="margin-top: 14px;">
+                                        <a-collapse :default-active-key="['0']" v-if="enableMux" style="margin-top: 14px;">
                                             <a-collapse-panel header='{{ i18n "pages.settings.muxSett"}}'>
                                                 <setting-list-item style="padding: 10px 20px" type="number"
                                                     title='Concurrency' v-model="muxConcurrency" :min="-1"
@@ -343,7 +278,7 @@
                                                 <a-switch v-model="enableDirect"></a-switch>
                                             </a-col>
                                         </a-row>
-                                        <a-collapse v-if="enableDirect" style="margin-top: 14px;">
+                                        <a-collapse :default-active-key="['0']" v-if="enableDirect" style="margin-top: 14px;">
                                             <a-collapse-panel header='{{ i18n "pages.settings.direct"}}'>
                                                 <a-list-item>
                                                     <a-row style="padding: 0 20px">
@@ -555,13 +490,11 @@
                                 </div>
                             </a-tab-pane>
                         </a-tabs>
-                    </a-space>
-                </a-spin>
-            </a-layout-content>
-        </a-layout>
+            </div>
+        </a-layout-content>
     </a-layout>
-
-    {{template "js" .}}
+</a-layout>
+{{template "js" .}}
     <script src="{{ .base_path }}assets/js/model/setting.js?{{ .cur_ver }}"></script>
     {{template "component/themeSwitcher" .}}
     {{template "component/password" .}}

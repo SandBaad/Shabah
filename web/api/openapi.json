@@ -2447,7 +2447,7 @@
           "Server"
         ],
         "summary": "Install a specific Xray version",
-        "description": "Downloads the given version and restarts the core. Use getXrayVersion for the list of valid values.",
+        "description": "Makes the given version the one every server runs. The download is checked before the running core is replaced, and connected servers follow one at a time, this panel last. Refused on a panel that follows a main panel. Use getXrayVersion for the list of valid values.",
         "parameters": [
           {
             "name": "version",
@@ -2461,7 +2461,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The version was installed. Failures are also returned with HTTP 200 and success=false.",
+            "description": "The version was accepted. With connected servers the change continues in the background; the Servers page shows its progress. Failures are also returned with HTTP 200 and success=false.",
             "content": {
               "application/json": {
                 "schema": {

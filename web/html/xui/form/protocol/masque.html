@@ -18,7 +18,7 @@
         <a-input-number v-model.number="inbound.settings.mtu" :min="0" :max="65535" placeholder="1280-65535"></a-input-number>
     </a-form-item>
 </a-form>
-<a-collapse activeKey="0" v-for="(client, index) in inbound.settings.masques.slice(0,1)" v-if="!isEdit">
+<a-collapse default-active-key="0" v-for="(client, index) in inbound.settings.masques.slice(0,1)" v-if="!isEdit">
     <a-collapse-panel header='{{ i18n "pages.inbounds.client" }}'>
         {{template "form/client"}}
     </a-collapse-panel>

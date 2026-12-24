@@ -3,6 +3,7 @@ package xray
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/alireza0/x-ui/logger"
 )
@@ -12,10 +13,20 @@ func NewLogWriter() *LogWriter {
 }
 
 type LogWriter struct {
+	mu       sync.Mutex
 	lastLine string
 }
 
+// LastLine is the last message worth showing when the core ends.
+func (lw *LogWriter) LastLine() string {
+	lw.mu.Lock()
+	defer lw.mu.Unlock()
+	return lw.lastLine
+}
+
 func (lw *LogWriter) Write(m []byte) (n int, err error) {
+	lw.mu.Lock()
+	defer lw.mu.Unlock()
 	crashRegex := regexp.MustCompile(`(?i)(panic|exception|stack trace|fatal error)`)
 
 	// Convert the data to a string

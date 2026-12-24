@@ -2,293 +2,144 @@
 <html lang="{{ .lang }}">
 {{template "head" .}}
 <style>
-    @media (min-width: 769px) { .ant-layout-content { margin: 24px 16px; } }
-    .nd-wrap { max-width: 1600px; display: grid; gap: 14px; }
-    .net-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    .net-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 14px; }
-    .net-chip { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: start; padding: 9px 12px;
-        border-radius: 14px; border: 1px solid var(--tm-line); background: var(--tm-sunken); cursor: pointer; font: inherit; color: var(--tm-ink); min-width: 0; }
-    .net-chip:hover { border-color: var(--tm-accent); }
-    .net-chip.self { border-color: var(--tm-accent); }
-    .net-chip.backup { border-style: dashed; }
-    .net-chip.pending { border-color: #e6b450; border-style: dashed; }
-    .net-chip .nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .net-chip .mt { grid-column: 2; font-size: 11.5px; color: var(--tm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .net-sec { margin: 18px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--tm-muted); text-transform: uppercase; }
-    .net-route { padding: 12px 14px; border-radius: 16px; background: var(--tm-sunken); margin-bottom: 8px; }
-    .nr-top { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto auto; align-items: center; gap: 12px; }
-    .nr-end { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 4px; }
-    .nr-end b { font-weight: 600; color: var(--tm-ink); }
-    .nr-end .port { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--tm-muted); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate; }
-    .nr-line { position: relative; height: 22px; display: flex; align-items: center; justify-content: center; min-width: 0; }
-    .nr-line i { position: absolute; inset-inline: 0; top: 50%; border-top: 3px solid var(--tm-muted); opacity: .5; }
-    .is-good .nr-line i { border-color: #2f9e6e; opacity: 1; }
-    .is-fair .nr-line i, .is-unknown .nr-line i { border-color: #e6b450; opacity: 1; }
-    .is-poor .nr-line i, .is-down .nr-line i { border-top-style: dashed; border-color: #d64545; opacity: 1; }
-    .is-off .nr-line i { border-top-style: dotted; }
-    .nr-label { position: relative; background: var(--tm-sunken); padding: 0 8px; font-size: 11.5px; color: var(--tm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; direction: ltr; unicode-bidi: isolate; }
-    .nr-ctl { display: flex; align-items: center; gap: 8px; }
-    .nr-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--tm-muted); margin-top: 6px; }
-    .nr-meta b { font-weight: 500; color: var(--tm-ink-soft, var(--tm-ink)); }
-    .nr-meta .rt-err { color: var(--tm-bad, #d64545); }
-    .nr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-    .nr-stats span { border-radius: 12px; padding: 7px 10px; background: rgba(127, 140, 160, .10); }
-    .nr-stats small { display: block; font-size: 11px; color: var(--tm-muted); }
-    .nr-stats b { display: block; font-size: 16px; font-weight: 600; color: var(--tm-ink); direction: ltr; unicode-bidi: isolate; text-align: start; }
-    .is-rtl .nr-stats b { text-align: right; }
-    .nr-stats b.bad { color: #d64545; }
-    .net-ctl { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--tm-sunken); margin-bottom: 6px; }
-    .net-ctl .nm { flex: 1; font-size: 13px; font-weight: 500; color: var(--tm-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @media (max-width: 768px) {
-        .nr-top { grid-template-columns: 1fr auto; row-gap: 8px; }
-        .nr-top .nr-line { grid-column: 1 / -1; order: 3; }
-        .nr-top .nr-end:nth-of-type(3) { order: 2; text-align: end; }
-        .nr-top .nr-ctl { grid-column: 1 / -1; order: 4; justify-content: flex-end; }
-        .nr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .net-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .net .nd-head .nd-muted { order: 3; flex-basis: 100%; }
+    .nd-muted { color: var(--sb-mute); font-size: 13px; line-height: 1.6; }
+    .nd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .nd-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 16px; }
+    .nd-role { min-height: 62px; padding: 8px 12px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); text-align: start; cursor: pointer; background: var(--sb-bg); color: var(--sb-text); font: inherit; min-width: 0; }
+    .nd-role b { display: block; font-size: 14px; font-weight: 600; } .nd-role small { display: block; font-size: 12px; color: var(--sb-mute); }
+    .nd-role.on { border-color: var(--sb-accent); box-shadow: 0 0 0 1px var(--sb-accent); }
+    .nd-cmd { direction: ltr; text-align: left; background: var(--sb-bg); border: 1px solid var(--sb-field); border-radius: var(--sb-r); padding: 11px 12px; font: 12px/1.6 var(--sb-mono); word-break: break-all; margin-top: 6px; }
+    .nd-code { max-height: 112px; overflow: auto; }
+    .nd-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--sb-line); font-size: 14px; }
+    .nd-row span:first-child { color: var(--sb-mute); } .nd-row b { font-weight: 500; text-align: end; word-break: break-word; min-width: 0; }
+    .nd-lbl { font-size: 13px; font-weight: 500; margin: 16px 0 6px; }
+    .nd-fp { direction: ltr; unicode-bidi: isolate; font: 500 14px/1.6 var(--sb-mono); overflow-wrap: anywhere; }
+    .ns-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .9fr) minmax(0, 1.1fr) 72px minmax(0, 1fr) 36px; gap: 0 16px; align-items: center; min-height: 48px; padding: 4px 28px; border-bottom: 1px solid var(--sb-line); width: 100%; border-inline: 0; border-top: 0; background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; }
+    button.ns-row:hover { background: var(--sb-panel); }
+    .ns-row.is-head { min-height: 38px; font-size: 13px; color: var(--sb-mute); cursor: default; }
+    .ns-go { display: grid; place-items: center; }
+    .ns-name { display: flex; align-items: center; gap: 9px; min-width: 0; font-weight: 600; }
+    .nr-sec { padding: 14px 28px 20px; display: grid; gap: 12px; }
+    .nr-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; }
+    .nr { display: grid; grid-template-columns: 148px 24px minmax(0, 1fr) 24px 158px 130px; align-items: center; }
+    .nr .sb-node { min-height: 62px; } .nr .sb-strip { min-height: 84px; }
+    .nr .sb-node b { overflow: hidden; } .nr .sb-node b .sb-ltr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nr.is-off .sb-strip, .nr.is-off .sb-node { opacity: .6; }
+    .nr-w { display: block; border-top: 1.5px solid var(--sb-accent); } .nr-w.is-idle { border-top: 1.5px dashed var(--sb-mute); } .nr-w.is-bad { border-top: 1.5px dashed var(--sb-bad); }
+    .nr-c { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding-inline-start: 10px; }
+    .nr-note { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--sb-mute); } .nr-note:empty { display: none; } .nr-note b { font-weight: 500; color: var(--sb-text); }
+    .nr-ok { color: var(--sb-ok); }
+    .nc { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--sb-line); }
+    .nc > span:nth-child(2) { flex: 1; }
+    .np { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+    .np > div:first-child { flex: 1 1 280px; min-width: 0; }
+    .nv { display: grid; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--sb-line); }
+    .nv:last-child { border-bottom: 0; }
+    .nv > div { display: flex; justify-content: space-between; gap: 10px; min-width: 0; } .nv b { font-weight: 600; } .nv small { font-size: 12px; color: var(--sb-mute); }
+    @media (max-width: 1240px) { .nr { grid-template-columns: 150px 16px minmax(0, 1fr) 16px 150px 112px; } .nr-mm { display: none !important; } }
+    @media (max-width: 860px) {
+        .nr-sec { padding: 14px 18px; }
+        .nr { grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: 8px 0; padding-bottom: 12px; border-bottom: 1px solid var(--sb-line); }
+        .nr-a { grid-area: 1 / 1; } .nr-b { grid-area: 1 / 3; } .nr-w { grid-area: 1 / 2; } .nr-w ~ .nr-w { display: none; }
+        .nr .sb-strip { grid-area: 2 / 1 / 3 / 4; } .nr .sb-trace { min-height: 44px; } .nr-c { grid-area: 3 / 1 / 4 / 4; }
+        .ns-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 9px 18px; }
+        .ns-row.is-head, .ns-row > :nth-child(4), .ns-row > :nth-child(6) { display: none; }
+        .ns-row > :nth-child(2) { grid-area: 1 / 2; font-size: 13px; color: var(--sb-mute); } .ns-row > :nth-child(3) { grid-area: 2 / 1; font-size: 13px; color: var(--sb-mute); padding-inline-start: 16px; } .ns-row > :nth-child(5) { grid-area: 2 / 2; font-size: 13px; }
     }
-    .nd-card { border-radius: 22px; border: 1px solid var(--tm-line); background: var(--tm-card); padding: 18px; }
-    .nd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .nd-head .nd-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--tm-ink); flex: 1; }
-    .nd-muted { color: var(--tm-muted); font-size: 12.5px; }
-    .nd-routes { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .nd-route { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--tm-sunken); }
-    .nd-route .rt-main { flex: 1; min-width: 0; }
-    .nd-route .rt-path { font-weight: 600; color: var(--tm-ink); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .nd-route .rt-path .port { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 500; font-size: 12px; color: var(--tm-muted);
-        background: var(--tm-card); border-radius: 8px; padding: 0 6px; line-height: 20px; }
-    .nd-route .rt-sub { font-size: 12px; color: var(--tm-muted); margin-top: 2px; }
-    .nd-route .rt-sub b { direction: ltr; unicode-bidi: isolate; font-weight: 500; }
-    .nd-route .rt-err { color: var(--tm-bad); }
-    .nd-route .rt-arrow { opacity: .6; }
-    .is-rtl .nd-route .rt-arrow { transform: scaleX(-1); display: inline-block; }
-    .nd-map { position: relative; margin-top: 12px; }
-    .nd-map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-    .nd-link { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
-    .nd-link.ok { stroke: var(--tm-chart, #8fb8e8); }
-    .nd-link.off { stroke: var(--tm-muted); stroke-dasharray: 5 5; opacity: .7; }
-    .nd-link.standby { stroke: var(--tm-muted); stroke-dasharray: 2 6; opacity: .6; }
-    .nd-node { position: absolute; width: 42%; padding: 10px 12px; border-radius: 16px; cursor: pointer;
-        background: var(--tm-surface); border: 1px solid var(--tm-line); color: var(--tm-ink); transition: border-color .15s, transform .1s; }
-    .nd-node:hover { border-color: var(--tm-accent); }
-    .nd-node:active { transform: scale(.98); }
-    .nd-node.is-self { border-color: var(--tm-accent); }
-    .nd-node.is-backup { border-style: dashed; }
-    .nd-node.is-pending { border-color: #e6b450; border-style: dashed; }
-    .nd-node .nm { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 7px; min-width: 0; }
-    .nd-node .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .nd-node .mt { font-size: 11.5px; color: var(--tm-muted); margin-top: 3px; }
-    .nd-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--tm-muted); }
-    .nd-dot.on { background: #5cc79a; box-shadow: 0 0 0 4px rgba(92, 199, 154, .16); }
-    .nd-dot.wait { background: #e6b450; box-shadow: 0 0 0 4px rgba(230, 180, 80, .16); }
-    .nd-dot.left { background: transparent; border: 2px solid var(--tm-muted); }
-    .nd-col-title { position: absolute; top: -2px; font-size: 11.5px; color: var(--tm-muted); }
-    .nd-legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 11.5px; color: var(--tm-muted); margin-top: 10px; }
-    .nd-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--tm-chart, #8fb8e8); vertical-align: middle; margin-inline-end: 6px; }
-    .nd-legend i.off { border-top: 2px dashed var(--tm-muted); }
-    .nd-legend i.standby { border-top: 2px dotted var(--tm-muted); }
-    .lq-card { padding-bottom: 14px; }
-    .lq-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .lq-head .nd-title { flex: 1; min-width: 0; }
-    .lq-badge { font-size: 12px; padding: 2px 10px; border-radius: 10px; font-weight: 500; }
-    .lq-good { color: #2f9e6e; background: rgba(47, 158, 110, .14); }
-    .lq-fair { color: #b7791f; background: rgba(183, 121, 31, .16); }
-    .lq-poor, .lq-down { color: #d64545; background: rgba(214, 69, 69, .14); }
-    .lq-unknown { color: var(--tm-muted); background: rgba(127, 127, 127, .12); }
-    .lq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-    .lq-tile { border-radius: 14px; padding: 10px 12px; background: rgba(127, 140, 160, .10); }
-    .lq-tile small { display: block; font-size: 12px; color: var(--tm-muted); }
-    .lq-tile b { display: block; font-size: 22px; font-weight: 600; color: var(--tm-ink); direction: ltr; unicode-bidi: isolate; text-align: start; }
-    .lq-tile b.bad { color: #d64545; }
-    .is-rtl .lq-tile b { text-align: right; }
-    .lq-sub { font-size: 12px; color: var(--tm-muted); margin-top: 2px; }
-    .nd-adds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .nd-adds .nd-add { margin-top: 0; padding: 0 8px; text-align: center; line-height: 1.3; }
-    .nd-member { margin-top: 10px; }
-    .nd-add { height: 50px; border-radius: 16px; border: 1px dashed var(--tm-line-strong, var(--tm-line)); display: flex; align-items: center;
-        justify-content: center; gap: 8px; color: var(--tm-accent); font-size: 14px; cursor: pointer; margin-top: 14px; background: transparent; width: 100%; }
-    .nd-pending { border-color: rgba(230, 180, 80, .45); background: rgba(230, 180, 80, .07); }
-    .nd-fp { direction: ltr; font: 600 18px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 1px; color: var(--tm-ink); margin: 8px 0 4px; }
-    .nd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    .nd-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
-    .nd-role { padding: 12px 6px; border-radius: 14px; border: 1px solid var(--tm-line); text-align: center; cursor: pointer; color: var(--tm-ink-soft); background: transparent; font: inherit; }
-    .nd-role b { display: block; font-size: 13.5px; color: var(--tm-ink); font-weight: 600; }
-    .nd-role small { display: block; font-size: 11px; color: var(--tm-muted); margin-top: 3px; }
-    .nd-role.on { border-color: var(--tm-accent); background: rgba(140, 190, 255, .12); }
-    .nd-cmd { direction: ltr; text-align: left; background: #070b11; color: #cfe0f2; border-radius: 14px; padding: 12px;
-        font: 12px/1.6 ui-monospace, Menlo, monospace; word-break: break-all; margin-top: 6px; }
-    .nd-code { font-size: 11px; max-height: 92px; overflow: auto; }
-    .nd-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--tm-line); font-size: 13px; }
-    .nd-row span:first-child { color: var(--tm-muted); }
-    .nd-row b { font-weight: 500; color: var(--tm-ink); text-align: end; word-break: break-all; }
-    .nd-lbl { font-size: 12.5px; color: var(--tm-ink-soft); margin: 12px 0 6px; }
-    .nd-empty { text-align: center; padding: 26px 10px 6px; color: var(--tm-muted); font-size: 13.5px; line-height: 1.8; }
 </style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <div class="nd-wrap">
-                <!-- servers waiting for approval -->
-                <div v-for="n in pending" :key="'p' + n.id" class="nd-card nd-pending">
-                    <div class="nd-head">
-                        <span class="nd-dot wait"></span>
-                        <div class="nd-title">[[ n.name ]] · {{ i18n "pages.nodes.wantsToJoin" }}</div>
-                        <span class="nd-muted">[[ roleName(n.role) ]]</span>
-                    </div>
-                    <div class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.compareFingerprint" }}</div>
-                    <div class="nd-fp">[[ n.fingerprint ]]</div>
-                    <div class="nd-actions">
-                        <a-button type="primary" icon="check" @click="approve(n)">{{ i18n "pages.nodes.approve" }}</a-button>
-                        <a-button @click="remove(n)">{{ i18n "pages.nodes.reject" }}</a-button>
-                    </div>
-                </div>
-
-                <!-- this server belongs to another main panel: same card as on the main panel -->
-                <div v-if="view.member" class="nd-card net">
-                    <div class="nd-head">
-                        <span class="nd-dot" :class="agentOnline ? 'on' : ''"></span>
-                        <div class="nd-title">[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</div>
-                        <span class="nd-muted">{{ i18n "pages.nodes.lastReport" }}: [[ lastReportText ]]</span>
-                        <div class="net-actions">
-                            <a-button size="small" type="danger" ghost icon="disconnect" :loading="leaving" @click="leaveNetwork">{{ i18n "pages.nodes.disconnect" }}</a-button>
+            <div class="sb-page has-side">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t">
+                            <template v-if="view.member"><h1 class="sb-h1" :class="{ 'is-bad-t': !agentOnline && lq.agent.error }">[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</h1><p>{{ i18n "pages.nodes.lastReport" }}: [[ lastReportText ]]</p></template>
+                            <template v-else><h1 class="sb-h1">[[ others.length ? "{{ i18n "sb.serversRoutes" }}".replace('{n}', others.length + 1).replace('{m}', view.relays.length) : "{{ i18n "sb.oneServer" }}" ]]</h1>
+                                <p v-if="!others.length">{{ i18n "pages.nodes.single" }}</p>
+                                <p v-else :class="{ 'is-bad-t': silent.length }">[[ silent.length ? "{{ i18n "sb.someSilent" }}".replace('{n}', silent.length).replace('{name}', silent.map(n => n.name).join(', ')) : "{{ i18n "sb.allReport" }}" ]]</p></template>
+                        </div>
+                        <div class="sb-btns">
+                            <button v-if="view.member" type="button" class="sb-btn is-bad" :disabled="leaving" @click="leaveNetwork"><svg class="sb-ic "><use href="#i-x"/></svg>{{ i18n "pages.nodes.disconnect" }}</button>
+                            <template v-else><button v-if="!others.length" type="button" class="sb-btn" @click="openJoin"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.nodes.joinMain" }}</button><button type="button" class="sb-btn is-main" @click="openAdd"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.add" }}</button></template>
                         </div>
                     </div>
-                    <div class="net-chips">
-                        <button type="button" class="net-chip self" @click="memberInfo = true">
-                            <i class="nd-dot on"></i>
-                            <span class="nm">[[ view.member.name ]]</span>
-                            <span class="mt">[[ roleName(view.member.role) ]] · <span dir="ltr">[[ view.host ]]</span></span>
-                        </button>
-                        <button type="button" class="net-chip" @click="memberInfo = true">
-                            <i class="nd-dot" :class="agentOnline ? 'on' : ''"></i>
-                            <span class="nm">{{ i18n "pages.nodes.mainPanel" }}</span>
-                            <span class="mt"><span dir="ltr">[[ view.member.main ]]</span><template v-if="view.member.link"> · {{ i18n "pages.nodes.viaGre" }}</template></span>
+                    <div v-if="stale || lq.warning || (view.member && !agentOnline && lq.agent.error)" class="sb-bar-note" style="display: grid; gap: 8px">
+                        <div v-if="stale" class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "pages.nodes.stale" }}</span></div>
+                        <div v-if="lq.warning" class="sb-alert"><svg><use href="#i-warn"/></svg><span dir="auto">[[ lq.warning ]]</span></div>
+                        <div v-if="view.member && !agentOnline && lq.agent.error" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span dir="auto" style="overflow-wrap: anywhere; min-width: 0">[[ lq.agent.error ]]</span></div>
+                    </div>
+                    <div v-for="n in pending" :key="'p' + n.id" class="sb-bar-note np">
+                        <div><b style="font-weight: 600">[[ n.name ]]</b> {{ i18n "pages.nodes.wantsToJoin" }} <span class="sb-mute">([[ roleName(n.role) ]])</span><br><span class="nd-muted">{{ i18n "pages.nodes.compareFingerprint" }}</span></div>
+                        <span class="nd-fp">[[ n.fingerprint ]]</span>
+                        <span class="sb-btns"><button type="button" class="sb-btn" @click="remove(n)">{{ i18n "pages.nodes.reject" }}</button><button type="button" class="sb-btn is-main" @click="approve(n)"><svg class="sb-ic "><use href="#i-check"/></svg>{{ i18n "pages.nodes.approve" }}</button></span>
+                    </div>
+                    <div v-if="!view.member">
+                        <div class="ns-row is-head"><span>{{ i18n "sb.server" }}</span><span>{{ i18n "pages.nodes.role" }}</span><span>{{ i18n "pages.nodes.address" }}</span><span>{{ i18n "pages.nodes.version" }}</span><span>{{ i18n "pages.nodes.status" }}</span><span></span></div>
+                        <button v-for="n in all.filter(n => n.status !== 'pending')" :key="n.key" type="button" class="ns-row" @click="openNode(n)">
+                            <span class="ns-name"><i class="sb-dot" :class="isOnline(n) ? 'is-ok' : n.status === 'left' ? '' : 'is-bad'"></i><span class="sb-cut">[[ n.name ]]</span></span>
+                            <span class="sb-cut">[[ roleName(n.role) ]]</span>
+                            <span class="sb-cut">[[ (n.self ? view.host : (n.endpoint || n.publicIp || n.address)) || '—' ]]</span>
+                            <span class="sb-ltr sb-num">[[ n.self ? '{{ .cur_ver }}' : (n.version || '—') ]]</span>
+                            <span class="sb-cut" :class="{ 'is-bad-t': !isOnline(n) }">[[ n.self ? statusText(n) : isOnline(n) ? "{{ i18n "sb.agoS" }}".replace('{n}', Math.max(0, Math.round(serverNow - n.lastSeen))) : statusText(n) ]]</span>
+                            <span class="sb-mute ns-go"><svg class="sb-ic "><use href="#i-edit"/></svg></span>
                         </button>
                     </div>
-                    <a-alert v-if="!agentOnline && lq.agent.error" type="error" show-icon style="margin-top:12px">
-                        <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lq.agent.error ]]</span>
-                    </a-alert>
-                    <div class="net-sec">{{ i18n "pages.nodes.routes" }}</div>
-                    <div v-if="!memberRoutes.length" class="nd-empty" style="padding-top:8px">{{ i18n "pages.nodes.noRoutes" }}</div>
-                    <div v-for="m in memberRoutes" :key="'mr' + m.key" class="net-route" :class="'is-' + m.grade">
-                        <div class="nr-top">
-                            <div class="nr-end"><b>[[ view.member.name ]]</b><span class="port" dir="ltr" v-if="m.listen">:[[ m.listen ]]</span></div>
-                            <div class="nr-line"><i></i><span class="nr-label">[[ m.label ]]</span></div>
-                            <div class="nr-end"><b>{{ i18n "pages.nodes.mainPanel" }}</b><span class="port" dir="ltr" v-if="m.port">:[[ m.port ]]</span></div>
-                            <div class="nr-ctl">
-                                <span class="lq-badge" :class="'lq-' + m.grade">[[ gradeText(m.grade) ]]</span>
-                                <a-tooltip :title='`{{ i18n "pages.nodes.testConn" }}`'><a-button size="small" shape="circle" icon="thunderbolt" :disabled="!m.link" :loading="m.link && lqBusy === m.link.name" @click="testLink(m.link)"></a-button></a-tooltip>
-                            </div>
-                        </div>
-                        <div class="nr-meta">
-                            <template v-if="m.error"><span class="rt-err">[[ m.error ]]</span></template>
-                            <template v-else>
-                                <span v-if="m.listen">{{ i18n "pages.nodes.giveUsers" }} <b dir="ltr">[[ view.host ]]:[[ m.listen ]]</b></span>
-                                <span v-if="m.active !== null">[[ m.active ]] {{ i18n "pages.nodes.connections" }}</span>
-                            </template>
-                        </div>
-                        <div class="nr-stats" v-if="m.link">
-                            <span><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: m.link.last < 0 }">[[ m.link.last < 0 ? '—' : fmtMs(m.link.last) ]]</b></span>
-                            <span><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: m.link.loss > 5 }">[[ m.link.loss ]]%</b></span>
-                            <span><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(m.link.jitter) ]]</b></span>
-                            <span><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ m.link.avg ? Math.round(m.link.min) + ' / ' + Math.round(m.link.max) : '—' ]]</b></span>
-                        </div>
-                        <a-alert v-if="m.link && lqTest[m.link.name]" style="margin-top:10px" show-icon :type="lqTest[m.link.name].ok ? (lqTest[m.link.name].grade === 'good' ? 'success' : 'warning') : 'error'">
-                            <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[m.link.name].text ]]</span>
-                        </a-alert>
-                    </div>
-                    <template v-if="ctlQuality.length">
-                        <div class="net-sec">{{ i18n "pages.nodes.controlLinks" }}</div>
-                        <div v-for="l in ctlQuality" :key="'mc' + l.name" class="net-ctl">
-                            <i class="nd-dot" :class="l.grade === 'good' ? 'on' : (l.grade === 'fair' || l.grade === 'unknown' ? 'wait' : '')"></i>
-                            <span class="nm">{{ i18n "pages.nodes.linkToMain" }}</span>
-                            <span class="nd-muted" dir="ltr">[[ l.last < 0 ? '—' : fmtMs(l.last) ]] · [[ l.loss ]]% · [[ fmtMs(l.jitter) ]]</span>
-                            <a-button size="small" shape="circle" icon="thunderbolt" :loading="lqBusy === l.name" @click="testLink(l)"></a-button>
-                        </div>
-                        <template v-for="l in ctlQuality">
-                            <a-alert v-if="lqTest[l.name]" :key="'mct' + l.name" style="margin-top:8px" show-icon :type="lqTest[l.name].ok ? 'success' : 'error'">
-                                <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
-                            </a-alert>
-                        </template>
-                    </template>
-                </div>
-
-                <!-- the whole network in one card: servers, routes with their tunnels, control links -->
-                <div class="nd-card net" v-if="!view.member">
-                    <div class="nd-head">
-                        <div class="nd-title">{{ i18n "pages.nodes.network" }}</div>
-                        <span class="nd-muted" v-if="summary">[[ summary ]]</span>
-                        <div class="net-actions">
-                            <a-button size="small" icon="plus" @click="openAdd">{{ i18n "pages.nodes.add" }}</a-button>
-                            <a-button size="small" icon="branches" v-if="others.length" @click="openRoute(null)">{{ i18n "pages.nodes.addRoute" }}</a-button>
-                            <a-button size="small" icon="api" v-if="!others.length" @click="openJoin">{{ i18n "pages.nodes.joinMain" }}</a-button>
-                        </div>
-                    </div>
-                    <!-- servers -->
-                    <div class="net-chips">
-                        <button v-for="n in all" :key="n.key" type="button" class="net-chip" :class="{ self: n.self, backup: n.role === 'backup', pending: n.status === 'pending' }" @click="openNode(n)">
-                            <i class="nd-dot" :class="dotClass(n)"></i>
-                            <span class="nm">[[ n.name ]]</span>
-                            <span class="mt">[[ roleName(n.role) ]] · <span dir="ltr">[[ n.self ? (view.host || '') : (n.endpoint || n.publicIp || statusText(n)) ]]</span></span>
-                        </button>
-                    </div>
-                    <div v-if="!others.length" class="nd-empty">{{ i18n "pages.nodes.single" }}</div>
-                    <!-- routes, each with its tunnel -->
-                    <template v-else>
-                        <div class="net-sec">{{ i18n "pages.nodes.routes" }}</div>
-                        <div v-if="!view.relays.length" class="nd-empty" style="padding-top:8px">{{ i18n "pages.nodes.noRoutes" }}</div>
-                        <div v-for="r in view.relays" :key="'r' + r.id" class="net-route" :class="'is-' + routeGrade(r)">
-                            <div class="nr-top">
-                                <div class="nr-end"><b>[[ nodeName(r.entryNode) ]]</b><span class="port" dir="ltr">:[[ r.listenPort ]]</span></div>
-                                <div class="nr-line"><i></i><span class="nr-label">[[ routeLineText(r) ]]</span></div>
-                                <div class="nr-end"><b>[[ nodeName(r.exitNode) ]]</b><span class="port" dir="ltr">:[[ r.targetPort ]]</span></div>
-                                <div class="nr-ctl">
-                                    <span class="lq-badge" :class="'lq-' + routeGrade(r)">[[ routeGrade(r) === 'off' ? '{{ i18n "pages.nodes.routeOff" }}' : gradeText(routeGrade(r)) ]]</span>
-                                    <a-switch size="small" :checked="r.enable" @change="v => toggleRoute(r, v)"></a-switch>
-                                    <a-tooltip :title='`{{ i18n "pages.nodes.testConn" }}`'><a-button size="small" shape="circle" icon="thunderbolt" :loading="routeLink(r) && lqBusy === routeLink(r).name" :disabled="!routeLink(r)" @click="testLink(routeLink(r))"></a-button></a-tooltip>
-                                    <a-button size="small" shape="circle" icon="edit" @click="openRoute(r)"></a-button>
+                    <section v-if="view.member || others.length" class="nr-sec">
+                        <div class="nr-hd"><h2 class="sb-h2">{{ i18n "pages.nodes.routes" }}</h2><span class="sb-mute" style="font-size: 13px">{{ i18n "sb.routesWindow" }}</span><button v-if="!view.member" type="button" class="sb-btn" style="margin-inline-start: auto" @click="openRoute(null)"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.addRoute" }}</button></div>
+                        <p v-if="!routeRows.length" class="sb-mute" style="margin: 0">{{ i18n "pages.nodes.noRoutes" }}</p>
+                        <div v-for="x in routeRows" :key="x.key" class="nr" :class="{ 'is-off': x.off }">
+                                <div class="sb-node nr-a"><b class="sb-cut">[[ x.from ]]</b><span v-if="x.fromPort">{{ i18n "sb.port" }} [[ x.fromPort ]]</span></div>
+                                <i class="nr-w" :class="x.wire"></i>
+                                <div class="sb-strip">
+                                    <div class="sb-strip-h"><span>
+                                        <template v-if="x.link"><span class="sb-m">{{ i18n "pages.nodes.ping" }} <b :class="{ 'is-bad-t': x.link.last < 0 }">[[ x.link.last < 0 ? '—' : ms(x.link.last) ]]<small>ms</small></b></span><span class="sb-m">{{ i18n "sb.loss" }} <b :class="{ 'is-bad-t': x.link.loss > 0 }">[[ x.link.loss ]]<small>%</small></b></span><span class="sb-m">{{ i18n "pages.nodes.jitter" }} <b>[[ ms(x.link.jitter) ]]<small>ms</small></b></span><span class="sb-m nr-mm" v-if="x.link.avg">{{ i18n "sb.minmax" }} <b>[[ Math.round(x.link.min) ]] / [[ Math.round(x.link.max) ]]</b></span></template>
+                                        <span class="sb-m" v-if="x.active !== null">{{ i18n "sb.connections" }} <b>[[ x.active ]]</b></span>
+                                    </span><b class="sb-cap" :class="x.gcls">[[ x.grade ]]</b></div>
+                                    <div v-if="x.link" class="sb-trace" :class="{ 'is-idle': x.idle }"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="5" y2="5"/><line x1="0" x2="100" y1="20" y2="20"/><line x1="0" x2="100" y1="35" y2="35"/><path :d="x.trace.d"/><line v-for="(l, i) in x.trace.lost" :key="i" class="lost" :x1="l" :x2="l" y1="2" y2="38"/></svg></div>
+                                    <div class="nr-note"><span v-if="x.problem" class="is-bad-t">[[ x.problem ]]</span><template v-else><span v-if="x.give">{{ i18n "pages.nodes.giveUsers" }} <b class="sb-ltr">[[ x.give ]]</b></span><span v-if="x.listen">{{ i18n "pages.nodes.tunnelListen" }} <b class="sb-ltr">[[ x.listen ]]</b></span></template></div>
                                 </div>
+                                <i class="nr-w" :class="x.wire"></i>
+                                <div class="sb-node nr-b"><b class="sb-cut">[[ x.to ]]</b><span v-if="x.toPort">{{ i18n "sb.port" }} [[ x.toPort ]]</span></div>
+                                <div class="nr-c"><a-switch v-if="x.route" :checked="x.route.enable" @change="v => toggleRoute(x.route, v)" :aria-label="x.from"></a-switch>
+                                    <button type="button" class="sb-ib" :disabled="!x.link" title='{{ i18n "pages.nodes.testConn" }}' aria-label='{{ i18n "pages.nodes.testConn" }}' @click="testLink(x.link)"><a-icon v-if="x.link && lqBusy === x.link.name" type="loading"></a-icon><svg v-else class="sb-ic"><use href="#i-bolt"/></svg></button>
+                                    <button v-if="x.route" type="button" class="sb-ib" title='{{ i18n "pages.nodes.editRoute" }}' aria-label='{{ i18n "pages.nodes.editRoute" }}' @click="openRoute(x.route)"><svg class="sb-ic "><use href="#i-edit"/></svg></button></div>
+                                <div v-if="x.link && lqTest[x.link.name]" class="sb-alert" :class="lqTest[x.link.name].ok ? 'nr-ok' : 'is-bad'" style="grid-column: 1 / -1; padding: 0 0 6px"><span dir="auto">[[ lqTest[x.link.name].text ]]</span></div>
                             </div>
-                            <div class="nr-meta">
-                                <template v-if="routeProblem(r)"><span class="rt-err">[[ routeProblem(r) ]]</span></template>
-                                <template v-else-if="r.enable">
-                                    <span>{{ i18n "pages.nodes.giveUsers" }} <b dir="ltr">[[ entryAddress(r) ]]</b></span>
-                                    <span v-if="r.mode !== 'direct' && tunnelOf(r)"><a-icon type="lock"></a-icon> {{ i18n "pages.nodes.tunnelListen" }} <b dir="ltr">[[ tunnelOf(r).exitIp ]]</b></span>
-                                    <span>[[ routeStatus(r).active || 0 ]] {{ i18n "pages.nodes.connections" }}</span>
-                                </template>
-                            </div>
-                            <div class="nr-stats" v-if="r.enable && routeLink(r)">
-                                <span><small>{{ i18n "pages.nodes.ping" }}</small><b :class="{ bad: routeLink(r).last < 0 }">[[ routeLink(r).last < 0 ? '—' : fmtMs(routeLink(r).last) ]]</b></span>
-                                <span><small>{{ i18n "pages.nodes.loss" }}</small><b :class="{ bad: routeLink(r).loss > 5 }">[[ routeLink(r).loss ]]%</b></span>
-                                <span><small>{{ i18n "pages.nodes.jitter" }}</small><b>[[ fmtMs(routeLink(r).jitter) ]]</b></span>
-                                <span><small>{{ i18n "pages.nodes.minMax" }}</small><b>[[ routeLink(r).avg ? Math.round(routeLink(r).min) + ' / ' + Math.round(routeLink(r).max) : '—' ]]</b></span>
-                            </div>
-                            <a-alert v-if="routeLink(r) && lqTest[routeLink(r).name]" style="margin-top:10px" show-icon :type="lqTest[routeLink(r).name].ok ? (lqTest[routeLink(r).name].grade === 'good' ? 'success' : 'warning') : 'error'">
-                                <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[routeLink(r).name].text ]]</span>
-                            </a-alert>
+                    </section>
+                    <section v-if="ctlQuality.length" class="nr-sec" style="gap: 0; border-top: 1px solid var(--sb-line)">
+                        <h2 class="sb-h2" style="min-height: 30px">{{ i18n "pages.nodes.controlLinks" }}</h2>
+                        <template v-for="l in ctlQuality"><div :key="l.name" class="nc"><i class="sb-dot" :class="{ good: 'is-ok', fair: 'is-warn', poor: 'is-bad', down: 'is-bad' }[l.grade]"></i><span class="sb-cut">[[ view.member ? '{{ i18n "pages.nodes.linkToMain" }}' : linkTitle(l) ]]</span><span class="sb-m"><b>[[ l.last < 0 ? '—' : ms(l.last) ]]<small>ms</small></b></span><span class="sb-m"><b>[[ l.loss ]]<small>%</small></b></span><button type="button" class="sb-ib" aria-label='{{ i18n "pages.nodes.testConn" }}' @click="testLink(l)"><a-icon v-if="lqBusy === l.name" type="loading"></a-icon><svg v-else class="sb-ic"><use href="#i-bolt"/></svg></button></div>
+                        <div v-if="lqTest[l.name]" :key="'t' + l.name" class="sb-alert" :class="lqTest[l.name].ok ? 'nr-ok' : 'is-bad'" style="padding: 8px 0"><span dir="auto">[[ lqTest[l.name].text ]]</span></div></template>
+                    </section>
+                </main>
+                <aside class="sb-side">
+                    <template v-if="view.member">
+                        <div class="sb-state-t"><h2 class="sb-h1">[[ view.member.name ]]</h2><p>[[ roleName(view.member.role) ]] · {{ i18n "pages.nodes.thisServerTitle" }}</p></div>
+                        <div class="sb-sec is-tight">
+                            <div class="sb-kv"><span>{{ i18n "pages.nodes.mainPanel" }}</span><b class="sb-ltr">[[ view.member.main ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "pages.nodes.connection" }}</span><b>[[ view.member.link ? '{{ i18n "pages.nodes.viaGre" }}' : '{{ i18n "pages.nodes.direct" }}' ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "pages.nodes.reportedIp" }}</span><b class="sb-ltr">[[ view.host || '—' ]]</b></div>
+                            <div class="sb-kv" v-if="roll"><span>Xray</span><b class="sb-ltr">v[[ roll.nodes[0].core ]]</b></div>
+                            <div class="sb-kv"><span>{{ i18n "sb.panelVersion" }}</span><b class="sb-ltr">v{{ .cur_ver }}</b></div>
                         </div>
-                        <!-- control links -->
-                        <template v-if="ctlQuality.length">
-                            <div class="net-sec">{{ i18n "pages.nodes.controlLinks" }}</div>
-                            <div v-for="l in ctlQuality" :key="'c' + l.name" class="net-ctl">
-                                <i class="nd-dot" :class="l.grade === 'good' ? 'on' : (l.grade === 'fair' || l.grade === 'unknown' ? 'wait' : '')"></i>
-                                <span class="nm">[[ linkTitle(l) ]]</span>
-                                <span class="nd-muted" dir="ltr">[[ l.last < 0 ? '—' : fmtMs(l.last) ]] · [[ l.loss ]]%</span>
-                                <a-button size="small" shape="circle" icon="thunderbolt" :loading="lqBusy === l.name" @click="testLink(l)"></a-button>
-                            </div>
-                            <template v-for="l in ctlQuality">
-                                <a-alert v-if="lqTest[l.name]" :key="'ct' + l.name" style="margin-top:8px" show-icon :type="lqTest[l.name].ok ? 'success' : 'error'">
-                                    <span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ lqTest[l.name].text ]]</span>
-                                </a-alert>
-                            </template>
-                        </template>
+                        <p class="nd-muted" style="margin: 0">{{ i18n "sb.memberVersions" }}</p>
+                        <button type="button" class="sb-btn" @click="memberInfo = true"><svg class="sb-ic "><use href="#i-info"/></svg>{{ i18n "pages.nodes.connDetails" }}</button>
                     </template>
-                </div>
-                <a-alert v-if="lq.warning" type="warning" show-icon style="margin:0 6px 10px" :message="lq.warning"></a-alert>
-                <a-alert v-if="stale" type="warning" show-icon style="margin:0 6px 10px" message='{{ i18n "pages.nodes.stale" }}'></a-alert>
+                    <template v-else-if="roll">
+                        <div class="sb-state-t"><h2 class="sb-h1">{{ i18n "sb.versionsTitle" }}</h2><p v-if="roll.nodes.length > 1">{{ i18n "sb.versionsHint" }}</p></div>
+                        <div v-if="roll.target || roll.paused" class="sb-sec">
+                            <div class="sb-alert" :class="{ 'is-bad': roll.paused }"><a-icon v-if="!roll.paused" type="loading" style="margin-top: 4px"></a-icon><svg v-else><use href="#i-warn"/></svg><span><template v-if="roll.target">[[ "{{ i18n "sb.rollingOut" }}".replace('{v}', '\u2068' + roll.target + '\u2069') ]]</template><template v-if="roll.paused"><br>{{ i18n "sb.rollPaused" }}<br><span dir="auto" class="sb-mute" style="display: block; overflow-wrap: anywhere">[[ roll.error ]]</span></template></span></div>
+                            <div v-if="roll.paused" class="sb-btns" style="flex-wrap: nowrap"><button type="button" class="sb-btn is-main is-grow" @click="rollAct('retry')">{{ i18n "sb.retry" }}</button><button v-if="roll.target" type="button" class="sb-btn is-grow" @click="rollAct('cancel')">{{ i18n "sb.giveUp" }}</button></div>
+                        </div>
+                        <div class="sb-sec" style="gap: 0; padding-top: 4px">
+                            <div v-for="n in roll.nodes" :key="n.id" class="nv"><div><b class="sb-cut">[[ n.name ]]</b><small :class="{ failed: 'is-bad-t', installing: 'is-warn-t', preparing: 'is-warn-t', ok: 'is-ok-t' }[n.state]" style="flex: none">[[ stateName(n.state) ]]</small></div><div><small class="sb-ltr">Xray <span>[[ n.core || '—' ]]</span></small><small class="sb-ltr">Shabah <span>[[ n.panel || '—' ]]</span></small></div><small v-if="n.error" dir="auto" style="overflow-wrap: anywhere">[[ n.error ]]</small></div>
+                        </div>
+                        <div v-if="roll.nodes.length > 1" class="sb-sec"><label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 500; font-size: 13px">{{ i18n "sb.autoUpdate" }}<a-switch :checked="roll.auto" @change="v => rollAct(v ? 'autoOn' : 'autoOff')"></a-switch></label><span class="nd-muted" style="font-size: 12px">{{ i18n "sb.autoUpdateHint" }}</span></div>
+                    </template>
+                </aside>
             </div>
         </a-layout-content>
     </a-layout>
@@ -490,6 +341,7 @@
             joinUi: { visible: false, code: '', busy: false },
             lq: { links: [], warning: '', agent: {}, now: 0 },
             lqTest: {},
+            roll: null,
             lqBusy: '',
             leaving: false,
             memberInfo: false,
@@ -510,6 +362,19 @@
             stale() {
                 this.tick;
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
+            },
+            silent() { return this.others.filter(n => !this.isOnline(n)); },
+            // routes of either kind of panel in one shape
+            routeRows() {
+                const G = { good: 'is-ok-t', fair: 'is-warn-t', poor: 'is-bad-t', down: 'is-bad-t' };
+                const make = (o, g) => ({ ...o, gcls: G[g] || 'sb-mute', wire: o.off || o.idle ? 'is-idle' : ['down', 'poor'].includes(g) ? 'is-bad' : '', trace: SbDraw.trace(o.link ? o.link.samples : []) });
+                if (this.view.member) return this.memberRoutes.map(m => make({ key: m.key, from: this.view.member.name, fromPort: m.listen, to: '{{ i18n "pages.nodes.mainPanel" }}', toPort: m.port, link: m.link, active: m.active, problem: m.error, give: m.listen ? this.view.host + ':' + m.listen : '', grade: this.gradeText(m.grade) }, m.grade));
+                return this.view.relays.map(r => {
+                    const g = this.routeGrade(r), exit = this.view.nodes.find(n => n.id === r.exitNode), idle = !!exit && exit.role === 'backup', off = !r.enable, t = r.mode !== 'direct' && this.tunnelOf(r);
+                    return make({ key: 'r' + r.id, route: r, from: this.nodeName(r.entryNode), fromPort: r.listenPort, to: this.nodeName(r.exitNode), toPort: r.targetPort, link: off ? null : this.routeLink(r), idle, off,
+                        active: off ? null : this.routeStatus(r).active || 0, problem: off ? '' : this.routeProblem(r), give: off ? '' : this.entryAddress(r), listen: !off && t ? t.exitIp : '',
+                        grade: off ? '{{ i18n "pages.nodes.routeOff" }}' : idle && g === 'good' ? '{{ i18n "sb.standby" }}' : this.gradeText(g) }, g);
+                });
             },
             memberRoutes() {
                 const rs = this.view.selfRelays || [];
@@ -609,6 +474,16 @@
             },
         },
         methods: {
+            ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
+            stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}' }[k] || k; },
+            async loadVersions() {
+                const msg = await HttpUtil.post('/xui/nodes/versions', {}, { silent: true });
+                if (msg.success) this.roll = msg.obj;
+            },
+            async rollAct(what) {
+                const msg = await HttpUtil.post('/xui/nodes/versions/' + what);
+                if (msg.success) this.roll = msg.obj;
+            },
             nodeName(id) {
                 if (id === 0) return this.view.self.name;
                 const n = this.view.nodes.find(x => x.id === id);
@@ -857,12 +732,14 @@
         mounted() {
             this.load();
             this.loadLinks();
+            this.loadVersions();
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
                 this.tick++;
                 const joining = this.view.join && ['connecting', 'waiting'].includes(this.view.join.phase);
                 if ((this.clock % 5 === 0 || (joining && this.clock % 2 === 0)) && !document.hidden) this.load();
                 if (this.clock % 2 === 0 && !document.hidden) this.loadLinks();
+                if (this.clock % 5 === 3 && !document.hidden) this.loadVersions();
             }, 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) this.load(); });
         },

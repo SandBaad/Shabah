@@ -1,158 +1,50 @@
-{{define "menuItems"}}
-<div class="tm-drawer-brand">
-    <span class="tm-logo"><svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><mask id="tmHush1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><ellipse cx="26.4" cy="25.5" rx="3.8" ry="1.5" transform="rotate(14 26.4 25.5)" fill="#000"/><ellipse cx="37.6" cy="25.5" rx="3.8" ry="1.5" transform="rotate(-14 37.6 25.5)" fill="#000"/></mask><path d="M32 5 C 42 5 47 13 47 23 L47 49 C 47 55.5 42.5 58.5 38.5 55 C 36.2 53 34 53 32 55.4 C 30 57.6 27 57.6 25 55.4 C 23 53.2 20.5 53.4 19 55 C 17.6 56.6 17 55 17 52.5 L17 23 C 17 13 22 5 32 5 Z" fill="currentColor" mask="url(#tmHush1)"/></svg></span>
-    <span class="tm-brand-text">
-        <span class="tm-brand-name">shabah</span>
-        <span class="tm-brand-sub">{{ .host }}</span>
-    </span>
-    <span style="flex: 1"></span>
-    <theme-switch></theme-switch>
-</div>
-<a-menu :theme="themeSwitcher.currentTheme" mode="inline" :selected-keys="['{{ .request_uri }}']"
-@click="({key}) => key.startsWith('http') ? window.open(key) : location.href = key">
-    <a-menu-item key="{{ .base_path }}xui/">
-        <a-icon type="appstore"></a-icon>
-        <span>{{ i18n "menu.dashboard"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/inbounds">
-        <a-icon type="cloud-download"></a-icon>
-        <span>{{ i18n "menu.inbounds"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/outbounds">
-        <a-icon type="cloud-upload"></a-icon>
-        <span>{{ i18n "menu.outbounds"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/routing">
-        <a-icon type="branches"></a-icon>
-        <span>{{ i18n "menu.routing"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/nodes">
-        <a-icon type="cluster"></a-icon>
-        <span>{{ i18n "menu.nodes"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/xray">
-        <a-icon type="tool"></a-icon>
-        <span>{{ i18n "menu.xray"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/api">
-        <a-icon type="api"></a-icon>
-        <span>{{ i18n "menu.apiDocs"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}xui/settings">
-        <a-icon type="setting"></a-icon>
-        <span>{{ i18n "menu.settings"}}</span>
-    </a-menu-item>
-    <a-menu-item key="{{ .base_path }}logout">
-        <a-icon type="logout"></a-icon>
-        <span>{{ i18n "menu.logout"}}</span>
-    </a-menu-item>
-</a-menu>
-{{end}}
-
 {{define "commonSider"}}
 {{- $uri := .request_uri }}{{ $b := .base_path }}
-<header id="tm-topbar">
-    <div class="tm-bar">
-        <a class="tm-brand" href="{{ .base_path }}xui/">
-            <span class="tm-logo"><svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><mask id="tmHush2" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><ellipse cx="26.4" cy="25.5" rx="3.8" ry="1.5" transform="rotate(14 26.4 25.5)" fill="#000"/><ellipse cx="37.6" cy="25.5" rx="3.8" ry="1.5" transform="rotate(-14 37.6 25.5)" fill="#000"/></mask><path d="M32 5 C 42 5 47 13 47 23 L47 49 C 47 55.5 42.5 58.5 38.5 55 C 36.2 53 34 53 32 55.4 C 30 57.6 27 57.6 25 55.4 C 23 53.2 20.5 53.4 19 55 C 17.6 56.6 17 55 17 52.5 L17 23 C 17 13 22 5 32 5 Z" fill="currentColor" mask="url(#tmHush2)"/></svg></span>
-            <span class="tm-brand-text">
-                <span class="tm-brand-name">shabah</span>
-                <span class="tm-brand-sub">{{ .host }}</span>
-            </span>
-        </a>
-
-        <nav class="tm-nav" aria-label="Main">
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/") }} is-active{{ end }}" href="{{ $b }}xui/" title='{{ i18n "menu.dashboard" }}'>
-                <a-icon type="appstore"></a-icon><span class="tm-nav-label">{{ i18n "menu.dashboard" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/inbounds") }} is-active{{ end }}" href="{{ $b }}xui/inbounds" title='{{ i18n "menu.inbounds" }}'>
-                <a-icon type="cloud-download"></a-icon><span class="tm-nav-label">{{ i18n "menu.inbounds" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/outbounds") }} is-active{{ end }}" href="{{ $b }}xui/outbounds" title='{{ i18n "menu.outbounds" }}'>
-                <a-icon type="cloud-upload"></a-icon><span class="tm-nav-label">{{ i18n "menu.outbounds" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/routing") }} is-active{{ end }}" href="{{ $b }}xui/routing" title='{{ i18n "menu.routing" }}'>
-                <a-icon type="branches"></a-icon><span class="tm-nav-label">{{ i18n "menu.routing" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/nodes") }} is-active{{ end }}" href="{{ $b }}xui/nodes" title='{{ i18n "menu.nodes" }}'>
-                <a-icon type="cluster"></a-icon><span class="tm-nav-label">{{ i18n "menu.nodes" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/xray") }} is-active{{ end }}" href="{{ $b }}xui/xray" title='{{ i18n "menu.xray" }}'>
-                <a-icon type="tool"></a-icon><span class="tm-nav-label">{{ i18n "menu.xray" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/api") }} is-active{{ end }}" href="{{ $b }}xui/api" title='{{ i18n "menu.apiDocs" }}'>
-                <a-icon type="api"></a-icon><span class="tm-nav-label">{{ i18n "menu.apiDocs" }}</span>
-            </a>
-            <a class="tm-nav-item{{ if eq $uri (print $b "xui/settings") }} is-active{{ end }}" href="{{ $b }}xui/settings" title='{{ i18n "menu.settings" }}'>
-                <a-icon type="setting"></a-icon><span class="tm-nav-label">{{ i18n "menu.settings" }}</span>
-            </a>
-        </nav>
-
-        <div class="tm-actions">
-            <theme-switch></theme-switch>
-            <a class="tm-pill-dark" href="{{ $b }}logout">
-                <a-icon type="logout"></a-icon>
-                <span class="tm-nav-label">{{ i18n "menu.logout"}}</span>
-            </a>
-            <button type="button" class="tm-circle tm-burger" @click="siderDrawer.change()"
-                    :aria-expanded="siderDrawer.visible ? 'true' : 'false'"
-                    aria-label='{{ i18n "a11y.openMenu" }}'>
-                <a-icon type="menu"></a-icon>
-            </button>
-        </div>
+{{ template "icons" }}
+<header id="tm-topbar" class="sb-top">
+    <a class="sb-brand" href="{{ $b }}xui/">{{ template "ghost" }}<span>Shabah</span></a>
+    <nav class="sb-nav" aria-label='{{ i18n "sb.mainMenu" }}'>
+        <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/">{{ i18n "menu.dashboard" }}</a>
+        <a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds">{{ i18n "menu.inbounds" }}</a>
+        <a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds">{{ i18n "menu.outbounds" }}</a>
+        <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing">{{ i18n "menu.routing" }}</a>
+        <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray">{{ i18n "menu.xray" }}</a>
+        <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes">{{ i18n "menu.nodes" }}</a>
+        <a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api">{{ i18n "menu.apiDocs" }}</a>
+        <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings">{{ i18n "menu.settings" }}</a>
+    </nav>
+    <div class="sb-acts">
+        <theme-switch></theme-switch>
+        <a href="{{ $b }}logout" aria-label='{{ i18n "menu.logout" }}'><svg class="sb-ic flip"><use href="#i-exit"/></svg><span>{{ i18n "menu.logout" }}</span></a>
     </div>
 </header>
-<div class="tm-page-head">
-        <div class="tm-page-title" role="heading" aria-level="1">
-            {{- if eq $uri (print $b "xui/") }}{{ i18n "menu.dashboard" }}
-            {{- else if eq $uri (print $b "xui/inbounds") }}{{ i18n "menu.inbounds" }}
-            {{- else if eq $uri (print $b "xui/outbounds") }}{{ i18n "menu.outbounds" }}
-            {{- else if eq $uri (print $b "xui/routing") }}{{ i18n "menu.routing" }}
-            {{- else if eq $uri (print $b "xui/xray") }}{{ i18n "menu.xray" }}
-            {{- else if eq $uri (print $b "xui/nodes") }}{{ i18n "menu.nodes" }}
-            {{- else if eq $uri (print $b "xui/api") }}{{ i18n "menu.apiDocs" }}
-            {{- else if eq $uri (print $b "xui/settings") }}{{ i18n "menu.settings" }}
-            {{- else }}Shabah{{ end -}}
-        </div>
-        <p class="tm-page-sub">{{ .host }} · v{{ .cur_ver }}</p>
-</div>
-<nav class="tm-tabbar" aria-label="Mobile">
-    <a class="tm-tab{{ if eq $uri (print $b "xui/") }} is-active{{ end }}" href="{{ $b }}xui/">
-        <span class="tm-tab-ic"><a-icon type="appstore"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.dashboard" }}</span>
-    </a>
-    <a class="tm-tab{{ if eq $uri (print $b "xui/inbounds") }} is-active{{ end }}" href="{{ $b }}xui/inbounds">
-        <span class="tm-tab-ic"><a-icon type="cloud-download"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.inbounds" }}</span>
-    </a>
-    <a class="tm-tab{{ if eq $uri (print $b "xui/outbounds") }} is-active{{ end }}" href="{{ $b }}xui/outbounds">
-        <span class="tm-tab-ic"><a-icon type="cloud-upload"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.outbounds" }}</span>
-    </a>
-    <a class="tm-tab{{ if eq $uri (print $b "xui/settings") }} is-active{{ end }}" href="{{ $b }}xui/settings">
-        <span class="tm-tab-ic"><a-icon type="setting"></a-icon></span><span class="tm-tab-label">{{ i18n "pages.xray.outbound.settings" }}</span>
-    </a>
-    <button type="button" class="tm-tab{{ if or (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/nodes")) }} is-active{{ end }}"
-            @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'" aria-label='{{ i18n "a11y.openMenu" }}'>
-        <span class="tm-tab-ic"><a-icon type="ellipsis"></a-icon></span><span class="tm-tab-label">{{ i18n "menu.more" }}</span>
-    </button>
+<nav class="sb-tabs" aria-label='{{ i18n "sb.mainMenu" }}'>
+    <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/"><svg class="sb-ic"><use href="#i-home"/></svg><span>{{ i18n "menu.dashboard" }}</span></a>
+    <a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds"><svg class="sb-ic"><use href="#i-in"/></svg><span>{{ i18n "menu.inbounds" }}</span></a>
+    <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing"><svg class="sb-ic"><use href="#i-route"/></svg><span>{{ i18n "menu.routing" }}</span></a>
+    <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes"><svg class="sb-ic"><use href="#i-nodes"/></svg><span>{{ i18n "menu.nodes" }}</span></a>
+    <button type="button" class="{{ if or (eq $uri (print $b "xui/outbounds")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/settings")) }}is-active{{ end }}"
+            @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'"><svg class="sb-ic"><use href="#i-dots"/></svg><span>{{ i18n "menu.more" }}</span></button>
 </nav>
-<a-drawer id="sider-drawer" placement="bottom" height="auto" :closable="false" :class="themeSwitcher.currentTheme"
-          @close="siderDrawer.close()"
-          :visible="siderDrawer.visible"
-          :wrap-style="{ padding: 0 }">
-    {{template "menuItems" .}}
+<a-drawer id="sider-drawer" placement="bottom" height="auto" :closable="false" @close="siderDrawer.close()" :visible="siderDrawer.visible" :wrap-style="{ padding: 0 }">
+    <nav class="sb-more">
+        <a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds"><svg class="sb-ic"><use href="#i-out"/></svg><span>{{ i18n "menu.outbounds" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray"><svg class="sb-ic"><use href="#i-xray"/></svg><span>{{ i18n "menu.xray" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api"><svg class="sb-ic"><use href="#i-api"/></svg><span>{{ i18n "menu.apiDocs" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings"><svg class="sb-ic"><use href="#i-set"/></svg><span>{{ i18n "menu.settings" }}</span></a>
+    </nav>
 </a-drawer>
 <script>
     const siderDrawer = {
         visible: false,
-        show() {
-            this.visible = true;
-        },
-        close() {
-            this.visible = false;
-        },
-        change() {
-            this.visible = !this.visible;
-        }
+        show() { this.visible = true; },
+        close() { this.visible = false; },
+        change() { this.visible = !this.visible; },
     };
-
+    // keep the current page visible in the menu when it scrolls
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+        const a = document.querySelector('.sb-nav .is-active');
+        if (a) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }, 0));
 </script>
 {{end}}

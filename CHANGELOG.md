@@ -3,7 +3,7 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
-## 1.10.0-dev.1
+## 1.10.0
 
 - A client shows as online within a second of turning the VPN on, and pages change by themselves without a refresh.
 - Long downloads with XTLS Vision no longer look like the client has left.

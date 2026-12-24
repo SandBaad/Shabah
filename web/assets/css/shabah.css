@@ -508,3 +508,4 @@ html.is-rtl .api-row :is(b, small) { text-align: right; }
 .sb-login-phone { display: none; }
 @media (max-width: 768px) { .sb-login-phone { display: block; width: 64px; margin-bottom: 4px; } .sb-login-phone svg { width: 100%; height: auto; display: block; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }

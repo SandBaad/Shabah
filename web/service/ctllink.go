@@ -142,6 +142,19 @@ func applyNodeCtl(t *TunnelSpec) {
 	ctlLinks.Apply([]TunnelSpec{*t})
 }
 
+// cleanupLeftCtl removes the link of a network this server left, if the panel
+// stopped before the goodbye was over. A main panel's own links are not touched.
+func cleanupLeftCtl() {
+	if _, err := os.Stat(filepath.Join(nodeDir(), ctlLinks.manifest())); err != nil {
+		return
+	}
+	var n int64
+	if err := database.GetDB().Model(&model.CtlLink{}).Count(&n).Error; err != nil || n > 0 {
+		return
+	}
+	dropNodeCtl()
+}
+
 // hasLocalIPv4 reports whether ip is configured on this server.
 func hasLocalIPv4(ip string) bool {
 	addrs, err := net.InterfaceAddrs()

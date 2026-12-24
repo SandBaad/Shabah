@@ -1101,7 +1101,7 @@
 "disconnect" = "Disconnect"
 "disconnectTitle" = "Disconnect this server from the network?"
 "disconnectBody" = "Routes and tunnels the main panel built here are removed, and users passing through this server are cut off. Joining again needs a new code."
-"leftLocal" = "This server left, but the main panel could not be reached; remove it there too."
+"leftLocal" = "This server left. The main panel has not answered yet; if it is still listed there in two minutes, remove it there too."
 "routeOff" = "Route is off"
 "liveWindow" = "live, last 60 s"
 "ping" = "Ping"

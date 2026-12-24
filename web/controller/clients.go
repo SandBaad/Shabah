@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/alireza0/x-ui/web/entity"
 	"github.com/alireza0/x-ui/web/service"
@@ -24,6 +25,12 @@ func NewClientsController(g *gin.RouterGroup) *ClientsController {
 	g.POST("/list", a.list)
 	g.POST("/save", a.save)
 	g.POST("/delDepleted", a.delDepleted)
+	g.POST("/bulk", a.bulk)
+	g.POST("/group", a.group)
+	g.POST("/:id/clear/:what", func(c *gin.Context) {
+		id, _ := strconv.Atoi(c.Param("id"))
+		a.reply(c, "saved", false, a.people.ClearRecords(id, c.Param("what")))
+	})
 	g.POST("/:id/details", a.details)
 	g.POST("/:id/del", a.do("deleted", func(id int, _ *gin.Context) (bool, error) { return a.people.Delete(id) }))
 	g.POST("/:id/enable", a.do("saved", func(id int, c *gin.Context) (bool, error) { return a.people.SetEnable(id, c.PostForm("on") == "true") }))
@@ -124,4 +131,26 @@ func (a *ClientsController) ip(c *gin.Context) {
 	item, _ := strconv.Atoi(c.Param("item"))
 	restart, err := a.people.BlockIP(id, item, c.Param("action") == "block")
 	a.reply(c, "saved", restart, err)
+}
+
+// bulk applies one change to many clients.
+func (a *ClientsController) bulk(c *gin.Context) {
+	b := service.PersonBulk{}
+	if err := json.Unmarshal([]byte(c.PostForm("data")), &b); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	restart, done, err := a.people.Bulk(b)
+	if restart {
+		a.xray.SetToNeedRestart()
+	}
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Msg: strings.ReplaceAll(I18nWeb(c, "sb.bulkDone"), "{n}", strconv.Itoa(done)), Obj: done})
+}
+
+func (a *ClientsController) group(c *gin.Context) {
+	a.reply(c, "saved", false, a.people.RenameGroup(c.PostForm("from"), c.PostForm("to")))
 }

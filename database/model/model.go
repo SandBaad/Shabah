@@ -291,6 +291,7 @@ type Person struct {
 	TgID       string `json:"tgId"`
 	SubID      string `json:"subId" gorm:"uniqueIndex"`
 	Note       string `json:"note"`
+	Group      string `json:"group" gorm:"column:group_name;index"`
 	UUID       string `json:"uuid"`     // VLESS and VMess
 	Password   string `json:"password"` // Trojan, Hysteria and MASQUE
 	// false: configs made before people existed, each with its own limits;

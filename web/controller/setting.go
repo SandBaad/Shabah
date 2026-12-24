@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alireza0/x-ui/web/entity"
+	"github.com/alireza0/x-ui/web/global"
 	"github.com/alireza0/x-ui/web/service"
 	"github.com/alireza0/x-ui/web/session"
 
@@ -186,7 +187,16 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 		return
 	}
+	before := a.settingService.SubFingerprint()
 	err = a.settingService.UpdateAllSetting(allSetting)
+	if err == nil && a.settingService.SubFingerprint() != before {
+		// takes effect at once, and its port opens or closes with it
+		err = global.GetSubServer().Reload()
+		(&service.FirewallService{}).SyncAsync()
+		if err != nil {
+			err = errors.New(I18nWeb(c, "sb.subNotStarted") + " " + err.Error())
+		}
+	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 

@@ -66,10 +66,9 @@ func runWebServer() {
 	subServer = sub.NewServer()
 	global.SetSubServer(subServer)
 
-	err = subServer.Start()
-	if err != nil {
-		log.Println(err)
-		return
+	if err := subServer.Start(); err != nil {
+		// a busy port must not take the whole panel down
+		logger.Error("the subscription server did not start:", err)
 	}
 
 	sigCh := make(chan os.Signal, 1)
@@ -100,10 +99,8 @@ func runWebServer() {
 			subServer = sub.NewServer()
 			global.SetSubServer(subServer)
 
-			err = subServer.Start()
-			if err != nil {
-				log.Println(err)
-				return
+			if err := subServer.Start(); err != nil {
+				logger.Error("the subscription server did not start:", err)
 			}
 		case sys.SIGUSR1:
 			logger.Info("Received USR1 signal, restarting xray-core...")

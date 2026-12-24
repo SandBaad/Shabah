@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"reflect"
 	"strconv"
 	"strings"
@@ -636,6 +637,30 @@ func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 // SetSubPort changes the subscription server port.
 func (s *SettingService) SetSubPort(port int) error {
 	return s.setInt("subPort", port)
+}
+
+// publicSubPort is the port subscriptions are served on, or 0 when they are off
+// or only for a proxy on this server.
+func (s *SettingService) publicSubPort() int {
+	if on, err := s.GetSubEnable(); err != nil || !on {
+		return 0
+	}
+	listen, _ := s.GetSubListen()
+	if ip := net.ParseIP(strings.TrimSpace(listen)); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		return 0
+	}
+	p, _ := s.GetSubPort()
+	return p
+}
+
+// SubFingerprint changes when the subscription server has to start again.
+func (s *SettingService) SubFingerprint() string {
+	out := ""
+	for _, k := range []string{"subEnable", "subListen", "subPort", "subPath", "subJsonPath", "subDomain", "subCertFile", "subKeyFile", "subUpdates", "subEncrypt", "subShowInfo", "subJsonMux", "subJsonRules", "remarkModel"} {
+		v, _ := s.getString(k)
+		out += k + "=" + v + "\n"
+	}
+	return out
 }
 
 // FirewallManaged reports whether the owner let Shabah manage ufw rules on

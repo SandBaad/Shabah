@@ -11,7 +11,7 @@
     .in-card-h > b { font-size: 15px; font-weight: 600; flex: 1; }
     .in-card p { margin: 0; display: flex; gap: 10px; justify-content: space-between; font-size: 13px; color: var(--sb-mute); padding-inline-end: 8px; }
     .in-card p b { color: var(--sb-text); font-weight: 600; }
-    .in-card > div:last-child { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+    .in-card > div:last-child { align-items: center; display: flex; flex-wrap: wrap; gap: 2px 18px; }
     .in-wire { height: 100%; position: relative; }
     .in-wire i { position: absolute; inset-inline: 0; height: 1.5px; background: var(--sb-accent); }
     .in-box { margin: 18px 0; margin-inline-end: 28px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); min-width: 0; }
@@ -84,10 +84,12 @@
                                         </a-menu>
                                     </a-dropdown></span>
                                 </div>
+                                <div v-if="via[d.id]" style="display: flex; flex-wrap: wrap; gap: 6px"><span v-for="t in via[d.id]" class="sb-via" :class="'is-' + t.state" :title="viaText(t)"><svg class="sb-ic"><use href="#i-route"/></svg><span class="sb-cut">[[ "{{ i18n "sb.tunnelFrom" }}".replace('{name}', t.name) ]]</span></span></div>
                                 <p><span class="sb-cut">[[ kindOf(d) ]]</span><span style="flex: none">{{ i18n "sb.port" }} <b>[[ d.port ]]</b></span></p>
                                 <div>
                                     <span class="sb-m" v-if="clientCount[d.id]">{{ i18n "sb.online" }} <b>[[ clientCount[d.id].online.length ]]<small>/ [[ clientCount[d.id].clients ]]</small></b></span>
                                     <span class="sb-m">{{ i18n "sb.traffic" }} <b>[[ sizeFormat(d.up + d.down) ]]<small v-if="d.total > 0">/ [[ sizeFormat(d.total) ]]</small></b></span>
+                                    <sb-speed :rate="speeds[d.tag]"></sb-speed>
                                     <span class="sb-m" v-if="d.expiryTime > 0">{{ i18n "sb.expiresIn" }} <b>[[ remainedDays(d._expiryTime) ]]</b></span>
                                 </div>
                             </div>
@@ -142,6 +144,8 @@
             defaultKey: '',
             clientCount: [],
             people: null,
+            speeds: {},
+            tunnels: [],
             onlineClients: [],
             isRefreshEnabled: localStorage.getItem("isRefreshEnabled") === "true" ? true : false,
             refreshing: false,
@@ -201,6 +205,7 @@
                 const card = this.$el.querySelector('.in-card.is-sel');
                 if (card) this.wireTop = card.offsetTop - card.parentElement.offsetTop + Math.min(card.offsetHeight / 2, 60) + (card.offsetParent === card.parentElement ? 0 : 0);
             },
+            viaText(t) { return t.address + ':' + t.port + ' · ' + { up: '{{ i18n "sb.viaUp" }}', down: '{{ i18n "sb.viaDown" }}', off: '{{ i18n "sb.viaOff" }}', waiting: '{{ i18n "sb.viaWaiting" }}' }[t.state]; },
             clientsUrl(q) { return '{{ .base_path }}xui/clients?' + q; },
             // the first load gets three tries, then says so instead of staying empty
             async firstLoad() {
@@ -213,8 +218,9 @@
             },
             async getDBInbounds() {
                 this.refreshing = true;
-                const [msg, who] = await Promise.all([HttpUtil.post('/xui/inbound/list', {}, { silent: true }), HttpUtil.post('/xui/clients/list', {}, { silent: true }), this.getOnlineUsers()]);
+                const [msg, who, tun] = await Promise.all([HttpUtil.post('/xui/inbound/list', {}, { silent: true }), HttpUtil.post('/xui/clients/list', {}, { silent: true }), HttpUtil.post('/xui/inbound/tunnels', {}, { silent: true }), this.getOnlineUsers()]);
                 if (who.success) this.people = who.obj || [];
+                if (tun.success) this.tunnels = tun.obj || [];
                 if (!msg.success) {
                     this.refreshing = false;
                     return false;
@@ -738,7 +744,8 @@
             const loaded = this.firstLoad();
             firstPaint(this, loaded);
             loaded.then(() => {
-                watchOnline(l => { this.onlineClients = l; if (this.inbounds.length) this.recount(); });
+                watchOnline(l => { this.onlineClients = l; if (this.inbounds.length) this.recount(); }, s => { this.speeds = s.inbounds; });
+                setInterval(async () => { if (document.hidden) return; const m = await HttpUtil.post('/xui/inbound/tunnels', {}, { silent: true }); if (m.success) this.tunnels = m.obj || []; }, 15000);
                 if (this.isRefreshEnabled) this.startDataRefreshLoop(); });
         },
         computed: {
@@ -746,6 +753,8 @@
             cur() { return this.searchedInbounds.find(d => d.id === this.curId) || this.searchedInbounds[0] || null; },
             everyone() { return countPeople(this.people, this.onlineClients); },
             curCount() { return this.cur && this.clientCount[this.cur.id] || { clients: 0, online: [] }; },
+            // the servers whose users reach an inbound, by inbound
+            via() { const m = {}; this.tunnels.forEach(t => { (m[t.inbound] = m[t.inbound] || []).push(t); }); return m; },
             // what the selected inbound is, without anything about its users
             facts() {
                 const d = this.cur, inb = d.toInbound(), st = inb.stream || {}, kind = this.kindOf(d).split(', ');
@@ -755,6 +764,7 @@
                     out.push(['{{ i18n "transmission" }}', kind[1]], ['{{ i18n "security" }}', st.isReality ? 'Reality' : st.isTls ? 'TLS' : '{{ i18n "none" }}'],
                         ['SNI', st.isReality ? st.reality.serverNames : st.isTls ? inb.serverName : ''], ['{{ i18n "path" }}', path]);
                 }
+                (this.via[d.id] || []).forEach(t => out.push(['{{ i18n "sb.clientsReach" }}', t.name + '  ' + t.address + ':' + t.port]));
                 out.push(['{{ i18n "sb.totalUsage" }}', sizeFormat(d.up + d.down) + (d.total > 0 ? ' / ' + sizeFormat(d.total) : '')]);
                 if (d.expiryTime > 0) out.push(['{{ i18n "pages.inbounds.expireDate" }}', DateUtil.formatMillis(d.expiryTime)]);
                 return out.filter(f => f[1]);

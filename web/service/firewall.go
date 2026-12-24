@@ -56,6 +56,9 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 	if cs := (&ClusterService{}); cs.Enabled() && cs.Port() > 0 && cs.ListensPublicly() {
 		want[strconv.Itoa(cs.Port())+"/tcp"] = true // server network (join and heartbeats)
 	}
+	if p := (&SettingService{}).publicSubPort(); p > 0 {
+		want[strconv.Itoa(p)+"/tcp"] = true // subscriptions
+	}
 	for _, p := range relays.Ports() {
 		want[strconv.Itoa(p)+"/tcp"] = true // routes to exit servers
 	}

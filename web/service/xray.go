@@ -219,7 +219,34 @@ func (s *XrayService) GetXrayTraffic() ([]*xray.Traffic, []*xray.ClientTraffic, 
 		return nil, nil, err
 	}
 	defer s.xrayAPI.Close()
-	return s.xrayAPI.GetTraffic(true)
+	countersMu.Lock()
+	defer countersMu.Unlock()
+	traffics, clients, err := s.xrayAPI.GetTraffic(true)
+	if err == nil {
+		settleSpeeds(traffics, clients)
+	}
+	return traffics, clients, err
+}
+
+// readCounters asks the core who is there, and keeps the speeds up to date on the way.
+func (s *XrayService) readCounters() ([]xray.OnlineUserInfo, error) {
+	countersMu.Lock()
+	defer countersMu.Unlock()
+	users, err := s.xrayAPI.GetUsersOnlineInfo()
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string][2]int64, len(users))
+	for i := range users {
+		seen[users[i].Email] = [2]int64{users[i].Up, users[i].Down}
+	}
+	clientSpeed.look(seen, time.Now())
+	if speedsWanted() {
+		if in, err := s.xrayAPI.InboundCounters(); err == nil {
+			inboundSpeed.look(in, time.Now())
+		}
+	}
+	return users, nil
 }
 
 func (s *XrayService) RefreshOnlineUsersCache() error {
@@ -232,7 +259,7 @@ func (s *XrayService) RefreshOnlineUsersCache() error {
 	}
 	defer s.xrayAPI.Close()
 
-	users, err := s.xrayAPI.GetUsersOnlineInfo()
+	users, err := s.readCounters()
 	if err != nil {
 		return err
 	}

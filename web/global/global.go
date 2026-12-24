@@ -19,6 +19,7 @@ type WebServer interface {
 
 type SubServer interface {
 	GetCtx() context.Context
+	Reload() error
 }
 
 func SetWebServer(s WebServer) {

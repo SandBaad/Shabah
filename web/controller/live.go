@@ -40,6 +40,10 @@ func (a *LiveController) live(c *gin.Context) {
 	defer end.Stop()
 	beat := time.NewTicker(15 * time.Second)
 	defer beat.Stop()
+	pulse := time.NewTicker(2 * time.Second)
+	defer pulse.Stop()
+	service.SpeedsNow() // starts the measuring
+	speeds := ""
 	if !send("retry: 1500\n\n") {
 		return
 	}
@@ -57,6 +61,13 @@ func (a *LiveController) live(c *gin.Context) {
 			case <-beat.C:
 				if !send(": \n\n") {
 					return
+				}
+			case <-pulse.C:
+				if b, err := json.Marshal(service.SpeedsNow()); err == nil && string(b) != speeds {
+					speeds = string(b)
+					if !send("event: speed\ndata: " + speeds + "\n\n") {
+						return
+					}
 				}
 			case <-end.C:
 				return

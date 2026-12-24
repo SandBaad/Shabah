@@ -82,3 +82,10 @@ function countPeople(people, onlines) {
 function firstPaint(app, ...answers) {
     return Promise.race([Promise.all(answers).catch(() => {}), PromiseUtil.sleep(4000)]).then(() => { app.ready = true; });
 }
+
+// what is moving right now: [up, down] in bytes per second, or nothing
+Vue.component('sb-speed', {
+    props: ['rate'],
+    template: '<span v-if="rate" class="sb-speed"><span><i>↓</i>{{ text(rate[1]) }}</span><span><i>↑</i>{{ text(rate[0]) }}</span></span>',
+    methods: { text(v) { const s = sizeFormat(v || 0).split(' '), n = parseFloat(s[0]); return (n >= 100 ? Math.round(n) : n >= 10 ? n.toFixed(1) : +n.toFixed(2)) + ' ' + (s[1] || 'B') + '/s'; } },
+});

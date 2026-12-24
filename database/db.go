@@ -2,10 +2,14 @@ package database
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path"
+	"strconv"
 
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/database/migrations"
@@ -40,6 +44,24 @@ func initUser() error {
 	return nil
 }
 
+// firstSettings are for a new panel only: subscriptions are on, under
+// addresses nobody can guess. A panel from before keeps what it had.
+func firstSettings() error {
+	token := func() string {
+		b := make([]byte, 9)
+		_, _ = rand.Read(b)
+		return "/" + hex.EncodeToString(b) + "/"
+	}
+	rows := []model.Setting{{Key: "subEnable", Value: "true"}, {Key: "subPath", Value: token()}, {Key: "subJsonPath", Value: token()}}
+	if l, err := net.Listen("tcp", ":2096"); err == nil {
+		l.Close()
+	} else if l, err := net.Listen("tcp", ":0"); err == nil {
+		rows = append(rows, model.Setting{Key: "subPort", Value: strconv.Itoa(l.Addr().(*net.TCPAddr).Port)})
+		l.Close()
+	}
+	return db.Create(&rows).Error
+}
+
 func InitDB(dbPath string) error {
 	dir := path.Dir(dbPath)
 	err := os.MkdirAll(dir, fs.ModeDir)
@@ -63,6 +85,7 @@ func InitDB(dbPath string) error {
 		return err
 	}
 
+	fresh := !db.Migrator().HasTable(&model.User{})
 	err = initUser()
 	if err != nil {
 		return err
@@ -93,6 +116,9 @@ func InitDB(dbPath string) error {
 	if err == nil {
 		// routes from before private links keep working exactly as they did
 		err = db.Exec("UPDATE relays SET mode = 'direct' WHERE mode IS NULL OR mode = ''").Error
+	}
+	if err == nil && fresh {
+		err = firstSettings()
 	}
 	if err != nil {
 		return err

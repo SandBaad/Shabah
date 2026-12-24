@@ -40,6 +40,7 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/delDepletedClients/:id", a.delDepletedClients)
 	g.POST("/import", a.importInbound)
 	g.POST("/onlines", a.onlines)
+	g.POST("/tunnels", a.tunnels)
 }
 
 func (a *InboundController) getInbounds(c *gin.Context) {
@@ -310,4 +311,10 @@ func (a *InboundController) importInbound(c *gin.Context) {
 
 func (a *InboundController) onlines(c *gin.Context) {
 	jsonObj(c, a.xrayService.GetOnlineUsers(), nil)
+}
+
+// tunnels lists the inbounds users reach through another server.
+func (a *InboundController) tunnels(c *gin.Context) {
+	list, err := (&service.RelayService{}).InboundTunnels()
+	jsonObj(c, list, err)
 }

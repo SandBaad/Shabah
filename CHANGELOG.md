@@ -3,6 +3,15 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.10.2
+
+- Connecting servers is simpler: enter only the new server's IP. It connects directly, and if that is filtered, through a GRE tunnel by itself.
+- Entering the wrong server's IP is refused with an explanation, and a wrong address saved earlier is ignored.
+- The firewall managed by the panel now also lets the tunnels in.
+- Tunnels stay open after a restart even if nobody opens the Servers page.
+- Clear messages in both languages when a server cannot be reached.
+- Example names, addresses and domains are gone from all fields; the login page no longer shows the server's IP.
+
 ## 1.10.1
 
 - Example addresses in the Servers page are neutral now.

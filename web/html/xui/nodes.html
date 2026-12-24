@@ -46,6 +46,7 @@
         .ns-row.is-head, .ns-row > :nth-child(4), .ns-row > :nth-child(6) { display: none; }
         .ns-row > :nth-child(2) { grid-area: 1 / 2; font-size: 13px; color: var(--sb-mute); } .ns-row > :nth-child(3) { grid-area: 2 / 1; font-size: 13px; color: var(--sb-mute); padding-inline-start: 16px; } .ns-row > :nth-child(5) { grid-area: 2 / 2; font-size: 13px; }
     }
+    .nd-more { margin-top: 14px; } .nd-more summary { cursor: pointer; font-weight: 500; min-height: 32px; }
 </style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
@@ -159,27 +160,21 @@
             </div>
             <div class="nd-lbl">{{ i18n "pages.nodes.name" }}</div>
             <div v-if="add.replaceId" class="nd-row" style="border:0;padding-top:2px"><b style="text-align:start">[[ add.name ]]</b></div>
-            <a-input v-else v-model.trim="add.name" maxlength="40" placeholder='{{ i18n "pages.nodes.namePh" }}'></a-input>
-            <div class="nd-row" style="margin-top:14px;align-items:center">
-                <span>{{ i18n "pages.nodes.filtered" }}</span>
-                <a-switch v-model="add.gre"></a-switch>
-            </div>
-            <template v-if="add.gre">
-                <div class="nd-lbl">{{ i18n "pages.nodes.peerIp" }}</div>
-                <a-input v-model.trim="add.peerIp" dir="ltr" placeholder='{{ i18n "pages.nodes.peerIpPh" }}'></a-input>
-                <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.peerIpHint" }}</div>
-            </template>
-            <template v-else>
+            <a-input v-else v-model.trim="add.name" maxlength="40"></a-input>
+            <div class="nd-lbl">{{ i18n "pages.nodes.peerIp" }}</div>
+            <a-input v-model.trim="add.peerIp" dir="ltr" aria-label='{{ i18n "pages.nodes.peerIp" }}' :disabled="!!add.host"></a-input>
+            <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.peerIpHint" }}</div>
+            <details class="nd-more"><summary>{{ i18n "sb.advanced" }}</summary>
                 <div class="nd-lbl">{{ i18n "pages.nodes.mainAddress" }}</div>
-                <a-input v-model.trim="add.host" dir="ltr" placeholder="203.0.113.10"></a-input>
+                <a-input v-model.trim="add.host" dir="ltr" aria-label='{{ i18n "pages.nodes.mainAddress" }}'></a-input>
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.mainAddressHint" }}</div>
-            </template>
+            </details>
             <div class="nd-actions">
-                <a-button type="primary" :loading="add.busy" :disabled="!add.name || (add.gre && !add.peerIp)" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
+                <a-button type="primary" :loading="add.busy" :disabled="!add.name || (!add.peerIp && !add.host)" @click="createInvite">{{ i18n "pages.nodes.createCode" }}</a-button>
             </div>
         </template>
         <template v-else>
-            <a-alert v-if="add.invite.viaGre" type="info" show-icon style="margin-bottom:12px" :message="'{{ i18n "pages.nodes.codeViaGre" }}'.replace('{ip}', add.invite.viaGre)"></a-alert>
+            <a-alert v-if="add.invite.blocked" type="warning" show-icon style="margin-bottom:12px"><span slot="message">{{ i18n "sb.portBlocked" }}<br><code dir="ltr" style="unicode-bidi:isolate">ufw allow [[ add.invite.blocked ]]/tcp</code></span></a-alert>
             <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.joinSteps" }}</div>
             <div class="nd-cmd nd-code">[[ add.invite.code ]]</div>
             <div class="nd-actions" style="justify-content:space-between;align-items:center">
@@ -215,8 +210,8 @@
         </template>
         <template v-else>
             <div class="nd-muted">{{ i18n "pages.nodes.joinPaste" }}</div>
-            <a-textarea v-model.trim="joinUi.code" dir="ltr" :auto-size="{ minRows: 3, maxRows: 6 }" style="margin-top:8px;font-family:monospace;font-size:13px" placeholder="SHJ1.…"></a-textarea>
-            <a-alert v-if="view.join.phase === 'failed'" type="error" show-icon style="margin-top:12px"><span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start">[[ view.join.error ]]</span></a-alert>
+            <a-textarea v-model.trim="joinUi.code" dir="ltr" :auto-size="{ minRows: 3, maxRows: 6 }" style="margin-top:8px;font-family:monospace;font-size:13px"></a-textarea>
+            <a-alert v-if="view.join.phase === 'failed'" type="error" show-icon style="margin-top:12px"><span slot="message" dir="auto" style="display:block;unicode-bidi:plaintext;text-align:start"><template v-if="joinErr[view.join.errorKey]">[[ joinErr[view.join.errorKey] ]]<small v-if="view.join.error" class="sb-mute" dir="ltr" style="display:block;margin-top:6px;overflow-wrap:anywhere">[[ view.join.error ]]</small></template><template v-else>[[ view.join.error ]]</template></span></a-alert>
             <div class="nd-actions">
                 <a-button type="primary" :loading="joinUi.busy" :disabled="!joinUi.code" @click="startJoin">{{ i18n "pages.nodes.joinBtn" }}</a-button>
             </div>
@@ -307,7 +302,7 @@
             <div v-else class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.roleFixed" }}</div>
             <template v-if="!detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.publicIpManual" }}</div>
-                <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || '203.0.113.20'"></a-input>
+                <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || ''"></a-input>
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.publicIpManualHint" }}</div>
             </template>
             <template v-if="detail.node.self">
@@ -337,7 +332,8 @@
             themeSwitcher,
             view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], selfTunnels: [], tunnels: [], member: null, join: { phase: 'idle' }, now: 0 },
             route: { visible: false, busy: false, form: {} },
-            add: { visible: false, role: 'entry', name: '', host: '', gre: false, peerIp: '', busy: false, invite: null },
+            joinErr: { joinErrSelf: '{{ i18n "sb.joinErrSelf" }}', joinErrReach: '{{ i18n "sb.joinErrReach" }}', joinErrBoth: '{{ i18n "sb.joinErrBoth" }}', joinErrWrongIP: '{{ i18n "sb.joinErrWrongIP" }}' },
+            add: { visible: false, role: 'entry', name: '', host: '', peerIp: '', busy: false, invite: null },
             joinUi: { visible: false, code: '', busy: false },
             lq: { links: [], warning: '', agent: {}, now: 0 },
             lqTest: {},
@@ -601,16 +597,16 @@
                 return this.isOnline(n) ? '{{ i18n "pages.nodes.connected" }}' : '{{ i18n "pages.nodes.offline" }}';
             },
             openAdd() {
-                this.add = { visible: true, role: 'entry', name: '', host: this.view.host || '', gre: false, peerIp: '', busy: false, invite: null };
+                this.add = { visible: true, role: 'entry', name: '', host: '', peerIp: '', busy: false, invite: null };
             },
             async createInvite() {
                 this.add.busy = true;
-                const body = { name: this.add.name, role: this.add.role, host: this.add.gre ? '' : this.add.host, peerIp: this.add.gre ? this.add.peerIp : '', gre: this.add.gre };
+                const body = { name: this.add.name, role: this.add.role, host: this.add.host, peerIp: this.add.host ? '' : this.add.peerIp };
                 const msg = this.add.replaceId
                     ? await HttpUtil.post('/xui/nodes/reinvite', { id: this.add.replaceId, ...body })
                     : await HttpUtil.post('/xui/nodes/invite', body);
                 this.add.busy = false;
-                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? (this.add.peerIp || '{{ i18n "pages.nodes.newServer" }}') : '' }; this.load(true); }
+                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name }; this.load(true); }
             },
             async loadLinks() {
                 const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });
@@ -692,7 +688,7 @@
             canReinvite(n) { return n.status === 'left' || (n.status === 'active' && !this.isOnline(n)); },
             openReinvite(n) {
                 this.detail.visible = false;
-                this.add = { visible: true, role: n.role, name: n.name, host: this.view.host || '', gre: false, peerIp: n.endpoint || n.publicIp || '', busy: false, invite: null, replaceId: n.id };
+                this.add = { visible: true, role: n.role, name: n.name, host: '', peerIp: n.endpoint || n.publicIp || '', busy: false, invite: null, replaceId: n.id };
             },
             openJoin() {
                 this.joinUi = { visible: true, code: '', busy: false };

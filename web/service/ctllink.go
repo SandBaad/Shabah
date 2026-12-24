@@ -16,12 +16,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// Control links: when a new server cannot reach the main panel directly
-// (filtered TCP), the join code carries a GRE link and the server network
-// runs inside it. Same rules as route tunnels: keyed, owned interfaces only,
+// Control links: the join code carries a GRE link next to the main panel's
+// address. The new server tries the address first; if that is filtered, the
+// server network runs inside the link. Same rules as route tunnels: keyed, owned interfaces only,
 // a key another tunnel to the same peer uses is refused.
 
-var ErrPeerIP = errors.New("enter the public IPv4 of the new server")
+var (
+	ErrPeerIP     = errors.New("enter the public IPv4 of the new server")
+	ErrPeerIsSelf = errors.New("this is the IP of this server itself; enter the IP of the new server")
+)
 
 // NewCtlLink reserves a control link to peerIP and returns it.
 // peerIP "auto" leaves the address open: the new server fills in its own,
@@ -96,6 +99,22 @@ func (s *TunnelService) ApplyCtlLinks() {
 	}
 	ctlLinks.Apply(specs)
 	greLearner.watch(waiting)
+}
+
+// dropUnusedLink removes the link of a server that joined without it.
+func dropUnusedLink(node int, from string) {
+	db := database.GetDB()
+	var l model.CtlLink
+	if db.Where("node_id = ?", node).First(&l).Error != nil {
+		return
+	}
+	_, n, err := net.ParseCIDR(l.Net)
+	if ip := net.ParseIP(from); err != nil || ip == nil || n.Contains(ip) {
+		return
+	}
+	if db.Delete(&l).Error == nil {
+		go (&TunnelService{}).ApplyCtlLinks()
+	}
 }
 
 // cleanupCtlLinks drops links whose code expired unused or whose server is gone.

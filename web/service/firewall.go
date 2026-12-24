@@ -25,6 +25,7 @@ const fwComment = "shabah-inbound"
 var (
 	fwMu sync.Mutex
 	// any "ALLOW IN" rule; group 3 marks IPv6, group 4 is the comment
+	fwGreLine  = regexp.MustCompile(`^\[\s*(\d+)\]\s+Anywhere\s+ALLOW IN\s+(\d+\.\d+\.\d+\.\d+)/gre\s*(?:#\s*(.*))?$`)
 	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+)(\s+\(v6\))?\s+ALLOW IN\s+(?:Anywhere|Anywhere \(v6\))\s*(?:#\s*(.*))?$`)
 )
 
@@ -86,7 +87,29 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 			}
 		}
 	}
+	// GRE from the other end of every link this server keeps
+	for _, m := range []*tunnelManager{tunnels, ctlLinks} {
+		for _, ip := range m.Remotes() {
+			want["gre "+ip] = true
+		}
+	}
 	return want, nil
+}
+
+// blocks returns port if ufw keeps it closed and Shabah may not open it.
+func (s *FirewallService) blocks(port int) int {
+	if !ufwActive() || (&SettingService{}).FirewallManaged() {
+		return 0
+	}
+	out, err := ufwCmd("status", "numbered").CombinedOutput()
+	if err != nil {
+		return 0
+	}
+	spec := strconv.Itoa(port)
+	if have, _ := parseUfwRules(string(out), map[string]bool{spec: true, spec + "/tcp": true}); len(have) > 0 {
+		return 0
+	}
+	return port
 }
 
 // Sync opens and closes inbound ports. It does nothing unless ufw is active.
@@ -118,12 +141,19 @@ func (s *FirewallService) Sync() {
 		if have[spec] {
 			continue
 		}
-		if o, err := ufwCmd("allow", spec, "comment", fwComment).CombinedOutput(); err != nil {
+		if o, err := ufwCmd(allowArgs(spec)...).CombinedOutput(); err != nil {
 			logger.Warning("firewall: allow ", spec, ": ", strings.TrimSpace(string(o)))
 		} else {
-			logger.Info("firewall: opened ", spec, " for an inbound")
+			logger.Info("firewall: opened ", spec)
 		}
 	}
+}
+
+func allowArgs(spec string) []string {
+	if ip, ok := strings.CutPrefix(spec, "gre "); ok {
+		return []string{"allow", "proto", "gre", "from", ip, "comment", fwComment}
+	}
+	return []string{"allow", spec, "comment", fwComment}
 }
 
 // SyncAsync runs Sync in the background so API responses are not delayed.
@@ -137,6 +167,15 @@ func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
 	have := map[string]bool{}
 	var stale []int
 	for _, line := range strings.Split(out, "\n") {
+		if g := fwGreLine.FindStringSubmatch(strings.TrimSpace(line)); g != nil {
+			if want["gre "+g[2]] {
+				have["gre "+g[2]] = true
+			} else if strings.TrimSpace(g[3]) == fwComment {
+				n, _ := strconv.Atoi(g[1])
+				stale = append(stale, n)
+			}
+			continue
+		}
 		m := fwRuleLine.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
 			continue

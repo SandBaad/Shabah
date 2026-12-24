@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	mrand "math/rand"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -183,6 +184,52 @@ func postJSON(ctx context.Context, c *http.Client, url string, in, out any) (int
 	return resp.StatusCode, nil
 }
 
+// how long joining waits for the main panel's address, and then for the link
+var (
+	directTry = 7 * time.Second
+	linkTry   = 45 * time.Second
+)
+
+// JoinError is a failure the page explains in the admin's own language.
+type JoinError struct{ Key, Detail string }
+
+func (e *JoinError) Error() string {
+	m := map[string]string{
+		"joinErrSelf":    "this code was made on this same server; paste it on the other server",
+		"joinErrReach":   "cannot reach the main panel",
+		"joinErrBoth":    "cannot reach the main panel, neither directly nor through GRE",
+		"joinErrWrongIP": "the code was made for a server with another IP",
+	}[e.Key]
+	if e.Detail != "" {
+		m += ": " + e.Detail
+	}
+	return m
+}
+
+// refusedError is the main panel's own answer: trying another way is no use.
+type refusedError struct{ msg string }
+
+func (e *refusedError) Error() string { return e.msg }
+
+func redeem(ctx context.Context, client *http.Client, addr, code string, pub ed25519.PublicKey, wait time.Duration) (jr joinResponse, err error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	var raw json.RawMessage
+	st, err := postJSON(ctx, client, "https://"+addr+"/v1/join", joinRequest{Code: code, PublicKey: base64.StdEncoding.EncodeToString(pub)}, &raw)
+	if err != nil {
+		return jr, err
+	}
+	if st == http.StatusOK {
+		return jr, json.Unmarshal(raw, &jr)
+	}
+	var body map[string]string
+	_ = json.Unmarshal(raw, &body)
+	if body["error"] != "" {
+		return jr, &refusedError{"the main panel refused the code: " + body["error"]}
+	}
+	return jr, &refusedError{fmt.Sprintf("the main panel did not accept the code (HTTP %d), try again", st)}
+}
+
 // JoinCluster redeems a join code and waits for the owner's approval.
 func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 	jc, err := ParseJoinCode(code)
@@ -196,9 +243,37 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 		return errors.New("this server already belongs to a network; leave it first (shabah node leave)")
 	}
 	stopGoodbye() // a network left a moment ago
-	var joined *bool
-	// filtered networks: build the GRE link first and reach the main panel through it
+	key, err := loadOrCreateNodeKey()
+	if err != nil {
+		return err
+	}
+	pub := key.Public().(ed25519.PublicKey)
+	client := clusterClient(pinnedTLS(jc.Pin, nil, nil))
+	addr := jc.Addr
 	if jc.Link != nil {
+		// the code names a link; without it the panel is at the same port of
+		// its public address
+		_, port, _ := net.SplitHostPort(jc.Addr)
+		addr = net.JoinHostPort(jc.Link.Remote, port)
+	}
+	if h, _, _ := net.SplitHostPort(addr); hasLocalIPv4(h) {
+		return &JoinError{Key: "joinErrSelf"}
+	}
+	jr, err := redeem(ctx, client, addr, code, pub, directTry)
+	var joined *bool
+	switch {
+	case err == nil:
+		jc.Addr, jc.Link = addr, nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.As(err, new(*refusedError)):
+		return err
+	case jc.Link == nil:
+		return &JoinError{Key: "joinErrReach", Detail: err.Error()}
+	default:
+		// filtered on the way: build the GRE link and reach the main panel through it
+		fmt.Fprintf(out, "Direct connection did not work (%v); building a link\n", err)
+		direct := err
 		if jc.Link.Local == "" {
 			jc.Link.Local = localPublicIPv4()
 			if jc.Link.Local == "" {
@@ -209,54 +284,44 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 			return errors.New("the code carries an invalid link")
 		}
 		if !hasLocalIPv4(jc.Link.Local) {
-			return fmt.Errorf("the code expects this server's IP to be %s, but it is not configured here; create a new code with the right IP", jc.Link.Local)
+			return &JoinError{Key: "joinErrWrongIP", Detail: jc.Link.Local}
 		}
 		applyNodeCtl(jc.Link)
-		if st := ctlLinks.Status(); len(st) == 0 || !st[0].Up {
-			msg := "unknown error"
-			if len(st) > 0 && st[0].Error != "" {
-				msg = st[0].Error
-			}
-			applyNodeCtl(nil)
-			return fmt.Errorf("cannot build the link to the main panel: %s", msg)
-		}
-		fmt.Fprintf(out, "Link to the main panel is up (%s)\n", jc.Link.Name)
 		ok := false
 		defer func() {
 			if !ok {
 				applyNodeCtl(nil) // a failed join leaves nothing behind
 			}
 		}()
+		if st := ctlLinks.Status(); len(st) == 0 || !st[0].Up {
+			msg := "unknown error"
+			if len(st) > 0 && st[0].Error != "" {
+				msg = st[0].Error
+			}
+			return fmt.Errorf("cannot build the link to the main panel: %s", msg)
+		}
+		(&FirewallService{}).Sync()
+		fmt.Fprintf(out, "Link to the main panel is up (%s)\n", jc.Link.Name)
 		joined = &ok
+		// the first packets open the way in both directions, so a few tries
+		for end := time.Now().Add(linkTry); ; {
+			if jr, err = redeem(ctx, client, jc.Addr, code, pub, directTry); err == nil {
+				break
+			}
+			if errors.As(err, new(*refusedError)) {
+				return err
+			}
+			if time.Now().After(end) {
+				return &JoinError{Key: "joinErrBoth", Detail: "direct: " + direct.Error() + "; GRE: " + err.Error()}
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
+		}
 	}
-	key, err := loadOrCreateNodeKey()
-	if err != nil {
-		return err
-	}
-	pub := key.Public().(ed25519.PublicKey)
-	client := clusterClient(pinnedTLS(jc.Pin, nil, nil))
 	base := "https://" + jc.Addr
-
-	var jr joinResponse
-	var errBody map[string]string
-	var raw json.RawMessage
-	code2, err := postJSON(ctx, client, base+"/v1/join", joinRequest{Code: code, PublicKey: base64.StdEncoding.EncodeToString(pub)}, &raw)
-	if err == nil {
-		if code2 == http.StatusOK {
-			_ = json.Unmarshal(raw, &jr)
-		} else {
-			_ = json.Unmarshal(raw, &errBody)
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("cannot reach the main panel at %s: %w", jc.Addr, err)
-	}
-	if code2 != http.StatusOK {
-		if errBody["error"] != "" {
-			return fmt.Errorf("the main panel refused the code: %s", errBody["error"])
-		}
-		return fmt.Errorf("the main panel did not accept the code (HTTP %d), try again", code2)
-	}
 	ch, _ := base64.StdEncoding.DecodeString(jr.Challenge)
 	sig := ed25519.Sign(key, append([]byte(proofDomain), ch...))
 

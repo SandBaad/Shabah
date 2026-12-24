@@ -305,6 +305,7 @@ func (h *clusterHandler) poll(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 		writeJSON(w, http.StatusAccepted, pollResponse{Status: "pending"})
 	default:
+		dropUnusedLink(req.NodeID, remoteIP(r)) // it came without the link
 		writeJSON(w, http.StatusOK, pollResponse{Status: "approved", Cert: cert, CA: ca})
 	}
 }

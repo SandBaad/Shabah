@@ -16,6 +16,7 @@ type JoinState struct {
 	Phase       string `json:"phase"` // idle, connecting, waiting, done, failed
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Error       string `json:"error,omitempty"`
+	ErrorKey    string `json:"errorKey,omitempty"` // text on the page; Error is the detail then
 }
 
 var (
@@ -78,6 +79,10 @@ func StartJoin(code string) error {
 		setJoin(func(s *JoinState) {
 			if err != nil {
 				s.Phase, s.Error = "failed", err.Error()
+				var je *JoinError
+				if errors.As(err, &je) {
+					s.ErrorKey, s.Error = je.Key, je.Detail
+				}
 				if errors.Is(err, context.Canceled) {
 					s.Phase, s.Error = "idle", ""
 				}

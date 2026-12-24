@@ -12,7 +12,6 @@
                 <template v-if="step === 'password'">
                     <div class="sb-state-t">
                         <h1 class="sb-h1">{{ i18n "login" }}</h1>
-                        <p class="sb-cut"><span class="sb-ltr">{{ .host }}</span></p>
                     </div>
                     <template v-if="pkFirst">
                         <button type="button" class="sb-btn is-main" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="sb-ic" style="width:20px;height:20px"><use href="#i-key"/></svg>{{ i18n "pages.login.passkey.button" }}</button>

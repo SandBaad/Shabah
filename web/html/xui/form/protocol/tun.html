@@ -12,7 +12,7 @@
             </a-tooltip>
         </template>
         <a-input v-model.trim="inbound.settings.name"
-            placeholder="xray0"></a-input>
+           ></a-input>
     </a-form-item>
     <a-form-item>
         <template slot="label">
@@ -38,7 +38,7 @@
             </a-tooltip>
         </template>
         <a-select mode="tags" v-model="inbound.settings.gateway"
-            placeholder="10.0.0.1/16"
+           
             :dropdown-class-name="themeSwitcher.currentTheme"
             :token-separators="[',']" style="width: 100%;">
         </a-select>
@@ -54,7 +54,7 @@
             </a-tooltip>
         </template>
         <a-select mode="tags" v-model="inbound.settings.dns"
-            placeholder="1.1.1.1"
+           
             :dropdown-class-name="themeSwitcher.currentTheme"
             :token-separators="[',']" style="width: 100%;">
         </a-select>
@@ -96,7 +96,7 @@
             </a-tooltip>
         </template>
         <a-select mode="tags" v-model="inbound.settings.autoSystemRoutingTable"
-            placeholder="0.0.0.0/0, ::/0"
+           
             :dropdown-class-name="themeSwitcher.currentTheme"
             :token-separators="[',', ' ']" style="width: 100%;">
         </a-select>

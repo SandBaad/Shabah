@@ -7,12 +7,12 @@
     <a-form-item label='{{ i18n "pages.xray.geodata.url" }}' has-feedback
       :validate-status="geodataAssetModal.invalidUrl ? 'warning' : 'success'">
       <a-input v-model.trim="geodataAssetModal.asset.url" @change="geodataAssetModal.check()"
-        placeholder="https://example.com/geoip.dat"></a-input>
+       ></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.geodata.file" }}' has-feedback
       :validate-status="geodataAssetModal.emptyFile ? 'warning' : 'success'">
       <a-input v-model.trim="geodataAssetModal.asset.file" @change="geodataAssetModal.check()"
-        placeholder="geoip.dat"></a-input>
+       ></a-input>
     </a-form-item>
   </a-form>
 </a-modal>

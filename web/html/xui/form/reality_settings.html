@@ -1,7 +1,7 @@
 {{define "form/realitySettings"}}
 <template>
     <a-form-item class="sb-wide" label='{{ i18n "dest" }}'>
-        <a-input v-model.trim="inbound.stream.reality.dest" placeholder="www.example.com:443"></a-input>
+        <a-input v-model.trim="inbound.stream.reality.dest"></a-input>
         <div class="sb-btns" style="margin-top: 8px">
             <button type="button" class="sb-btn is-main" @click="targetModal.show(inbound.stream.reality)"><svg class="sb-ic"><use href="#i-search"/></svg>{{ i18n "sb.findTarget" }}</button>
             <button type="button" class="sb-btn" @click="targetModal.show(inbound.stream.reality, true)"><svg class="sb-ic"><use href="#i-check"/></svg>{{ i18n "sb.checkTarget" }}</button>
@@ -56,7 +56,7 @@
         <a-input-number v-model.number="inbound.stream.reality.xver" :min="0" :max="2"></a-input-number>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.reality.minClientVer" }}'>
-        <a-input v-model.trim="inbound.stream.reality.minClient" placeholder="25.9.11"></a-input>
+        <a-input v-model.trim="inbound.stream.reality.minClient"></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.reality.maxClientVer" }}'>
         <a-input v-model.trim="inbound.stream.reality.maxClient"></a-input>

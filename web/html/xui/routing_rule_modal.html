@@ -37,7 +37,7 @@
                     Local IP <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.localIP" placeholder="127.0.0.1, 10.0.0.0/8"></a-input>
+            <a-input v-model.trim="ruleModal.rule.localIP"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -48,7 +48,7 @@
                     Local Port <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.localPort" placeholder="443, 1000-2000"></a-input>
+            <a-input v-model.trim="ruleModal.rule.localPort"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -59,7 +59,7 @@
                     {{ i18n "pages.xray.rules.process" }} <a-icon type="question-circle"></a-icon>
                 </a-tooltip>
             </template>
-            <a-input v-model.trim="ruleModal.rule.process" placeholder="curl, self/"></a-input>
+            <a-input v-model.trim="ruleModal.rule.process"></a-input>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -73,7 +73,7 @@
             <a-input v-model.trim="ruleModal.rule.vlessRoute" placeholder="1, 100-200"></a-input>
         </a-form-item>
         <a-form-item label='Webhook'>
-            <a-input v-model.trim="ruleModal.rule.webhookUrl" placeholder="https://example.com/hook"></a-input>
+            <a-input v-model.trim="ruleModal.rule.webhookUrl"></a-input>
         </a-form-item>
         <a-form-item v-if="ruleModal.rule.webhookUrl" label='{{ i18n "pages.xray.rules.webhookDedup" }}'>
             <a-input-number v-model.number="ruleModal.rule.webhookDedup" :min="0" placeholder="0"></a-input-number>

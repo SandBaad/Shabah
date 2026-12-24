@@ -23,9 +23,7 @@
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.settings.remarkModel"}}'>
-                                                    <template slot="description">{{ i18n
-                                                        "pages.settings.sampleRemark"}}: <i>#[[ remarkSample
-                                                            ]]</i></template>
+                                                    <template slot="description">{{ i18n "sb.remarkHint" }} {{ i18n "pages.settings.sampleRemark" }}: <i>[[ remarkSample ]]</i></template>
                                                 </a-list-item-meta>
                                             </a-col>
                                             <a-col :lg="24" :xl="12">
@@ -603,7 +601,7 @@
                 saveBtnDisable: true,
                 user: {},
                 lang: getLang(),
-                remarkModels: { i: 'Inbound', e: 'Email', o: 'Other' },
+                remarkModels: { i: '{{ i18n "sb.rmInbound" }}', e: '{{ i18n "sb.rmClient" }}', o: '{{ i18n "sb.rmNote" }}' },
                 remarkSeparators: [' ', '-', '_', '@', ':', '~', '|', ',', '.', '/'],
                 remarkSample: '',
                 sec: { twoFactorEnabled: false, backupCodesLeft: 0, blocked: [] },

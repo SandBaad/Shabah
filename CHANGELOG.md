@@ -3,6 +3,13 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.14.1
+
+- Fixed: after a device was blocked with "cut off now" and unblocked again, nothing connected any more. Its configs now work again at once. If another device already uses the new keys, the panel says that the subscription has to be updated.
+- Cutting off a device, turning a client off, deleting one, or running out of traffic or time now also ends what is already running, such as a long download, without interrupting others.
+- Outbounds explain what they are for, and the one that throws traffic away is no longer shown as unreachable.
+- The setting for the names of the configs says what it does.
+
 ## 1.14.0
 
 - A page for clients: whoever opens a subscription link in a browser sees their traffic, end date, QR code and the apps to install, in English or Persian. Apps still get the configs. Turn it off in Settings, Subscription.

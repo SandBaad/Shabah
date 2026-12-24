@@ -17,31 +17,21 @@
 <script src="{{ .base_path }}assets/codemirror/fold/foldgutter.js"></script>
 <script src="{{ .base_path }}assets/codemirror/fold/brace-fold.js"></script>
 <style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-    }
-
-    @media (max-width: 768px) {
-        .ant-card-body {
-            padding: .5rem;
-        }
-    }
-
-    .ant-col-sm-24 {
-        margin: 0.5rem -2rem 0.5rem 2rem;
-    }
-    .online-animation .ant-badge-status-dot {
-        animation: 1.2s ease infinite normal none running onlineAnimation;
-    }
-    @keyframes onlineAnimation {
-        0%, 50%, 100%   { transform: scale(1);  opacity:  1; }
-        10%             { transform: scale(1.5); opacity: .2; }
-    }
-    .info-large-tag {
-        max-width: 200px;
-        overflow: hidden;
+    .ob-row { display: grid; grid-template-columns: 20px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) 92px 92px 128px 36px; gap: 0 16px; align-items: center; min-height: 62px; padding: 4px 28px; border-bottom: 1px solid var(--sb-line); cursor: pointer; }
+    .ob-row.is-head { min-height: 38px; font-size: 13px; color: var(--sb-mute); cursor: default; }
+    .ob-row.is-sel { background: var(--sb-panel); box-shadow: inset 2px 0 0 var(--sb-accent); }
+    html.is-rtl .ob-row.is-sel { box-shadow: inset -2px 0 0 var(--sb-accent); }
+    .ob-tag { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .ob-tag b { font-weight: 600; }
+    .ob-two { display: flex; flex-direction: column; min-width: 0; }
+    .ob-end { text-align: end; }
+    .ob-t { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+    @media (max-width: 760px) {
+        .ob-row { grid-template-columns: minmax(0, 1fr) auto 36px; gap: 2px 10px; padding: 10px 18px; }
+        .ob-row.is-head, .ob-row > .ob-n, .ob-row > .ob-u { display: none; }
+        .ob-row > .ob-tag { grid-area: 1 / 1; } .ob-row > .ob-t { grid-area: 1 / 2; } .ob-row > .ob-m { grid-area: 1 / 3; }
+        .ob-row > .ob-two { grid-area: 2 / 1; flex-direction: row; gap: 6px; font-size: 13px; } .ob-row > .ob-d { grid-area: 2 / 2 / 3 / 4; }
+        .ob-row > .ob-a { grid-area: 3 / 1 / 4 / 4; font-size: 13px; color: var(--sb-mute); }
     }
 </style>
 <body>
@@ -49,257 +39,68 @@
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <transition name="list" appear>
-                    <a-alert type="error" v-if="showAlert" style="margin-bottom: 10px"
-                        message='{{ i18n "secAlertTitle" }}'
-                        description='{{ i18n "secAlertSsl" }}'
-                        show-icon closable>
-                    </a-alert>
-                </transition>
-                <transition name="list" appear>
-                    <a-card hoverable>
-                        <a-row>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <strong>{{ i18n "pages.outbounds.totalUsage" }}:</strong>
-                                <a-tag color="blue">[[ sizeFormat(total.up + total.down) ]] (↑[[ sizeFormat(total.up) ]] ↓[[ sizeFormat(total.down) ]])</a-tag>
-                            </a-col>
-                            <a-col :xs="24" :sm="24" :lg="12">
-                                <strong>{{ i18n "pages.outbounds.outboundCount" }}:</strong>
-                                <a-tag color="blue" style="margin-right: 0;">[[ dbOutbounds.length ]]</a-tag>
-                                <a-popover title='{{ i18n "online" }}' :overlay-class-name="themeSwitcher.currentTheme">
-                                    <template slot="content">
-                                        <p v-for="tag in onlineOutbounds" style="margin: 0;">[[ tag ]]</p>
-                                    </template>
-                                    <a-tag color="green" v-if="onlineOutbounds.length">[[ onlineOutbounds.length ]]</a-tag>
-                                </a-popover>
-                            </a-col>
-                        </a-row>
-                    </a-card>
-                </transition>
-                <transition name="list" appear>
-                    <a-card hoverable>
-                        <div slot="title">
-                            <a-row>
-                                <a-col :xs="12" :sm="12" :lg="12">
-                                    <a-button type="primary" icon="plus" @click="addOutbound()">
-                                        <template v-if="!isMobile">{{ i18n "pages.xray.outbound.addOutbound" }}</template>
-                                    </a-button>
-                                    <a-dropdown :trigger="['click']">
-                                        <a-button type="primary" icon="menu">
-                                            <template v-if="!isMobile">{{ i18n "pages.inbounds.generalActions" }}</template>
-                                        </a-button>
-                                        <a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme">
-                                            <a-menu-item key="testAll">
-                                                <a-icon type="thunderbolt"></a-icon>
-                                                {{ i18n "pages.outbounds.testAll" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="resetTraffics">
-                                                <a-icon type="reload"></a-icon>
-                                                {{ i18n "pages.outbounds.resetAllTraffic" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="warp">
-                                                <a-icon type="cloud"></a-icon>
-                                                WARP
-                                            </a-menu-item>
-                                            <a-menu-divider></a-menu-divider>
-                                            <a-menu-item key="import">
-                                                <a-icon type="import"></a-icon>
-                                                {{ i18n "import" }}
-                                            </a-menu-item>
-                                            <a-menu-item key="export">
-                                                <a-icon type="export"></a-icon>
-                                                {{ i18n "export" }}
-                                            </a-menu-item>
-                                        </a-menu>
-                                    </a-dropdown>
-                                </a-col>
-                                <a-col :xs="12" :sm="12" :lg="12" style="text-align: right;">
-                                    <a-select v-model="refreshInterval"
-                                              v-if="isRefreshEnabled"
-                                              aria-label='{{ i18n "a11y.refreshInterval" }}'
-                                              style="width: 70px;"
-                                              @change="changeRefreshInterval" :dropdown-class-name="themeSwitcher.currentTheme">
-                                        <a-select-option v-for="key in [5,10,30,60]" :value="key*1000">[[ key ]]s</a-select-option>
-                                    </a-select>
-                                    <a-icon type="sync" :spin="refreshing" @click="manualRefresh" style="margin: 0 5px;"
-                                            aria-label='{{ i18n "a11y.refresh" }}'></a-icon>
-                                    <a-switch v-model="isRefreshEnabled" @change="toggleRefresh"
-                                              aria-label='{{ i18n "a11y.autoRefresh" }}'></a-switch>
-                                </a-col>
-                            </a-row>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
+            <div class="sb-page" :class="{ 'has-side': cur }">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t"><h1 class="sb-h1">[[ "{{ i18n "sb.obCarrying" }}".replace('{n}', onlineOutbounds.length) ]]</h1><p>[[ failed ? "{{ i18n "sb.obFailed" }}".replace('{name}', failed.tag) : "{{ i18n "sb.obFine" }}" ]]</p></div>
+                        <div class="sb-reads">
+                            <div class="sb-read"><span>{{ i18n "sb.totalUsage" }}</span><b>[[ size(total.up + total.down)[0] ]]<small>[[ size(total.up + total.down)[1] ]]</small></b></div>
+                            <div class="sb-read"><span>{{ i18n "menu.outbounds" }}</span><b>[[ dbOutbounds.length ]]</b></div>
+                            <div class="sb-read"><span>{{ i18n "sb.online" }}</span><b>[[ onlineOutbounds.length ]]</b></div>
                         </div>
-                        <div :style="isMobile ? '' : 'display: flex; align-items: center; justify-content: flex-start;'">
-                            <a-tooltip :title='`{{ i18n "filter" }}`'>
-                                <a-switch v-model="enableFilter"
-                                    :style="isMobile ? 'margin-bottom: .5rem; display: flex;' : 'margin-right: .5rem;'"
-                                    @change="toggleFilter">
-                                    <a-icon slot="checkedChildren" type="search"></a-icon>
-                                    <a-icon slot="unCheckedChildren" type="filter"></a-icon>
-                                </a-switch>
-                            </a-tooltip>
-                            <a-input v-if="!enableFilter" v-model.lazy="searchKey" placeholder='{{ i18n "search" }}' aria-label='{{ i18n "search" }}' autofocus style="max-width: 300px" :size="isMobile ? 'small' : ''"></a-input>
-                            <a-radio-group v-if="enableFilter" v-model="filterBy" @change="filterOutbounds" button-style="solid" :size="isMobile ? 'small' : ''">
-                                <a-radio-button value="">{{ i18n "none" }}</a-radio-button>
-                                <a-radio-button value="online">{{ i18n "online" }}</a-radio-button>
-                            </a-radio-group>
+                    </div>
+                    <div class="sb-tools">
+                        <button type="button" class="sb-btn is-main" @click="addOutbound()"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.xray.outbound.addOutbound" }}</button>
+                        <button type="button" class="sb-btn" :disabled="testingAll" @click="testAllOutbounds()"><svg class="sb-ic "><use href="#i-bolt"/></svg>{{ i18n "sb.testAll" }}</button>
+                        <a-dropdown :trigger="['click']"><button type="button" class="sb-btn"><svg class="sb-ic "><use href="#i-dots"/></svg>{{ i18n "sb.actions" }}</button>
+                            <a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme"><a-menu-item key="resetTraffics"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.outbounds.resetAllTraffic" }}</a-menu-item><a-menu-item key="warp"><svg class="sb-ic "><use href="#i-link"/></svg>WARP</a-menu-item><a-menu-item key="import"><svg class="sb-ic "><use href="#i-dl"/></svg>{{ i18n "import" }}</a-menu-item><a-menu-item key="export"><svg class="sb-ic "><use href="#i-out"/></svg>{{ i18n "export" }}</a-menu-item></a-menu></a-dropdown>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sb-mute)">{{ i18n "a11y.autoRefresh" }}<a-switch v-model="isRefreshEnabled" @change="toggleRefresh"></a-switch></label>
+                        <a-select v-if="isRefreshEnabled" v-model="refreshInterval" style="width: 76px" aria-label='{{ i18n "a11y.refreshInterval" }}' @change="changeRefreshInterval" :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="k in [5, 10, 30, 60]" :key="k" :value="k * 1000"><span class="sb-ltr">[[ k ]]s</span></a-select-option></a-select>
+                        <button type="button" class="sb-ib" aria-label='{{ i18n "sb.refresh" }}' @click="manualRefresh"><svg class="sb-ic "><use href="#i-re"/></svg></button>
+                        <div class="sb-end">
+                            <a-input v-model="searchKey" placeholder='{{ i18n "search" }}' aria-label='{{ i18n "search" }}' style="width: 150px" allow-clear></a-input>
+                            <span class="sb-seg" role="group"><button type="button" :class="{ 'is-on': !enableFilter }" @click="enableFilter = false; filterBy = ''; filterOutbounds()">{{ i18n "sb.all" }}</button><button type="button" :class="{ 'is-on': enableFilter }" @click="enableFilter = true; filterBy = 'online'; filterOutbounds()">{{ i18n "sb.online" }}</button></span>
                         </div>
-                        <a-back-top></a-back-top>
-                        <a-table :columns="isMobile ? mobileColumns : columns" :row-key="r => r.id"
-                                 :data-source="searchedOutbounds"
-                                 :scroll="isMobile ? {} : { x: 800 }"
-                                 :pagination="pagination(searchedOutbounds)"
-                                 style="margin-top: 10px;">
-                            <template slot="actions" slot-scope="text, row, index">
-                                <a-tooltip v-if="index > 0">
-                                    <template slot="title">{{ i18n "pages.xray.rules.first" }}</template>
-                                    <a-icon style="font-size: 24px; cursor: pointer;" class="normal-icon" type="vertical-align-top" @click="setFirstOutbound(row.id)"></a-icon>
-                                </a-tooltip>
-                                <a-tooltip>
-                                    <template slot="title">{{ i18n "pages.outbounds.edit" }}</template>
-                                    <a-icon style="font-size: 24px; cursor: pointer;" class="normal-icon" type="edit" @click="editOutbound(row)"></a-icon>
-                                </a-tooltip>
-                                <a-tooltip>
-                                    <template slot="title">{{ i18n "pages.outbounds.resetTraffic" }}</template>
-                                    <a-popconfirm @confirm="resetTraffic(row.id, false)"
-                                        title='{{ i18n "pages.inbounds.resetTrafficContent"}}'
-                                        :overlay-class-name="themeSwitcher.currentTheme"
-                                        ok-text='{{ i18n "reset"}}'
-                                        cancel-text='{{ i18n "cancel"}}'>
-                                        <a-icon slot="icon" type="question-circle-o" :style="themeSwitcher.isDarkTheme ? 'color: #3c89e8' : 'color: blue'"></a-icon>
-                                        <a-icon style="font-size: 24px; cursor: pointer;" class="normal-icon" type="retweet"></a-icon>
-                                    </a-popconfirm>
-                                </a-tooltip>
-                                <a-tooltip>
-                                    <template slot="title"><span style="color: #FF4D4F">{{ i18n "delete" }}</span></template>
-                                    <a-popconfirm @confirm="deleteOutbound(row.id, false)"
-                                        title='{{ i18n "pages.outbounds.deleteConfirm" }}'
-                                        :overlay-class-name="themeSwitcher.currentTheme"
-                                        ok-text='{{ i18n "delete"}}'
-                                        ok-type="danger"
-                                        cancel-text='{{ i18n "cancel"}}'>
-                                        <a-icon slot="icon" type="question-circle-o" style="color: #e04141"></a-icon>
-                                        <a-icon style="font-size: 24px; cursor: pointer;" class="delete-icon" type="delete"></a-icon>
-                                    </a-popconfirm>
-                                </a-tooltip>
-                            </template>
-                            <template slot="actionMenu" slot-scope="text, row, index">
-                                <a-dropdown :trigger="['click']">
-                                    <a-icon @click="e => e.preventDefault()" type="ellipsis" style="font-size: 20px;"></a-icon>
-                                    <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
-                                        <a-menu-item v-if="index > 0" @click="setFirstOutbound(row.id)">
-                                            <a-icon style="font-size: 14px;" type="vertical-align-top"></a-icon>
-                                            {{ i18n "pages.xray.rules.first" }}
-                                        </a-menu-item>
-                                        <a-menu-item @click="editOutbound(row)">
-                                            <a-icon style="font-size: 14px;" type="edit"></a-icon>
-                                            {{ i18n "pages.outbounds.edit" }}
-                                        </a-menu-item>
-                                        <a-menu-item @click="resetTraffic(row.id)">
-                                            <a-icon style="font-size: 14px;" type="retweet"></a-icon>
-                                            {{ i18n "pages.outbounds.resetTraffic" }}
-                                        </a-menu-item>
-                                        <a-menu-item @click="deleteOutbound(row.id)">
-                                            <a-icon style="font-size: 14px;" type="delete"></a-icon>
-                                            <span style="color: #FF4D4F"> {{ i18n "delete" }}</span>
-                                        </a-menu-item>
-                                    </a-menu>
-                                </a-dropdown>
-                            </template>
-                            <template slot="online" slot-scope="text, row">
-                                <a-tag v-if="isOutboundOnline(row.tag)" color="green">{{ i18n "online" }}</a-tag>
-                                <a-tag v-else>{{ i18n "offline" }}</a-tag>
-                            </template>
-                            <template slot="tag" slot-scope="text, row">
-                                <a-tooltip :overlay-class-name="themeSwitcher.currentTheme">
-                                    <template slot="title">
-                                        <template v-if="isOutboundOnline(row.tag)">{{ i18n "online" }}</template>
-                                        <template v-else>{{ i18n "offline" }}</template>
-                                    </template>
-                                    <a-badge
-                                        :class="isOutboundOnline(row.tag) ? 'online-animation' : ''"
-                                        :color="isOutboundOnline(row.tag) ? 'green' : (themeSwitcher.isDarkTheme ? '#2c3950' : '#bcbcbc')">
-                                    </a-badge>
-                                </a-tooltip>
-                                [[ row.tag ]]
-                            </template>
-                            <template slot="protocol" slot-scope="text, row">
-                                <a-tag color="purple">[[ row.protocol ]]</a-tag>
-                                <template v-if="[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(row.protocol)">
-                                    <a-tag color="blue">[[ row.toOutbound().stream.network ]]</a-tag>
-                                    <a-tag v-if="row.toOutbound().stream.isTls" color="green">tls</a-tag>
-                                    <a-tag v-if="row.toOutbound().stream.isReality" color="green">reality</a-tag>
-                                </template>
-                            </template>
-                            <template slot="address" slot-scope="text, row">
-                                <p style="margin: 0 5px;" v-for="addr in findOutboundAddress(row.toOutbound().toJson())">[[ addr ]]</p>
-                            </template>
-                            <template slot="traffic" slot-scope="text, row">
-                                <a-tag color="blue">↑[[ sizeFormat(row.up) ]] / ↓[[ sizeFormat(row.down) ]]</a-tag>
-                            </template>
-                            <template slot="test" slot-scope="text, row">
-                                <span style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-                                    <a-tooltip>
-                                        <template slot="title">{{ i18n "pages.outbounds.testTooltip" }}</template>
-                                        <a-icon style="font-size: 22px; cursor: pointer;" class="normal-icon"
-                                            :type="(testResults[row.id] && testResults[row.id].testing) ? 'loading' : 'thunderbolt'"
-                                            @click="testOutbound(row.id)"></a-icon>
-                                    </a-tooltip>
-                                    <template v-if="testResults[row.id] && !testResults[row.id].testing">
-                                        <a-tooltip v-if="testResults[row.id].success">
-                                            <template slot="title">{{ i18n "pages.outbounds.testSuccess" }}</template>
-                                            <a-tag color="green" style="margin: 0;">[[ testResults[row.id].delay ]] ms</a-tag>
-                                        </a-tooltip>
-                                        <a-tooltip v-else>
-                                            <template slot="title">[[ testResults[row.id].message || '{{ i18n "pages.outbounds.testFailed" }}' ]]</template>
-                                            <a-tag color="red" style="margin: 0;">{{ i18n "pages.outbounds.testFailed" }}</a-tag>
-                                        </a-tooltip>
-                                    </template>
-                                </span>
-                            </template>
-                            <template slot="info" slot-scope="text, row">
-                                <a-popover placement="bottomRight" :overlay-class-name="themeSwitcher.currentTheme" trigger="click">
-                                    <template slot="content">
-                                        <table cellpadding="2">
-                                            <tr>
-                                                <td>{{ i18n "online" }}</td>
-                                                <td>
-                                                    <a-tag style="margin:0;" v-if="isOutboundOnline(row.tag)" color="green">{{ i18n "online" }}</a-tag>
-                                                    <a-tag style="margin:0;" v-else>{{ i18n "offline" }}</a-tag>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "protocol" }}</td>
-                                                <td>
-                                                    <a-tag style="margin:0;" color="purple">[[ row.protocol ]]</a-tag>
-                                                    <template v-if="[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(row.protocol)">
-                                                        <a-tag style="margin:0;" color="blue">[[ row.toOutbound().stream.network ]]</a-tag>
-                                                        <a-tag style="margin:0;" v-if="row.toOutbound().stream.isTls" color="green">tls</a-tag>
-                                                        <a-tag style="margin:0;" v-if="row.toOutbound().stream.isReality" color="green">reality</a-tag>
-                                                    </template>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "address" }}</td>
-                                                <td>
-                                                    <p style="margin: 0;" v-for="addr in findOutboundAddress(row.toOutbound().toJson())">[[ addr ]]</p>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>{{ i18n "pages.inbounds.traffic" }}</td>
-                                                <td><a-tag style="margin:0;" color="blue">↑[[ sizeFormat(row.up) ]] / ↓[[ sizeFormat(row.down) ]]</a-tag></td>
-                                            </tr>
-                                        </table>
-                                    </template>
-                                    <a-button shape="round" size="small" style="font-size: 14px; padding: 0 10px;">
-                                        <a-icon type="info"></a-icon>
-                                    </a-button>
-                                </a-popover>
-                            </template>
-                        </a-table>
-                    </a-card>
-                </transition>
-            </a-spin>
+                    </div>
+                    <div class="ob-row is-head"><span></span><span>{{ i18n "sb.tag" }}</span><span>{{ i18n "sb.protocol" }}</span><span>{{ i18n "sb.address" }}</span><span class="ob-end">{{ i18n "sb.download" }}</span><span class="ob-end">{{ i18n "sb.upload" }}</span><span class="ob-end">{{ i18n "sb.testCol" }}</span><span></span></div>
+                    <div v-for="r in paged" :key="r.id" class="ob-row" :class="{ 'is-sel': cur && cur.id === r.id }" @click="curId = r.id">
+                        <template v-for="i in [dbOutbounds.findIndex(x => x.id === r.id)]">
+                        <span class="ob-n sb-mute sb-num">[[ i + 1 ]]</span>
+                        <span class="ob-tag"><i class="sb-dot" :class="{ 'is-ok': isOutboundOnline(r.tag) }"></i><b class="sb-cut">[[ r.tag ]]</b><small v-if="i === 0" class="sb-mute">{{ i18n "sb.first" }}</small></span>
+                        <span class="ob-two"><span>[[ kindOf(r)[0] ]]</span><small v-if="kindOf(r)[1]" class="sb-mute">[[ kindOf(r)[1] ]]</small></span>
+                        <span class="ob-a sb-cut" :title="addr(r)">[[ addr(r) ]]</span>
+                        <span class="ob-d ob-end sb-ltr sb-num" style="font-weight: 600">[[ sizeFormat(r.down) ]]</span><span class="ob-u ob-end sb-ltr sb-num" style="font-weight: 600">[[ sizeFormat(r.up) ]]</span>
+                        <span class="ob-t" @click.stop><template v-if="res(r) && !res(r).testing"><b v-if="res(r).success" class="sb-ltr">[[ res(r).delay ]] <small class="sb-mute">ms</small></b><span v-else class="is-bad-t" style="font-size: 13px" :title="res(r).message">{{ i18n "sb.unreachable" }}</span></template>
+                            <button type="button" class="sb-ib" :aria-label="'{{ i18n "sb.testNow" }} ' + r.tag" @click="testOutbound(r.id)"><a-icon v-if="res(r) && res(r).testing" type="loading"></a-icon><svg v-else class="sb-ic"><use href="#i-bolt"/></svg></button></span>
+                        <span class="ob-m" @click.stop><a-dropdown :trigger="['click']"><button type="button" class="sb-ib" :aria-label="'{{ i18n "a11y.moreActions" }} ' + r.tag"><svg class="sb-ic "><use href="#i-dots"/></svg></button><a-menu slot="overlay" :theme="themeSwitcher.currentTheme" @click="a => rowAction(a.key, r)"><a-menu-item key="first" v-if="i > 0"><svg class="sb-ic "><use href="#i-first"/></svg>{{ i18n "sb.makeFirst" }}</a-menu-item><a-menu-item key="edit"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "edit" }}</a-menu-item><a-menu-item key="reset"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.outbounds.resetTraffic" }}</a-menu-item><a-menu-item key="del" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</a-menu-item></a-menu></a-dropdown></span>
+                        </template>
+                    </div>
+                    <p v-if="!searchedOutbounds.length" class="sb-empty">{{ i18n "sb.nothingFound" }}</p>
+                    <a-pagination v-if="pageSize > 0 && searchedOutbounds.length > pageSize" size="small" style="padding: 16px 28px" v-model="page" :page-size="pageSize" :total="searchedOutbounds.length"></a-pagination>
+                </main>
+                <aside v-if="cur" class="sb-side">
+                    <div class="sb-state-t"><h2 class="sb-h1">[[ cur.tag ]]</h2><p>[[ kindOf(cur)[0] ]]</p></div>
+                    <div class="sb-sec">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><b style="display: inline-flex; align-items: center; gap: 9px; font-weight: 600"><i class="sb-dot" :class="res(cur) && !res(cur).testing ? (res(cur).success ? 'is-ok' : 'is-bad') : ''"></i>[[ res(cur) && !res(cur).testing ? (res(cur).success ? "{{ i18n "sb.reachable" }}" : "{{ i18n "sb.unreachable" }}") : "{{ i18n "sb.notTested" }}" ]]</b><b v-if="res(cur) && res(cur).success" class="sb-ltr" style="font-size: 18px; font-weight: 500">[[ res(cur).delay ]] <small class="sb-mute">ms</small></b></div>
+                        <p v-if="res(cur) && !res(cur).success && res(cur).message" class="sb-mute sb-ltr" style="margin: 0; font-size: 12px; overflow-wrap: anywhere">[[ res(cur).message ]]</p>
+                        <button type="button" class="sb-btn" :disabled="res(cur) && res(cur).testing" @click="testOutbound(cur.id)"><svg class="sb-ic "><use href="#i-bolt"/></svg>{{ i18n "sb.testNow" }}</button>
+                    </div>
+                    <div class="sb-sec is-tight">
+                        <div class="sb-kv"><span>{{ i18n "sb.address" }}</span><b class="sb-ltr">[[ addr(cur) ]]</b></div>
+                        <div class="sb-kv" v-if="kindOf(cur)[1]"><span>{{ i18n "transmission" }}</span><b class="sb-ltr">[[ kindOf(cur)[1] ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.position" }}</span><b>[[ "{{ i18n "sb.nOfM" }}".replace('{n}', curIndex + 1).replace('{m}', dbOutbounds.length) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.download" }}</span><b class="sb-ltr">[[ sizeFormat(cur.down) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.upload" }}</span><b class="sb-ltr">[[ sizeFormat(cur.up) ]]</b></div>
+                    </div>
+                    <div class="sb-sec sb-foot" style="flex-flow: row wrap; gap: 8px">
+                        <button type="button" class="sb-btn is-grow" @click="editOutbound(cur)"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "edit" }}</button>
+                        <button v-if="curIndex > 0" type="button" class="sb-btn is-grow" @click="setFirstOutbound(cur.id)"><svg class="sb-ic "><use href="#i-first"/></svg>{{ i18n "sb.makeFirst" }}</button>
+                        <button type="button" class="sb-btn is-grow" @click="resetTraffic(cur.id)"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.outbounds.resetTraffic" }}</button>
+                        <button type="button" class="sb-btn is-grow is-bad" @click="deleteOutbound(cur.id)"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</button>
+                    </div>
+                </aside>
+            </div>
         </a-layout-content>
     </a-layout>
 </a-layout>
@@ -308,28 +109,13 @@
 <script src="{{ .base_path }}assets/js/model/outbound.js?{{ .cur_ver }}"></script>
 <script src="{{ .base_path }}assets/js/model/dboutbound.js?{{ .cur_ver }}"></script>
 <script>
-    const columns = [
-        { title: "ID", align: 'center', width: 30, dataIndex: 'id' },
-        { title: '{{ i18n "pages.inbounds.operate" }}', align: 'right', width: 70, scopedSlots: { customRender: 'actions' } },
-        { title: '{{ i18n "online" }}', align: 'center', width: 60, scopedSlots: { customRender: 'online' } },
-        { title: '{{ i18n "pages.xray.outbound.tag"}}', align: 'left', width: 100, scopedSlots: { customRender: 'tag' } },
-        { title: '{{ i18n "protocol"}}', align: 'center', width: 120, scopedSlots: { customRender: 'protocol' } },
-        { title: '{{ i18n "address"}}', width: 150, align: 'center', scopedSlots: { customRender: 'address' } },
-        { title: '{{ i18n "pages.inbounds.traffic" }}', align: 'center', width: 140, scopedSlots: { customRender: 'traffic' } },
-        { title: '{{ i18n "pages.outbounds.test" }}', align: 'center', width: 120, scopedSlots: { customRender: 'test' } },
-    ];
-    const mobileColumns = [
-        { title: '', align: 'center', width: 10, scopedSlots: { customRender: 'actionMenu' } },
-        { title: '{{ i18n "pages.xray.outbound.tag"}}', align: 'center', scopedSlots: { customRender: 'tag' } },
-        { title: '{{ i18n "pages.outbounds.test" }}', align: 'center', scopedSlots: { customRender: 'test' } },
-        { title: '{{ i18n "pages.inbounds.info" }}', align: 'center', width: 10, scopedSlots: { customRender: 'info' } },
-    ];
-
     const app = new Vue({
         delimiters: ['[[', ']]'],
         el: '#app',
         data: {
             siderDrawer,
+            curId: 0,
+            page: 1,
             themeSwitcher,
             spinning: false,
             isMobile: window.innerWidth <= 768,
@@ -349,6 +135,25 @@
             testingAll: false,
         },
         methods: {
+            size(v) { return sizeFormat(v || 0).split(' '); },
+            res(r) { return this.testResults[r.id]; },
+            // the protocol by name, and how it travels
+            kindOf(r) {
+                const names = { freedom: 'Freedom', blackhole: 'Blackhole', dns: 'DNS', vmess: 'VMess', vless: 'VLESS', trojan: 'Trojan', shadowsocks: 'Shadowsocks', socks: 'Socks', http: 'HTTP', wireguard: 'WireGuard', hysteria: 'Hysteria', masque: 'MASQUE', loopback: 'Loopback' };
+                const nets = { tcp: 'TCP', ws: 'WebSocket', grpc: 'gRPC', xhttp: 'XHTTP', httpupgrade: 'HttpUpgrade', kcp: 'mKCP', hysteria: 'UDP' };
+                let how = '';
+                if ([Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(r.protocol)) {
+                    const st = r.toOutbound().stream;
+                    how = [nets[st.network] || st.network, st.isTls ? 'TLS' : st.isReality ? 'Reality' : ''].filter(Boolean).join(', ');
+                }
+                return [names[r.protocol] || r.protocol, how];
+            },
+            addr(r) {
+                const a = (this.findOutboundAddress(r.toOutbound().toJson()) || []).filter(Boolean);
+                if (a.length) return a.join(', ');
+                return r.protocol === 'blackhole' ? '{{ i18n "sb.dropsTraffic" }}' : '{{ i18n "sb.thisServer" }}';
+            },
+            rowAction(key, r) { ({ first: () => this.setFirstOutbound(r.id), edit: () => this.editOutbound(r), reset: () => this.resetTraffic(r.id), del: () => this.deleteOutbound(r.id) })[key](); },
             loading(spinning = true) { this.spinning = spinning; },
             async getDBOutbounds() {
                 this.refreshing = true;
@@ -649,6 +454,10 @@
             }, 500),
         },
         computed: {
+            paged() { return this.pageSize > 0 ? this.searchedOutbounds.slice((this.page - 1) * this.pageSize, this.page * this.pageSize) : this.searchedOutbounds; },
+            cur() { return this.dbOutbounds.find(r => r.id === this.curId) || this.dbOutbounds[0] || null; },
+            curIndex() { return this.dbOutbounds.indexOf(this.cur); },
+            failed() { return this.dbOutbounds.find(r => r.protocol !== 'blackhole' && this.testResults[r.id] && !this.testResults[r.id].testing && !this.testResults[r.id].success); },
             total() {
                 let up = 0, down = 0;
                 this.dbOutbounds.forEach(o => { up += o.up; down += o.down; });

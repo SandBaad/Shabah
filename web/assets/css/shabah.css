@@ -298,6 +298,10 @@ html:not(.is-rtl) .ant-modal-close { right: 14px !important; } html.is-rtl .ant-
 .is-rtl #app :is(.sb-page, .sb-login) :is(b, strong, small, em), .is-rtl .sb-more b { unicode-bidi: isolate; }
 .is-rtl #app .sb-ltr, .is-rtl .sb-ltr, .is-rtl #app .sb-m b, .is-rtl #app .sb-read > b, .is-rtl #app .sb-gauge-h strong { direction: ltr; unicode-bidi: isolate; }
 .is-rtl .sb-cut { unicode-bidi: plaintext; text-align: right; }
+.is-rtl .ant-select-selection--multiple .ant-select-selection__rendered { margin: 0 5px 0 0; }
+.is-rtl .ant-select-selection--multiple .ant-select-selection__choice, .is-rtl .ant-select-selection--multiple .ant-select-search--inline, .is-rtl .ant-select-selection--multiple li { float: right !important; }
+.is-rtl .ant-select-selection__placeholder { left: auto !important; right: 9px !important; text-align: right; }
+.is-rtl .ob-end.sb-ltr { text-align: left; }
 .is-rtl .sb-gauge-h strong { margin-left: 0; margin-right: auto; }
 .is-rtl #app .sb-read > b { text-align: right; }
 

@@ -11,7 +11,10 @@
             <a-list-item-meta :title="title" :description="desc"/>
         </a-col>
         <a-col :lg="24" :xl="12">
-            <template v-if="type === 'text'">
+            <template v-if="gen">
+                <gen-input :value="value" @input="v => $emit('input', v)" :kind="gen"></gen-input>
+            </template>
+            <template v-else-if="type === 'text'">
                 <a-input :value="value" @input="$emit('input', $event.target.value)" :placeholder="placeholder"></a-input>
             </template>
             <template v-else-if="type === 'number'">
@@ -28,7 +31,7 @@
 {{define "component/setting"}}
 <script>
     Vue.component('setting-list-item', {
-        props: ["type", "title", "desc", "value", "min", "max", "step", "placeholder"],
+        props: ["type", "title", "desc", "value", "min", "max", "step", "placeholder", "gen"],
         template: `{{template "component/settingListItem"}}`,
     });
 </script>

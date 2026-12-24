@@ -1,0 +1,345 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alireza0/x-ui/database"
+	"github.com/alireza0/x-ui/database/model"
+	"github.com/alireza0/x-ui/util/json_util"
+	"github.com/alireza0/x-ui/xray"
+)
+
+func addTestInbound(t *testing.T, remark string, port int, proto model.Protocol, settings, stream string) int {
+	t.Helper()
+	in, _, err := (&InboundService{}).AddInbound(&model.Inbound{UserId: 1, Remark: remark, Port: port, Tag: remark, Protocol: proto, Enable: false, Settings: settings, StreamSettings: stream})
+	if err != nil {
+		t.Fatalf("%s: %v", remark, err)
+	}
+	return in.Id
+}
+
+func peopleForTest(t *testing.T) (*PersonService, map[string]int) {
+	t.Helper()
+	if err := database.InitDB(filepath.Join(t.TempDir(), "x-ui.db")); err != nil {
+		t.Fatal(err)
+	}
+	const tcp = `{"network":"tcp","security":"none","tcpSettings":{"header":{"type":"none"}}}`
+	ids := map[string]int{
+		"plain":  addTestInbound(t, "plain", 1001, model.VLESS, `{"clients":[],"decryption":"none"}`, tcp),
+		"trojan": addTestInbound(t, "tro jan", 1002, model.Trojan, `{"clients":[]}`, tcp),
+		"ss":     addTestInbound(t, "ss", 1003, model.Shadowsocks, `{"method":"2022-blake3-aes-128-gcm","password":"AAAAAAAAAAAAAAAAAAAAAA==","network":"tcp","clients":[]}`, tcp),
+		"wg":     addTestInbound(t, "wg", 1004, model.Wireguard, `{"secretKey":"yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=","clients":[]}`, ""),
+	}
+	return &PersonService{}, ids
+}
+
+func all(ids map[string]int) []int {
+	out := []int{}
+	for _, id := range ids {
+		out = append(out, id)
+	}
+	return out
+}
+
+func only(t *testing.T, s *PersonService) PersonView {
+	t.Helper()
+	l, err := s.List()
+	if err != nil || len(l) != 1 {
+		t.Fatalf("list: %d people, %v", len(l), err)
+	}
+	return l[0]
+}
+
+func clientsOf(t *testing.T, id int) []map[string]any {
+	t.Helper()
+	in, err := (&InboundService{}).GetInbound(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := map[string]any{}
+	if err := json.Unmarshal([]byte(in.Settings), &set); err != nil {
+		t.Fatal(err)
+	}
+	if set["clients"] == nil {
+		t.Fatal("clients must be a list, never null")
+	}
+	return rawClients(set)
+}
+
+func TestPersonGetsTheChosenConfigs(t *testing.T) {
+	s, ids := peopleForTest(t)
+	_, made, err := s.Save(PersonInput{Name: "sara", Enable: true, Total: 100, ExpiryTime: -86400000, Inbounds: all(ids)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	if len(p.Configs) != 4 || !p.Shared || !p.Active {
+		t.Fatalf("%+v", p)
+	}
+	emails := map[string]bool{}
+	for _, c := range p.Configs {
+		emails[c.Email] = true
+	}
+	if len(emails) != 4 || !emails["sara"] {
+		t.Fatalf("each config needs its own email: %v", emails)
+	}
+	if c := clientsOf(t, ids["ss"])[0]; len(str(c, "password")) != 24 {
+		t.Fatalf("a 128 bit key expected: %v", c)
+	}
+	if c := clientsOf(t, ids["wg"])[0]; str(c, "publicKey") == "" || str(c, "privateKey") == "" {
+		t.Fatalf("no keys: %v", c)
+	}
+	var tr xray.ClientTraffic
+	database.GetDB().Where("email = ?", "sara").First(&tr)
+	if tr.PersonId != made[0] {
+		t.Fatal("traffic is not tied to the person")
+	}
+
+	// fewer configs, a new name: credentials of the others stay
+	before := str(clientsOf(t, ids["plain"])[0], "id")
+	in := PersonInput{Id: p.Id, Name: "sara2", Enable: true, Total: 200, SubID: p.SubID, UUID: p.UUID, Password: p.Password, Inbounds: []int{ids["plain"], ids["trojan"]}}
+	if _, _, err := s.Save(in); err != nil {
+		t.Fatal(err)
+	}
+	p = only(t, s)
+	if len(p.Configs) != 2 || len(clientsOf(t, ids["wg"])) != 0 || str(clientsOf(t, ids["plain"])[0], "id") != before {
+		t.Fatalf("%+v", p)
+	}
+	for _, c := range p.Configs {
+		if !strings.HasPrefix(c.Email, "sara2") || c.Total != 200 {
+			t.Fatalf("not updated: %+v", c)
+		}
+	}
+
+	// new keys change every config's secret
+	secret := str(clientsOf(t, ids["trojan"])[0], "password")
+	if _, err := s.NewKeys(p.Id); err != nil {
+		t.Fatal(err)
+	}
+	if str(clientsOf(t, ids["plain"])[0], "id") == before || str(clientsOf(t, ids["trojan"])[0], "password") == secret {
+		t.Fatal("keys did not change")
+	}
+
+	if _, err := s.Delete(p.Id); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.List(); len(l) != 0 || len(clientsOf(t, ids["plain"])) != 0 {
+		t.Fatal("not deleted")
+	}
+}
+
+func TestPersonInputIsChecked(t *testing.T) {
+	s, ids := peopleForTest(t)
+	ok := PersonInput{Name: "ali", Enable: true, Inbounds: []int{ids["plain"]}}
+	if _, _, err := s.Save(ok); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	for name, bad := range map[string]PersonInput{
+		"same name":  {Name: "ALI"},
+		"space":      {Name: "a b"},
+		"slash":      {Name: "a/b"},
+		"empty":      {},
+		"uuid":       {Name: "b", UUID: "123"},
+		"password":   {Name: "b", Password: "a b c d e"},
+		"taken sub":  {Name: "b", SubID: p.SubID},
+		"broken sub": {Name: "b", SubID: "../x"},
+	} {
+		if _, _, err := s.Save(bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, ids, err := s.Save(PersonInput{Name: "team", Count: 3, Enable: true, Inbounds: []int{ids["plain"]}}); err != nil || len(ids) != 3 {
+		t.Fatalf("bulk: %v %v", ids, err)
+	}
+	if l, _ := s.List(); len(l) != 4 {
+		t.Fatalf("%d people", len(l))
+	}
+}
+
+// All configs of one person draw on one quota, and one clock.
+func TestPersonSharesLimits(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "reza", Enable: true, Total: 100, ExpiryTime: -86400000, Inbounds: []int{ids["plain"], ids["trojan"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	a, b := p.Configs[0].Email, p.Configs[1].Email
+	in := InboundService{}
+	if err, _ := in.AddTraffic(nil, []*xray.ClientTraffic{{Email: a, Up: 10, Down: 50}}); err != nil {
+		t.Fatal(err)
+	}
+	p = only(t, s)
+	if !p.Active || p.ExpiryTime <= time.Now().UnixMilli() {
+		t.Fatalf("the term did not start: %+v", p)
+	}
+	for _, c := range p.Configs {
+		if c.Expiry != p.ExpiryTime {
+			t.Fatalf("one clock for all expected: %+v", p.Configs)
+		}
+	}
+	if err, _ := in.AddTraffic(nil, []*xray.ClientTraffic{{Email: b, Down: 45}}); err != nil {
+		t.Fatal(err)
+	}
+	p = only(t, s)
+	if p.Active || p.Configs[0].Active || p.Configs[1].Active {
+		t.Fatalf("105 of 100 used and still on: %+v", p)
+	}
+	d, err := s.Details(p.Id)
+	if err != nil || len(d.Days) != 1 || d.Days[0].Up != 10 || d.Days[0].Down != 95 {
+		t.Fatalf("day: %+v %v", d, err)
+	}
+	if _, err := s.ResetTraffic(p.Id); err != nil {
+		t.Fatal(err)
+	}
+	if p = only(t, s); !p.Active || p.Up+p.Down != 0 {
+		t.Fatalf("after reset: %+v", p)
+	}
+}
+
+// Clients from before keep what they had, separate limits included.
+func TestOldClientsBecomePeople(t *testing.T) {
+	s, _ := peopleForTest(t)
+	const tcp = `{"network":"tcp","security":"none","tcpSettings":{"header":{"type":"none"}}}`
+	id := addTestInbound(t, "old", 2001, model.VLESS, `{"decryption":"none","clients":[
+		{"id":"11111111-1111-4111-8111-111111111111","email":"mina-a","subId":"mina-sub","enable":true,"totalGB":50},
+		{"id":"22222222-2222-4222-8222-222222222222","email":"solo","enable":true,"totalGB":7}]}`, tcp)
+	addTestInbound(t, "old2", 2002, model.VLESS, `{"decryption":"none","clients":[
+		{"id":"11111111-1111-4111-8111-111111111111","email":"mina","subId":"mina-sub","enable":true,"totalGB":50}]}`, tcp)
+	l, err := s.List()
+	if err != nil || len(l) != 2 {
+		t.Fatalf("%d %v", len(l), err)
+	}
+	for _, p := range l {
+		switch p.Name {
+		case "mina":
+			if p.Shared || len(p.Configs) != 2 {
+				t.Fatalf("limits must stay separate: %+v", p)
+			}
+		case "solo":
+			if !p.Shared || p.Total != 7 || p.SubID == "" {
+				t.Fatalf("%+v", p)
+			}
+		default:
+			t.Fatalf("unexpected %q", p.Name)
+		}
+	}
+	if err, _ := (&InboundService{}).AddTraffic(nil, []*xray.ClientTraffic{{Email: "mina-a", Down: 50}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range clientsOf(t, id) {
+		if str(c, "subId") == "" {
+			t.Fatal("no subscription id given")
+		}
+	}
+	l, _ = s.List()
+	for _, p := range l {
+		if p.Name == "mina" && !p.Active {
+			t.Fatal("one config ran out, not both")
+		}
+	}
+}
+
+func TestDevices(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, DeviceLimit: 1, Inbounds: []int{ids["plain"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	phone := DeviceRequest{HWID: "abcdef123456", OS: "iOS", OSVersion: "18.5", Model: "iPhone16,1", UserAgent: "Happ/3.13.0", IP: "203.0.113.5"}
+	if v := s.CheckDevice(p.SubID, phone); !v.Allowed {
+		t.Fatalf("%+v", v)
+	}
+	if v := s.CheckDevice(p.SubID, phone); !v.Allowed {
+		t.Fatal("a known device must keep its place")
+	}
+	if v := s.CheckDevice(p.SubID, DeviceRequest{HWID: "other-device", UserAgent: "Happ/3.13.0"}); v.Allowed || !v.Full {
+		t.Fatalf("second of one: %+v", v)
+	}
+	if v := s.CheckDevice(p.SubID, DeviceRequest{UserAgent: "curl/8"}); v.Allowed || !v.NeedsDevice {
+		t.Fatalf("no id with a limit: %+v", v)
+	}
+	d, err := s.Details(p.Id)
+	if err != nil || len(d.Devices) != 1 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if x := d.Devices[0]; x.Model != "iPhone 15 Pro" || x.App != "Happ 3.13.0" || x.Fetches != 2 || !x.Exact || strings.Contains(x.Key, "abcdef") {
+		t.Fatalf("%+v", x)
+	}
+	key := str(clientsOf(t, ids["plain"])[0], "id")
+	if _, err := s.BlockDevice(p.Id, d.Devices[0].Id, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.CheckDevice(p.SubID, phone); v.Allowed || !v.Blocked {
+		t.Fatalf("blocked device: %+v", v)
+	}
+	if str(clientsOf(t, ids["plain"])[0], "id") == key {
+		t.Fatal("the blocked device could still use its old key")
+	}
+	if v := s.CheckDevice(p.SubID, DeviceRequest{HWID: "other-device", UserAgent: "v2raytun/ios"}); !v.Allowed {
+		t.Fatalf("a blocked device must not hold a slot: %+v", v)
+	}
+}
+
+func TestUserAgents(t *testing.T) {
+	for ua, want := range map[string][3]string{
+		"v2rayNG/1.10.5": {"v2rayNG 1.10.5", "Android", ""},
+		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0":                                                              {"Shadowrocket 2615", "Apple", ""},
+		"HiddifyNext/2.5.7 (android) like ClashMeta v2ray sing-box":                                                   {"HiddifyNext 2.5.7", "", ""},
+		"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari": {"Chrome 126", "Android", "14"},
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605 Version/18.5 Mobile Safari/604":       {"Safari 18", "iOS", "18.5"},
+		"": {"", "", ""},
+	} {
+		app, os, v := parseUserAgent(ua)
+		if (want[1] != "" && os != want[1]) || app != want[0] || v != want[2] {
+			t.Errorf("%q: %q %q %q", ua, app, os, v)
+		}
+	}
+}
+
+func TestAddresses(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "omid", Enable: true, Inbounds: []int{ids["plain"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	asked := ""
+	old := lookupTXT
+	defer func() { lookupTXT = old }()
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
+		asked += name + " "
+		if strings.HasPrefix(name, "AS") {
+			return []string{"44244 | IR | ripencc | 2008-01-01 | IRANCELL-AS Iran Cell, IR"}, nil
+		}
+		return []string{"44244 | 5.112.0.0/12 | IR | ripencc | 2012-01-01"}, nil
+	}
+	seenIPs, seenLast = map[string]int64{}, map[int]int64{}
+	now := time.Now()
+	trackOnline([]xray.OnlineUserInfo{{Email: "omid", IPs: map[string]int64{"5.113.7.77": now.Unix()}}}, now)
+	d, err := s.Details(p.Id)
+	if err != nil || len(d.IPs) != 1 || d.IPs[0].Net != "Irancell" || d.IPs[0].Country != "IR" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if strings.Contains(asked, "77") {
+		t.Fatalf("the whole address was sent out: %s", asked)
+	}
+	if only(t, s).LastOnline != now.Unix() {
+		t.Fatal("last online not kept")
+	}
+	if restart, err := s.BlockIP(p.Id, d.IPs[0].Id, true); err != nil || !restart {
+		t.Fatal(err)
+	}
+	cfg := &xray.Config{}
+	r := string(blockedIPRules(cfg, json_util.RawMessage(`{"rules":[{"outboundTag":"direct"}]}`)))
+	if !strings.Contains(r, "5.113.7.77") || strings.Index(r, blockTag) > strings.Index(r, "direct") || len(cfg.OutboundConfigs) != 1 {
+		t.Fatalf("rule missing or behind others: %s", r)
+	}
+	if err := xray.CheckRoutingRule([]byte(`{"type":"field","user":["omid"],"source":["5.113.7.77"],"outboundTag":"` + blockTag + `"}`)); err != nil {
+		t.Fatal(err)
+	}
+}

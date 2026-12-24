@@ -63,7 +63,7 @@
                                         v-model="allSetting.webKeyFile"></setting-list-item>
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.panelUrlPath"}}'
                                         desc='{{ i18n "pages.settings.panelUrlPathDesc"}}'
-                                        v-model="allSetting.webBasePath"></setting-list-item>
+                                        v-model="allSetting.webBasePath" gen="secret"></setting-list-item>
                                     <setting-list-item type="number" title='{{ i18n "pages.settings.sessionMaxAge" }}'
                                         desc='{{ i18n "pages.settings.sessionMaxAgeDesc" }}'
                                         v-model="allSetting.sessionMaxAge" :min="0"></setting-list-item>
@@ -203,7 +203,7 @@
                                         v-model.number="allSetting.subPort"></setting-list-item>
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.subPath"}}'
                                         desc='{{ i18n "pages.settings.subPathDesc"}}'
-                                        v-model="allSetting.subPath"></setting-list-item>
+                                        v-model="allSetting.subPath" gen="secret"></setting-list-item>
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.subCertPath"}}'
                                         desc='{{ i18n "pages.settings.subCertPathDesc"}}'
                                         v-model="allSetting.subCertFile"></setting-list-item>
@@ -223,7 +223,7 @@
                                 <a-list item-layout="horizontal">
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.subPath"}}'
                                         desc='{{ i18n "pages.settings.subPathDesc"}}'
-                                        v-model="allSetting.subJsonPath"></setting-list-item>
+                                        v-model="allSetting.subJsonPath" gen="secret"></setting-list-item>
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.subURI"}}'
                                         desc='{{ i18n "pages.settings.subURIDesc"}}' v-model="allSetting.subJsonURI"
                                         placeholder="(http|https)://domain[:port]/path/">

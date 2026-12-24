@@ -30,3 +30,44 @@ const SbDraw = {
         return a === b ? `M0 ${a} L${w} ${b}` : `M0 ${a} L${w * .22} ${a} L${w * .78} ${b} L${w} ${b}`;
     },
 };
+
+// Values the panel makes up itself. They look like what an ordinary site has,
+// and carry enough randomness that nobody can guess them.
+const SmartGen = {
+    pick(list) { return list[this.int(list.length)]; },
+    int(n) {
+        // no bias: values above the last full multiple are drawn again
+        const a = new Uint32Array(1), top = Math.floor(0x100000000 / n) * n;
+        do crypto.getRandomValues(a); while (a[0] >= top);
+        return a[0] % n;
+    },
+    token(n, set = 'abcdefghijklmnopqrstuvwxyz0123456789') { let s = ''; while (s.length < n) s += set[this.int(set.length)]; return s; },
+    hex(n) { return this.token(n, '0123456789abcdef'); },
+    // WebSocket and HTTPUpgrade: a long-lived connection of a web app
+    live() {
+        const v = 'v' + (1 + this.int(4)), t = this.token(14);
+        return this.pick([`/api/${v}/events/${t}`, `/api/${v}/stream/${t}`, `/realtime/${v}/${t}`, `/live/${this.pick(['chat', 'feed', 'updates'])}/${t}`, `/notifications/${v}/${t}`]);
+    },
+    // XHTTP: many requests below one folder, like media or build files
+    folder() {
+        const t = this.token(14);
+        return this.pick([`/assets/${t}`, `/static/media/${t}`, `/cdn/${this.pick(['img', 'video', 'pkg'])}/${t}`, `/files/${2023 + this.int(4)}/${t}`, `/api/v${1 + this.int(4)}/upload/${t}`]);
+    },
+    // gRPC service names are package.Service
+    service() {
+        return `${this.pick(['cloud', 'app', 'edge', 'core'])}.${this.pick(['sync', 'media', 'metrics', 'account', 'search'])}.v${1 + this.int(3)}.${this.pick(['Sync', 'Stream', 'Event', 'Session', 'Index'])}Service${this.token(8)}`;
+    },
+    // short ids of different, long lengths and never an empty one, which
+    // would let in clients that do not know any
+    shortIdList(n = 6) { return Array.from({ length: n }, () => this.hex([8, 10, 12, 14, 16][this.int(5)])); },
+    shortIds() { return this.shortIdList().join(','); },
+    // where the spider starts on the target: its own pages if a scan read
+    // them, else paths nearly every site answers
+    sitePaths: [],
+    spider() { return this.pick(this.sitePaths.length ? this.sitePaths : ['/', '/about', '/contact', '/news', '/en/', '/support', '/products', '/privacy', '/robots.txt', '/sitemap.xml', '/favicon.ico']); },
+    subId() { return this.token(16); },
+    password() { return this.token(18); },
+    uuid() { const h = this.hex(32).split(''); h[12] = '4'; h[16] = '89ab'[parseInt(h[16], 16) & 3]; return h.join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'); },
+    // folders of the panel and the subscription: nothing to recognise
+    secret() { return '/' + this.token(18) + '/'; },
+};

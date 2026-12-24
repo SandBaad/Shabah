@@ -39,6 +39,8 @@ type XrayAPI struct {
 	isConnected          bool
 }
 
+var errNoAPI = common.NewError("xray api is not initialized")
+
 func (x *XrayAPI) Init(apiAddr string) (err error) {
 	if apiAddr == "" {
 		return common.NewError("xray api port wrong:", apiAddr)
@@ -112,6 +114,9 @@ func (x *XrayAPI) DelRule(ruleTag string) error {
 }
 
 func (x *XrayAPI) AddInbound(inbound []byte) error {
+	if x.HandlerServiceClient == nil {
+		return errNoAPI // the core is not running
+	}
 	client := *x.HandlerServiceClient
 
 	conf := new(conf.InboundDetourConfig)
@@ -133,6 +138,9 @@ func (x *XrayAPI) AddInbound(inbound []byte) error {
 }
 
 func (x *XrayAPI) DelInbound(tag string) error {
+	if x.HandlerServiceClient == nil {
+		return errNoAPI // the core is not running
+	}
 	client := *x.HandlerServiceClient
 	_, err := client.RemoveInbound(context.Background(), &command.RemoveInboundRequest{
 		Tag: tag,
@@ -189,6 +197,9 @@ func (x *XrayAPI) HasOutbound(tag string) (bool, error) {
 }
 
 func (x *XrayAPI) AddUser(Protocol string, inboundTag string, user map[string]interface{}) error {
+	if x.HandlerServiceClient == nil {
+		return errNoAPI // the core is not running
+	}
 	account, err := userAccount(Protocol, user)
 	if err != nil || account == nil {
 		return err
@@ -409,6 +420,9 @@ func toUint32(value interface{}) uint32 {
 }
 
 func (x *XrayAPI) RemoveUser(inboundTag string, email string) error {
+	if x.HandlerServiceClient == nil {
+		return errNoAPI // the core is not running
+	}
 	client := *x.HandlerServiceClient
 	_, err := client.AlterInbound(context.Background(), &command.AlterInboundRequest{
 		Tag: inboundTag,

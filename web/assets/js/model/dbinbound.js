@@ -153,6 +153,24 @@ class DBInbound {
         }
     }
     
+    // an inbound listening on @name is reached through the one that falls back
+    // to it, so its links carry that one's address and security
+    behindFallback(all) {
+        if (!(this.listen || '').startsWith('@')) return this;
+        const root = all.filter(d => ['trojan', 'vless'].includes(d.protocol)).map(d => d.toInbound())
+            .find(i => i.isTcp && (i.settings.fallbacks || []).some(f => f.dest === this.listen));
+        if (!root) return this;
+        const copy = new DBInbound(this);
+        copy.listen = root.listen;
+        copy.port = root.port;
+        const inbound = copy.toInbound();
+        inbound.stream.security = root.stream.security;
+        inbound.stream.tls = root.stream.tls;
+        inbound.stream.externalProxy = root.stream.externalProxy;
+        copy.streamSettings = inbound.stream.toString();
+        return copy;
+    }
+
 	genInboundLinks(remarkModel) {
         const inbound = this.toInbound();
         return inbound.genInboundLinks(this.remark,remarkModel);

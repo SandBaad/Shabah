@@ -1,23 +1,9 @@
 <!DOCTYPE html>
 <html lang="{{ .lang }}">
 {{template "head" .}}
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/codemirror.min.css?{{ .cur_ver }}">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/fold/foldgutter.css">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .cur_ver }}">
-<link rel="stylesheet" href="{{ .base_path }}assets/codemirror/lint/lint.css">
 
 <script src="{{ .base_path }}assets/base64/base64.min.js"></script>
 <script src="{{ .base_path }}assets/js/model/outbound.js?{{ .cur_ver }}"></script>
-<script src="{{ .base_path }}assets/codemirror/codemirror.js?{{ .cur_ver }}"></script>
-<script src="{{ .base_path }}assets/codemirror/javascript.js"></script>
-<script src="{{ .base_path }}assets/codemirror/jshint.js"></script>
-<script src="{{ .base_path }}assets/codemirror/jsonlint.js"></script>
-<script src="{{ .base_path }}assets/codemirror/lint/lint.js"></script>
-<script src="{{ .base_path }}assets/codemirror/lint/javascript-lint.js"></script>
-<script src="{{ .base_path }}assets/codemirror/hint/javascript-hint.js"></script>
-<script src="{{ .base_path }}assets/codemirror/fold/foldcode.js"></script>
-<script src="{{ .base_path }}assets/codemirror/fold/foldgutter.js"></script>
-<script src="{{ .base_path }}assets/codemirror/fold/brace-fold.js"></script>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     {{ template "commonSider" . }}
@@ -596,7 +582,8 @@
                 if(pageKey == 'tpl-advanced') this.changeCode();
                 if(pageKey == 'tpl-balancer') this.changeObsCode();
             },
-            changeCode() {
+            async changeCode() {
+                if (!await loadEditor() || !document.getElementById('xraySetting')) return;
                 if(this.cm != null) {
                     this.cm.toTextArea();
                 }
@@ -610,7 +597,8 @@
                     }
                 });
             },
-            changeObsCode() {
+            async changeObsCode() {
+                if (!await loadEditor() || !document.getElementById('obsSetting')) return;
                 if(this.cm != null) {
                     this.cm.toTextArea();
                 }

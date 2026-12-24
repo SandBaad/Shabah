@@ -181,7 +181,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	xrayConfig.RouterConfig = mergedRouting
+	xrayConfig.RouterConfig = blockedIPRules(xrayConfig, mergedRouting)
 
 	return xrayConfig, nil
 }
@@ -236,7 +236,9 @@ func (s *XrayService) RefreshOnlineUsersCache() error {
 	if err != nil {
 		return err
 	}
-	SetOnlineUsersCache(filterActiveOnlineUsers(users, time.Now()))
+	active := filterActiveOnlineUsers(users, time.Now())
+	SetOnlineUsersCache(active)
+	trackOnline(active, time.Now())
 	return nil
 }
 
@@ -347,6 +349,11 @@ func coreInbound(inbound *model.Inbound) (*xray.InboundConfig, bool, error) {
 		// again (adding that user through the API fails and restarts Xray).
 		if len(final_clients) == 0 && inbound.Protocol == model.Shadowsocks && ssServesServerKeyAlone(settings) {
 			logger.Info("inbound ", inbound.Tag, " left out: no enabled Shadowsocks 2022 user")
+			include = false
+		}
+		// these two know their users only by password: without any, there is
+		// nobody to serve
+		if len(final_clients) == 0 && (inbound.Protocol == model.Hysteria || inbound.Protocol == model.Masque) {
 			include = false
 		}
 

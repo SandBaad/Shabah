@@ -280,14 +280,9 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	}
 
 	needRestart := false
-	if inbound.Enable {
+	if inboundJson, include := liveInbound(inbound); inbound.Enable && include {
 		s.xrayApi.Init(p.GetAPIAddr())
-		inboundJson, err1 := json.MarshalIndent(inbound.GenXrayInboundConfig(), "", "  ")
-		if err1 != nil {
-			logger.Debug("Unable to marshal inbound config:", err1)
-		}
-
-		err1 = s.xrayApi.AddInbound(inboundJson)
+		err1 := s.xrayApi.AddInbound(inboundJson)
 		if err1 == nil {
 			logger.Debug("New inbound added by api:", inbound.Tag)
 		} else {
@@ -430,19 +425,18 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		logger.Debug("Old inbound deleted by api:", tag)
 	}
 	if inbound.Enable {
-		inboundJson, err2 := json.MarshalIndent(oldInbound.GenXrayInboundConfig(), "", "  ")
-		if err2 != nil {
-			logger.Debug("Unable to marshal updated inbound config:", err2)
-			needRestart = true
-		} else {
-			err2 = s.xrayApi.AddInbound(inboundJson)
-			if err2 == nil {
+		if e := tx.Where("inbound_id = ?", oldInbound.Id).Find(&oldInbound.ClientStats).Error; e != nil {
+			logger.Debug("Unable to read client states:", e)
+		}
+		if inboundJson, include := liveInbound(oldInbound); include {
+			if err2 := s.xrayApi.AddInbound(inboundJson); err2 == nil {
 				logger.Debug("Updated inbound added by api:", oldInbound.Tag)
 			} else {
 				logger.Debug("Unable to update inbound by api:", err2)
 				needRestart = true
 			}
 		}
+		oldInbound.ClientStats = nil
 	}
 	s.xrayApi.Close()
 
@@ -600,7 +594,8 @@ func (s *InboundService) AddInboundClient(data *model.Inbound) (bool, error) {
 		return false, err
 	}
 
-	oldClients := oldSettings["clients"].([]interface{})
+	_, wasLive := liveInbound(oldInbound)
+	oldClients, _ := oldSettings["clients"].([]interface{})
 	oldClients = append(oldClients, interfaceClients...)
 
 	oldSettings["clients"] = oldClients
@@ -634,7 +629,7 @@ func (s *InboundService) AddInboundClient(data *model.Inbound) (bool, error) {
 	for _, client := range clients {
 		if len(client.Email) > 0 {
 			s.AddClientStat(tx, data.Id, &client)
-			if client.Enable {
+			if client.Enable && wasLive && oldInbound.Enable {
 				err1 := s.xrayApi.AddUser(string(oldInbound.Protocol), oldInbound.Tag, xrayUserPayload(oldSettings, &client))
 				if err1 == nil {
 					logger.Debug("Client added by api:", client.Email)
@@ -644,6 +639,13 @@ func (s *InboundService) AddInboundClient(data *model.Inbound) (bool, error) {
 				}
 			}
 		} else {
+			needRestart = true
+		}
+	}
+	// it was not running for lack of users: now it can
+	if inboundJson, include := liveInbound(oldInbound); !wasLive && include && oldInbound.Enable {
+		if err1 := s.xrayApi.AddInbound(inboundJson); err1 != nil {
+			logger.Debug("Unable to add inbound by api:", err1)
 			needRestart = true
 		}
 	}
@@ -681,8 +683,8 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 		client_key = "email"
 	}
 
-	interfaceClients := settings["clients"].([]interface{})
-	var newClients []interface{}
+	interfaceClients, _ := settings["clients"].([]interface{})
+	newClients := []interface{}{} // never null: the core reads that differently
 	needApiDel := false
 	for _, client := range interfaceClients {
 		c := client.(map[string]interface{})
@@ -693,10 +695,6 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 		} else {
 			newClients = append(newClients, client)
 		}
-	}
-
-	if len(newClients) == 0 {
-		return false, common.NewError("no client remained in Inbound")
 	}
 
 	settings["clients"] = newClients
@@ -713,7 +711,7 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 	if len(email) > 0 {
 		notDepleted := true
 		err = db.Model(xray.ClientTraffic{}).Select("enable").Where("email = ?", email).First(&notDepleted).Error
-		if err != nil {
+		if err != nil && err != gorm.ErrRecordNotFound {
 			logger.Error("Get stats error")
 			return false, err
 		}
@@ -742,6 +740,14 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 		}
 	}
 	err = db.Save(oldInbound).Error
+	// the last user is gone and the core would now let in anyone with the server key
+	if _, include := liveInbound(oldInbound); err == nil && !include && oldInbound.Enable {
+		s.xrayApi.Init(p.GetAPIAddr())
+		if err1 := s.xrayApi.DelInbound(oldInbound.Tag); err1 != nil {
+			logger.Debug("Unable to stop an inbound without users:", err1)
+		}
+		s.xrayApi.Close()
+	}
 	if err == nil && email != "" {
 		s.syncIpLimitStore(nil, []string{email})
 	}
@@ -946,13 +952,18 @@ func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraff
 		logger.Debugf("%v clients disabled", count)
 	}
 
+	needRestart3, err := s.syncPeople(tx)
+	if err != nil {
+		logger.Warning("Error in checking shared limits:", err)
+	}
+
 	needRestart2, count, err := s.disableInvalidInbounds(tx)
 	if err != nil {
 		logger.Warning("Error in disabling invalid inbounds:", err)
 	} else if count > 0 {
 		logger.Debugf("%v inbounds disabled", count)
 	}
-	return nil, (needRestart0 || needRestart1 || needRestart2)
+	return nil, (needRestart0 || needRestart1 || needRestart2 || needRestart3)
 }
 
 func (s *InboundService) addInboundTraffic(tx *gorm.DB, traffics []*xray.Traffic) error {
@@ -1038,6 +1049,8 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 			}
 		}
 	}
+
+	addPersonDays(tx, dbClientTraffics, traffics)
 
 	for i := 0; i < len(dbClientTraffics); i += safeBatchSize {
 		end := i + safeBatchSize
@@ -1155,7 +1168,10 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 	for inbound_index := range inbounds {
 		settings := map[string]interface{}{}
 		json.Unmarshal([]byte(inbounds[inbound_index].Settings), &settings)
-		clients := settings["clients"].([]interface{})
+		clients, ok := settings["clients"].([]interface{})
+		if !ok {
+			continue
+		}
 		for client_index := range clients {
 			c := clients[client_index].(map[string]interface{})
 			for traffic_index, traffic := range traffics {
@@ -1269,16 +1285,45 @@ func (s *InboundService) collectClientOnlineIPs(email string) []string {
 	return ips
 }
 
+// liveUser is a client as the running core knows it.
+type liveUser struct {
+	Tag   string
+	Port  int
+	Email string
+}
+
+// dropUsers takes users out of the running core and reports whether it has
+// to be restarted instead.
+func (s *InboundService) dropUsers(results []liveUser) (needRestart bool) {
+	if len(results) == 0 || p == nil {
+		return false
+	}
+	s.xrayApi.Init(p.GetAPIAddr())
+	defer s.xrayApi.Close()
+	for _, result := range results {
+		onlineIPs := s.collectClientOnlineIPs(result.Email)
+		err1 := s.xrayApi.RemoveUser(result.Tag, result.Email)
+		if err1 == nil {
+			logger.Debug("Client disabled by api:", result.Email)
+			blockIPsForPort(onlineIPs, uint16(result.Port))
+		} else {
+			if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", result.Email)) {
+				logger.Debug("User is already disabled. Nothing to do more...")
+			} else {
+				logger.Debug("Error in disabling client by api:", err1)
+				needRestart = true
+			}
+		}
+	}
+	return needRestart
+}
+
 func (s *InboundService) disableInvalidClients(tx *gorm.DB) (bool, int64, error) {
 	now := time.Now().Unix() * 1000
 	needRestart := false
 
 	if p != nil {
-		var results []struct {
-			Tag   string
-			Port  int
-			Email string
-		}
+		var results []liveUser
 
 		err := tx.Table("inbounds").
 			Select("inbounds.tag, inbounds.port, client_traffics.email").
@@ -1288,23 +1333,7 @@ func (s *InboundService) disableInvalidClients(tx *gorm.DB) (bool, int64, error)
 		if err != nil {
 			return false, 0, err
 		}
-		s.xrayApi.Init(p.GetAPIAddr())
-		for _, result := range results {
-			onlineIPs := s.collectClientOnlineIPs(result.Email)
-			err1 := s.xrayApi.RemoveUser(result.Tag, result.Email)
-			if err1 == nil {
-				logger.Debug("Client disabled by api:", result.Email)
-				blockIPsForPort(onlineIPs, uint16(result.Port))
-			} else {
-				if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", result.Email)) {
-					logger.Debug("User is already disabled. Nothing to do more...")
-				} else {
-					logger.Debug("Error in disabling client by api:", err1)
-					needRestart = true
-				}
-			}
-		}
-		s.xrayApi.Close()
+		needRestart = s.dropUsers(results)
 	}
 	result := tx.Model(xray.ClientTraffic{}).
 		Where("((total > 0 and up + down >= total) or (expiry_time > 0 and expiry_time <= ?)) and enable = ?", now, true).
@@ -1353,6 +1382,9 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 	traffic, err := s.GetClientTrafficByEmail(clientEmail)
 	if err != nil {
 		return false, err
+	}
+	if traffic == nil {
+		return false, common.NewError("no traffic record of", clientEmail)
 	}
 
 	if !traffic.Enable {
@@ -1462,8 +1494,8 @@ func (s *InboundService) DelDepletedClients(id int) (err error) {
 			return err
 		}
 
-		oldClients := oldSettings["clients"].([]interface{})
-		var newClients []interface{}
+		oldClients, _ := oldSettings["clients"].([]interface{})
+		newClients := []interface{}{}
 		for _, client := range oldClients {
 			deplete := false
 			c := client.(map[string]interface{})
@@ -1477,22 +1509,17 @@ func (s *InboundService) DelDepletedClients(id int) (err error) {
 				newClients = append(newClients, client)
 			}
 		}
-		if len(newClients) > 0 {
-			oldSettings["clients"] = newClients
+		oldSettings["clients"] = newClients
 
-			newSettings, err := json.MarshalIndent(oldSettings, "", "  ")
-			if err != nil {
-				return err
-			}
+		newSettings, err := json.MarshalIndent(oldSettings, "", "  ")
+		if err != nil {
+			return err
+		}
 
-			oldInbound.Settings = string(newSettings)
-			err = tx.Save(oldInbound).Error
-			if err != nil {
-				return err
-			}
-		} else {
-			// Delete inbound if no client remains
-			s.DelInbound(depletedClient.InboundId)
+		oldInbound.Settings = string(newSettings)
+		err = tx.Save(oldInbound).Error
+		if err != nil {
+			return err
 		}
 	}
 
@@ -1655,4 +1682,18 @@ func clientOf(raw map[string]interface{}) *model.Client {
 		json.Unmarshal(data, client)
 	}
 	return client
+}
+
+// liveInbound is the inbound as the running core gets it, the same as in the
+// config file: without users that are off or out of quota. include is false
+// when it should not run at all.
+func liveInbound(inbound *model.Inbound) (inboundJson []byte, include bool) {
+	probe := *inbound
+	config, include, err := coreInbound(&probe)
+	if err != nil {
+		logger.Debug("Unable to build inbound config:", err)
+		return nil, true // let the API refuse it, which restarts the core
+	}
+	inboundJson, _ = json.MarshalIndent(config, "", "  ")
+	return inboundJson, include
 }

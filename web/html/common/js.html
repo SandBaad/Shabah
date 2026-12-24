@@ -47,7 +47,39 @@
 </script>
 <script src="{{ .base_path }}assets/js/a11y.js?{{ .cur_ver }}"></script>
 <script>
+    // a text field whose value the panel can make up well by itself
+    Vue.component('gen-input', {
+        props: ['value', 'kind', 'placeholder'],
+        template: `<div class="sb-gen"><a-input :value="value" :placeholder="placeholder" @change="$emit('input', $event.target.value.trim())"></a-input><button type="button" class="sb-btn" @click="$emit('input', SmartGen[kind]())"><svg class="sb-ic"><use href="#i-re"/></svg>{{ i18n "sb.generate" }}</button></div>`,
+        created() { this.SmartGen = SmartGen; },
+    });
+</script>
+<script>
     const basePath = '{{ .base_path }}';
+    // The JSON editor is large, so its files come only when it is opened.
+    let editorFiles = null;
+    function loadEditor() {
+        if (window.CodeMirror && editorFiles === null) return Promise.resolve(true);
+        const base = basePath + 'assets/codemirror/', v = '?{{ .cur_ver }}';
+        const add = (tag, attrs) => new Promise((done, fail) => {
+            const el = Object.assign(document.createElement(tag), attrs);
+            el.onload = done; el.onerror = fail;
+            document.head.appendChild(el);
+        });
+        editorFiles = editorFiles || (async () => {
+            ['codemirror.min.css', 'fold/foldgutter.css', 'xq.min.css', 'lint/lint.css'].forEach(f => add('link', { rel: 'stylesheet', href: base + f + v }).catch(() => {}));
+            await add('script', { src: base + 'codemirror.js' + v });
+            for (const f of ['javascript.js', 'jsonlint.js', 'lint/lint.js', 'fold/foldcode.js', 'fold/foldgutter.js', 'fold/brace-fold.js']) await add('script', { src: base + f + v });
+            CodeMirror.registerHelper('lint', 'json', text => {
+                const found = [];
+                jsonlint.parseError = (str, hash) => { const l = hash.loc; found.push({ from: CodeMirror.Pos(l.first_line - 1, l.first_column), to: CodeMirror.Pos(l.last_line - 1, l.last_column), message: str }); };
+                try { jsonlint.parse(text); } catch (e) { }
+                return found;
+            });
+            return true;
+        })().catch(() => { editorFiles = null; Vue.prototype.$message.error('{{ i18n "sb.loadFailed" }}'); return false; });
+        return editorFiles;
+    }
     axios.defaults.baseURL = basePath;
     // keep the tapped tab fully visible in swipeable tab strips
     document.addEventListener('click', function (e) {

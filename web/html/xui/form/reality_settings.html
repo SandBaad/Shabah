@@ -1,10 +1,20 @@
 {{define "form/realitySettings"}}
 <template>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.show" }}'>
-        <a-switch v-model="inbound.stream.reality.show"></a-switch>
+    <a-form-item class="sb-wide" label='{{ i18n "dest" }}'>
+        <a-input v-model.trim="inbound.stream.reality.dest" placeholder="www.example.com:443"></a-input>
+        <div class="sb-btns" style="margin-top: 8px">
+            <button type="button" class="sb-btn is-main" @click="targetModal.show(inbound.stream.reality)"><svg class="sb-ic"><use href="#i-search"/></svg>{{ i18n "sb.findTarget" }}</button>
+            <button type="button" class="sb-btn" @click="targetModal.show(inbound.stream.reality, true)"><svg class="sb-ic"><use href="#i-check"/></svg>{{ i18n "sb.checkTarget" }}</button>
+        </div>
     </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.xver" }}'>
-        <a-input-number v-model.number="inbound.stream.reality.xver" :min="0" :max="2"></a-input-number>
+    <a-form-item class="sb-wide" label='{{ i18n "pages.inbounds.stream.tls.sni" }}'>
+        <a-input v-model.trim="inbound.stream.reality.serverNames"></a-input>
+    </a-form-item>
+    <a-form-item class="sb-wide" label="Short IDs">
+        <gen-input v-model="inbound.stream.reality.shortIds" kind="shortIds"></gen-input>
+    </a-form-item>
+    <a-form-item class="sb-wide" label='{{ i18n "pages.inbounds.stream.reality.spiderX" }}'>
+        <gen-input v-model="inbound.stream.reality.settings.spiderX" kind="spider"></gen-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.tls.uTLS" }}'>
         <a-select v-model="inbound.stream.reality.settings.fingerprint"
@@ -12,52 +22,39 @@
             <a-select-option v-for="key in UTLS_FINGERPRINT" v-if="key !== UTLS_FINGERPRINT.UTLS_UNSAFE" :value="key">[[ key ]]</a-select-option>
         </a-select>
     </a-form-item>
-    <a-form-item label='{{ i18n "dest" }}'>
-        <a-input v-model.trim="inbound.stream.reality.dest"></a-input>
-    </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.tls.sni" }}'>
-        <a-input v-model.trim="inbound.stream.reality.serverNames"></a-input>
-    </a-form-item>
-    <a-form-item>
-        <template slot="label">
-            <a-tooltip>
-                <template slot="title">
-                    <span>{{ i18n "reset" }}</span>
-                </template>
-                Short IDs
-                <a-icon @click="inbound.stream.reality.shortIds = RandomUtil.randomShortId().join(',')" type="sync">
-                </a-icon>
-        </template>
-        <a-input v-model.trim="inbound.stream.reality.shortIds"></a-input>
-    </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.spiderX" }}'>
-        <a-input v-model.trim="inbound.stream.reality.settings.spiderX"></a-input>
-    </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.privateKey" }}'>
+    <a-divider>{{ i18n "sb.keyPair" }}</a-divider>
+    <a-form-item class="sb-wide" label='{{ i18n "pages.inbounds.stream.reality.privateKey" }}'>
         <a-input v-model.trim="inbound.stream.reality.privateKey"></a-input>
     </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.publicKey" }}'>
+    <a-form-item class="sb-wide" label='{{ i18n "pages.inbounds.stream.reality.publicKey" }}'>
         <a-input v-model.trim="inbound.stream.reality.settings.publicKey"></a-input>
     </a-form-item>
-    <a-form-item label=" ">
+    <a-form-item class="sb-wide" label=" ">
         <a-space>
             <a-button type="primary" icon="import" @click="getNewX25519Cert">{{ i18n "sb.newCert" }}</a-button>
             <a-button danger @click="clearX25519Cert">{{ i18n "sb.clear" }}</a-button>
         </a-space>
     </a-form-item>
-    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.mldsa65Seed" }}'>
+    <a-divider>{{ i18n "sb.pqSign" }}</a-divider>
+    <a-form-item class="sb-wide" label='{{ i18n "pages.inbounds.stream.reality.mldsa65Seed" }}'>
         <a-input v-model="inbound.stream.reality.mldsa65Seed"></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.reality.mldsa65Verify" }}'>
         <a-textarea v-model="inbound.stream.reality.settings.mldsa65Verify"></a-textarea>
     </a-form-item>
-    <a-form-item label=" ">
+    <a-form-item class="sb-wide" label=" ">
         <a-space>
             <a-button type="primary" icon="import" @click="getNewmldsa65">{{ i18n "sb.newSeed" }}</a-button>
             <a-button danger @click="clearMldsa65">{{ i18n "sb.clear" }}</a-button>
         </a-space>
     </a-form-item>
-    <!-- the core warns that limiting client versions makes the server easier to spot -->
+    <a-divider>{{ i18n "sb.rarely" }}</a-divider>
+    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.show" }}'>
+        <a-switch v-model="inbound.stream.reality.show"></a-switch>
+    </a-form-item>
+    <a-form-item label='{{ i18n "pages.inbounds.stream.reality.xver" }}'>
+        <a-input-number v-model.number="inbound.stream.reality.xver" :min="0" :max="2"></a-input-number>
+    </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.reality.minClientVer" }}'>
         <a-input v-model.trim="inbound.stream.reality.minClient" placeholder="25.9.11"></a-input>
     </a-form-item>

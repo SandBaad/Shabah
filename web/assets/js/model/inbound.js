@@ -1314,7 +1314,7 @@ class RealityStreamSettings extends XrayCommonClass {
 // Default targets for a new REALITY inbound, one picked at random: the core
 // warns that Apple, iCloud, Microsoft and .cn, .ir, .ru names draw the GFW,
 // and one default shared by every server would mark them too.
-RealityStreamSettings.Targets = ['www.cloudflare.com', 'www.amd.com', 'www.nvidia.com', 'www.yahoo.com', 'dl.google.com', 'www.lovelive-anime.jp'];
+RealityStreamSettings.Targets = ['www.amd.com', 'www.nvidia.com', 'www.yahoo.com', 'dl.google.com', 'www.lovelive-anime.jp'];
 RealityStreamSettings.randomTarget = () =>
     RealityStreamSettings.Targets[Math.floor(Math.random() * RealityStreamSettings.Targets.length)];
 

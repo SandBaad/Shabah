@@ -56,7 +56,7 @@ func TestGetHtmlTemplateDefinesEveryPage(t *testing.T) {
 		t.Fatalf("getHtmlTemplate: %v", err)
 	}
 
-	for _, name := range []string{"inbounds.html", "api_docs.html", "clientsBulkModal", "clientsModal", "qrcodeModal"} {
+	for _, name := range []string{"inbounds.html", "api_docs.html", "clients.html", "targetModal", "qrcodeModal"} {
 		if parsed.Lookup(name) == nil {
 			t.Errorf("template %q was not defined", name)
 		}

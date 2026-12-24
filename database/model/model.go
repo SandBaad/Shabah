@@ -275,3 +275,67 @@ type CtlLink struct {
 	MTU       int    `json:"mtu"`
 	CreatedAt int64  `json:"createdAt"`
 }
+
+// Person is one user of this server. The configs a person may use are clients
+// in the chosen inbounds that carry the person's subscription id; each keeps
+// its own email, so the panel can tell which config is in use.
+type Person struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name       string `json:"name" gorm:"uniqueIndex"`
+	Enable     bool   `json:"enable"`
+	Total      int64  `json:"total"`      // bytes for all configs together, 0 = no limit
+	ExpiryTime int64  `json:"expiryTime"` // ms; negative: that long after first use
+	Reset      int    `json:"reset"`      // renew every so many days
+	LimitIP    uint16 `json:"limitIp"`    // per config
+	TgID       string `json:"tgId"`
+	SubID      string `json:"subId" gorm:"uniqueIndex"`
+	Note       string `json:"note"`
+	UUID       string `json:"uuid"`     // VLESS and VMess
+	Password   string `json:"password"` // Trojan, Hysteria and MASQUE
+	// false: configs made before people existed, each with its own limits;
+	// saving the person once makes the limits shared
+	Shared      bool  `json:"shared"`
+	DeviceLimit int   `json:"deviceLimit"` // devices that may fetch the subscription, 0 = no limit
+	LastOnline  int64 `json:"lastOnline"`  // unix seconds
+	CreatedAt   int64 `json:"createdAt"`
+}
+
+// PersonDevice is a device that fetched a person's subscription, as the app on
+// it describes itself. The hardware id is only kept as a hash.
+type PersonDevice struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	PersonId  int    `json:"personId" gorm:"uniqueIndex:ux_person_device"`
+	Key       string `json:"-" gorm:"uniqueIndex:ux_person_device"`
+	Exact     bool   `json:"exact"` // the app sent a hardware id
+	Model     string `json:"model"`
+	OS        string `json:"os"`
+	OSVersion string `json:"osVersion"`
+	App       string `json:"app"`
+	UserAgent string `json:"userAgent"`
+	LastIP    string `json:"lastIp"`
+	Fetches   int    `json:"fetches"`
+	FirstSeen int64  `json:"firstSeen"`
+	LastSeen  int64  `json:"lastSeen"`
+	Blocked   bool   `json:"blocked"`
+}
+
+// PersonIP is an address a person's configs were used from.
+type PersonIP struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	PersonId  int    `json:"personId" gorm:"uniqueIndex:ux_person_ip"`
+	IP        string `json:"ip" gorm:"uniqueIndex:ux_person_ip"`
+	Email     string `json:"email"`   // the config last used from it
+	Net       string `json:"net"`     // network operator, once looked up
+	Country   string `json:"country"` // two letters
+	FirstSeen int64  `json:"firstSeen"`
+	LastSeen  int64  `json:"lastSeen" gorm:"index"`
+	Blocked   bool   `json:"blocked"`
+}
+
+// PersonDay is a person's traffic on one day (local date, 2006-01-02).
+type PersonDay struct {
+	PersonId int    `json:"-" gorm:"primaryKey;autoIncrement:false"`
+	Day      string `json:"day" gorm:"primaryKey"`
+	Up       int64  `json:"up"`
+	Down     int64  `json:"down"`
+}

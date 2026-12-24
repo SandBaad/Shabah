@@ -1,0 +1,68 @@
+package controller
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/alireza0/x-ui/web/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// LiveController pushes who is online to open pages, so nobody has to wait for
+// the next refresh.
+type LiveController struct{ BaseController }
+
+func NewLiveController(g *gin.RouterGroup) *LiveController {
+	a := &LiveController{}
+	g.GET("/live", a.live)
+	return a
+}
+
+func (a *LiveController) live(c *gin.Context) {
+	h := c.Writer.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no") // nginx must pass every line on at once
+	c.Writer.WriteHeader(http.StatusOK)
+	send := func(text string) bool {
+		_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(15 * time.Second))
+		if _, err := fmt.Fprint(c.Writer, text); err != nil {
+			return false
+		}
+		c.Writer.Flush()
+		return true
+	}
+	// the page connects again after this, which checks the login again
+	end := time.NewTimer(5 * time.Minute)
+	defer end.Stop()
+	beat := time.NewTicker(15 * time.Second)
+	defer beat.Stop()
+	if !send("retry: 1500\n\n") {
+		return
+	}
+	for {
+		changed := service.OnlineChanged() // before reading, so nothing is missed
+		b, err := json.Marshal(service.OnlineNow())
+		if err != nil || !send("data: "+string(b)+"\n\n") {
+			return
+		}
+	wait:
+		for {
+			select {
+			case <-changed:
+				break wait
+			case <-beat.C:
+				if !send(": \n\n") {
+					return
+				}
+			case <-end.C:
+				return
+			case <-c.Request.Context().Done():
+				return
+			}
+		}
+	}
+}

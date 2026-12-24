@@ -22,7 +22,8 @@ func TestVersionLess(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
 		want bool
-	}{{"1.7.2", "1.8.0", true}, {"1.10.0", "1.9.9", false}, {"v1.7.2", "1.7.2", false}, {"dev", "1.8.0", false}, {"1.7.2", "../../x", false}} {
+	}{{"1.7.2", "1.8.0", true}, {"1.10.0", "1.9.9", false}, {"v1.7.2", "1.7.2", false}, {"dev", "1.8.0", false}, {"1.7.2", "../../x", false},
+		{"1.11.0-dev.1", "1.11.0", true}, {"1.11.0", "1.11.0-dev.9", false}, {"1.11.0-dev.2", "1.11.0-dev.10", true}, {"1.10.5", "1.11.0-dev.1", true}, {"1.11.0-dev", "1.12.0", false}, {"1.11.0-dev.1/../x", "1.12.0", false}} {
 		if versionLess(c.a, c.b) != c.want {
 			t.Errorf("versionLess(%s, %s) != %v", c.a, c.b, c.want)
 		}
@@ -91,6 +92,8 @@ func report(t *testing.T, id int, version string, rep NodeUpdateReport, seen tim
 // The order of a rollout: one at a time, backups before exits before entries,
 // a failure stops everybody, and servers that are away do not block the rest.
 func TestRolloutOrder(t *testing.T) {
+	defer func(v string) { firstDevVersion = v }(firstDevVersion)
+	firstDevVersion = "0.0.1" // also when this build is a test version
 	newClusterForTest(t)
 	t.Setenv("XUI_DB_FOLDER", t.TempDir())
 	roll = &rollout{files: map[string]*UpdateFile{}, fetching: map[string]bool{}, fetchErr: map[string]fetchFailure{}}

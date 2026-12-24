@@ -89,4 +89,24 @@
         }
     }, true);
 </script>
+{{template "component/updateBar" .}}
+    <script>
+    // Calls back at once when somebody comes online or leaves. The connection is
+    // dropped while the tab is hidden; without it pages still refresh by themselves.
+    function watchOnline(onChange) {
+        let es = null;
+        const open = () => {
+            if (es || document.hidden || !window.EventSource) return;
+            es = new EventSource(basePath + 'xui/live');
+            es.onmessage = e => { try { onChange(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+            // the browser retries by itself; a refused one (logged out) is given a pause
+            es.onerror = () => { if (es && es.readyState === 2) { es = null; setTimeout(open, 5000); } };
+        };
+        const close = () => { if (es) es.close(); es = null; };
+        document.addEventListener('visibilitychange', () => document.hidden ? close() : open());
+        window.addEventListener('pagehide', close);
+        window.addEventListener('pageshow', open);
+        open();
+    }
+    </script>
 {{end}}

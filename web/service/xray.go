@@ -236,6 +236,8 @@ func (s *XrayService) RefreshOnlineUsersCache() error {
 	if err != nil {
 		return err
 	}
+	markActivity(users, time.Now())
+	markSpliced(users, corePorts(p.GetConfig()))
 	active := filterActiveOnlineUsers(users, time.Now())
 	SetOnlineUsersCache(active)
 	trackOnline(active, time.Now())

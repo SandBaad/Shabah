@@ -221,7 +221,15 @@ install_shabah() {
 
     local tmp=$(mktemp -d)
     local arch=$(arch)
-    if [ $# == 0 ]; then
+    if [ "$1" == "dev" ]; then
+        # the newest release of all, test versions included
+        last_version=$(curl -Ls "https://api.github.com/repos/SandBaad/Shabah/releases?per_page=30" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/' | grep -E '^[0-9]+(\.[0-9]+){2}(-dev\.[0-9]+)?$' | sed 's/-dev/~dev/' | sort -V | tail -1 | sed 's/~/-/')
+        if [[ ! -n "$last_version" ]]; then
+            echo -e "${red}Failed to fetch the Shabah version, it maybe due to Github API restrictions, please try it later${plain}"
+            exit 1
+        fi
+        echo -e "Got Shabah test version: ${last_version}, beginning the installation..."
+    elif [ $# == 0 ]; then
         last_version=$(curl -Ls "https://api.github.com/repos/SandBaad/Shabah/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
         if [[ ! -n "$last_version" ]]; then
             echo -e "${red}Failed to fetch the Shabah version, it maybe due to Github API restrictions, please try it later${plain}"
@@ -232,7 +240,7 @@ install_shabah() {
         last_version=$1
         echo -e "Beginning to install Shabah ${last_version}"
     fi
-    if ! [[ "$last_version" =~ ^v?[0-9]+(\.[0-9]+){1,3}$ ]]; then
+    if ! [[ "$last_version" =~ ^v?[0-9]+(\.[0-9]+){1,3}(-dev\.[0-9]+)?$ ]]; then
         echo -e "${red}Invalid version: ${last_version}${plain}"; exit 1
     fi
     wget -q --show-progress -O ${tmp}/shabah.tar.gz "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"

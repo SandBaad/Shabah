@@ -14,7 +14,7 @@
     .nd-row span:first-child { color: var(--sb-mute); } .nd-row b { font-weight: 500; text-align: end; word-break: break-word; min-width: 0; }
     .nd-lbl { font-size: 13px; font-weight: 500; margin: 16px 0 6px; }
     .nd-fp { direction: ltr; unicode-bidi: isolate; font: 500 14px/1.6 var(--sb-mono); overflow-wrap: anywhere; }
-    .ns-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .9fr) minmax(0, 1.1fr) 72px minmax(0, 1fr) 36px; gap: 0 16px; align-items: center; min-height: 48px; padding: 4px 28px; border-bottom: 1px solid var(--sb-line); width: 100%; border-inline: 0; border-top: 0; background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; }
+    .ns-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .9fr) minmax(0, 1.1fr) 92px minmax(0, 1fr) 36px; gap: 0 16px; align-items: center; min-height: 48px; padding: 4px 28px; border-bottom: 1px solid var(--sb-line); width: 100%; border-inline: 0; border-top: 0; background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; }
     button.ns-row:hover { background: var(--sb-panel); }
     .ns-row.is-head { min-height: 38px; font-size: 13px; color: var(--sb-mute); cursor: default; }
     .ns-go { display: grid; place-items: center; }
@@ -475,7 +475,7 @@
         },
         methods: {
             ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
-            stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}' }[k] || k; },
+            stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}', behind: '{{ i18n "sb.stBehind" }}' }[k] || k; },
             async loadVersions() {
                 const msg = await HttpUtil.post('/xui/nodes/versions', {}, { silent: true });
                 if (msg.success) this.roll = msg.obj;

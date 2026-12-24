@@ -264,6 +264,11 @@
                     this.searchInbounds(this.searchKey);
                 }
             },
+            recount() {
+                this.clientCount.splice(0);
+                this.dbInbounds.forEach((d, i) => { if (d.isMultiUser()) this.$set(this.clientCount, d.id, this.getClientCounts(d, this.inbounds[i])); });
+                if (this.filterBy === 'online') this.filterInbounds();
+            },
             getClientCounts(dbInbound, inbound) {
                 let clientCount = 0, active = [], deactive = [], depleted = [], expiring = [], online = [];
                 clients = inbound.clients;
@@ -723,7 +728,10 @@
             window.addEventListener('resize', this.onResize);
             this.onResize();
             this.getDefaultSettings();
-            this.firstLoad().then(() => { if (this.isRefreshEnabled) this.startDataRefreshLoop(); });
+            // online marks are always live; the numbers follow the refresh switch
+            this.firstLoad().then(() => {
+                watchOnline(l => { this.onlineClients = l; if (this.inbounds.length) this.recount(); });
+                if (this.isRefreshEnabled) this.startDataRefreshLoop(); });
         },
         computed: {
             pagedInbounds() { return this.pageSize > 0 ? this.searchedInbounds.slice((this.page - 1) * this.pageSize, this.page * this.pageSize) : this.searchedInbounds; },

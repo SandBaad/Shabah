@@ -60,7 +60,7 @@ type NodeUpdateView struct {
 	Online bool   `json:"online"`
 	Core   string `json:"core"`
 	Panel  string `json:"panel"`
-	// ok | waiting | preparing | installing | failed | offline | old | manual
+	// ok | waiting | preparing | installing | failed | offline | old | manual | behind
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
 }
@@ -154,7 +154,7 @@ func (s *RolloutService) needs(n *nodeVersions, core string, auto bool) string {
 	if !n.knows {
 		return ""
 	}
-	if auto && n.rep.PanelBlock == "" && versionLess(n.Version, config.GetVersion()) {
+	if auto && panelBlock(n) == "" && versionLess(n.Version, config.GetVersion()) {
 		return updatePanel
 	}
 	// a server without an Xray file is a pure relay and stays one
@@ -162,6 +162,17 @@ func (s *RolloutService) needs(n *nodeVersions, core string, auto bool) string {
 		return updateCore
 	}
 	return ""
+}
+
+// firstDevVersion is the first Shabah that can install test versions.
+var firstDevVersion = "1.10.0-dev.1"
+
+// panelBlock says why a server cannot get this panel's version.
+func panelBlock(n *nodeVersions) string {
+	if n.rep.PanelBlock == "" && IsDevVersion(config.GetVersion()) && versionLess(n.Version, firstDevVersion) {
+		return "needs Shabah 1.10.0 or newer before it can follow a test version"
+	}
+	return n.rep.PanelBlock
 }
 
 // failure returns why this server's current step failed, if it did.
@@ -457,7 +468,9 @@ func (s *RolloutService) View() (*RolloutView, error) {
 		case !n.knows:
 			l.State = "old"
 		case kind == "" && auto && versionLess(n.Version, config.GetVersion()):
-			l.State, l.Error = "manual", n.rep.PanelBlock
+			l.State, l.Error = "manual", panelBlock(n)
+		case kind == "" && versionLess(n.Version, config.GetVersion()):
+			l.State = "behind" // on purpose: only the main panel was updated
 		case kind == "":
 		case s.failure(n, kind, core, attempt) != "":
 			l.State, l.Error = "failed", s.failure(n, kind, core, attempt)

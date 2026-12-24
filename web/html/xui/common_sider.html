@@ -19,6 +19,7 @@
         <a href="{{ $b }}logout" aria-label='{{ i18n "menu.logout" }}'><svg class="sb-ic flip"><use href="#i-exit"/></svg><span>{{ i18n "menu.logout" }}</span></a>
     </div>
 </header>
+<update-bar></update-bar>
 <nav class="sb-tabs" aria-label='{{ i18n "sb.mainMenu" }}'>
     <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/"><svg class="sb-ic"><use href="#i-home"/></svg><span>{{ i18n "menu.dashboard" }}</span></a>
     <a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients"><svg class="sb-ic"><use href="#i-users"/></svg><span>{{ i18n "sb.clientsTitle" }}</span></a>

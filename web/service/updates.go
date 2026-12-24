@@ -41,7 +41,8 @@ const (
 )
 
 var (
-	versionRe = regexp.MustCompile(`^v?\d{1,4}\.\d{1,4}\.\d{1,4}$`)
+	// Shabah also has test versions: 1.11.0-dev.2 comes before 1.11.0
+	versionRe = regexp.MustCompile(`^v?\d{1,4}\.\d{1,4}\.\d{1,4}(-dev\.\d{1,4})?$`)
 	sha256Re  = regexp.MustCompile(`(?i)\b[0-9a-f]{64}\b`)
 
 	// overridden by tests
@@ -69,20 +70,38 @@ type UpdateFile struct {
 
 func trimV(v string) string { return strings.TrimPrefix(strings.TrimSpace(v), "v") }
 
-// versionLess compares x.y.z numbers; anything unreadable is not less.
+// IsDevVersion reports whether this is a test version.
+func IsDevVersion(v string) bool { return strings.Contains(v, "-dev.") }
+
+// versionLess compares versions; anything unreadable is not less.
 func versionLess(a, b string) bool {
-	if !versionRe.MatchString(a) || !versionRe.MatchString(b) {
+	x, ok := versionParts(a)
+	y, ok2 := versionParts(b)
+	if !ok || !ok2 {
 		return false
 	}
-	x, y := strings.Split(trimV(a), "."), strings.Split(trimV(b), ".")
 	for i := range x {
-		m, _ := strconv.Atoi(x[i])
-		n, _ := strconv.Atoi(y[i])
-		if m != n {
-			return m < n
+		if x[i] != y[i] {
+			return x[i] < y[i]
 		}
 	}
 	return false
+}
+
+// versionParts makes x.y.z[-dev.n] comparable; without -dev it is the last one.
+func versionParts(v string) (p [4]int, ok bool) {
+	if !versionRe.MatchString(v) {
+		return p, false
+	}
+	num, dev, isDev := strings.Cut(trimV(v), "-dev.")
+	for i, s := range strings.Split(num, ".") {
+		p[i], _ = strconv.Atoi(s)
+	}
+	p[3] = 1 << 30
+	if isDev {
+		p[3], _ = strconv.Atoi(dev)
+	}
+	return p, true
 }
 
 // platform names this build the way the releases do (armv7, amd64, ...).
@@ -621,7 +640,7 @@ func stagePanel(tarball, version, install string) (string, error) {
 	if err != nil {
 		return fail(fmt.Errorf("the new Shabah does not run on this server: %w", err))
 	}
-	if !strings.Contains(string(out), trimV(version)) {
+	if f := strings.Fields(lastLine(out)); len(f) == 0 || trimV(f[len(f)-1]) != trimV(version) {
 		return fail(fmt.Errorf("the file holds another version: %s", lastLine(out)))
 	}
 	// the core stays the one that is running here; its version is ordered separately
@@ -639,7 +658,7 @@ func stagePanel(tarball, version, install string) (string, error) {
 }
 
 // The swap runs outside the panel, because the panel is what is being
-// replaced. The new one has to report to the main panel within three minutes
+// replaced. The new one has to report (a joined server: to its main panel) within three minutes
 // ($OK appears); otherwise the old files and the old database come back.
 const panelSwapScript = `#!/bin/bash
 # Written by Shabah for one update; safe to delete.
@@ -676,6 +695,7 @@ systemctl start "$UNIT"
 `
 
 func panelOKFile() string { return filepath.Join(updateDir(), "panel-started") }
+func coreRanFile() string { return filepath.Join(updateDir(), "core-ran") }
 
 // InstallPanel replaces Shabah on this server and restarts it.
 func InstallPanel(tarball, version string, attempt int) error {
@@ -694,6 +714,11 @@ func InstallPanel(tarball, version string, attempt int) error {
 	root, err := stagePanel(tarball, version, install)
 	if err != nil {
 		return err
+	}
+	// a panel whose Xray ran before has to get it running again to be accepted
+	os.Remove(coreRanFile())
+	if (&XrayService{}).IsXrayRunning() {
+		_ = os.WriteFile(coreRanFile(), nil, 0o600)
 	}
 	script := filepath.Join(updateDir(), "swap.sh")
 	if err := os.WriteFile(script, []byte(panelSwapScript), 0o700); err != nil {

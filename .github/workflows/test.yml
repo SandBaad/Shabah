@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev
     # A version bump or a docs change does not need the suite, and running it
     # would only cancel the run of the merge it follows.
     paths-ignore:

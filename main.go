@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 	_ "time/tzdata"
 	_ "unsafe"
 
@@ -326,7 +327,8 @@ func nodeCommand(args []string) {
 		}
 		fmt.Printf("Name: %s\nRole: %s\nMain panel: %s\nNetwork: %s\n", id.Name, id.Role, id.Addr, id.Cluster)
 	case "leave":
-		confirmed, err := service.LeaveCluster()
+		fmt.Println("Leaving, and telling the main panel (up to 30 seconds)...")
+		confirmed, err := service.LeaveCluster(35*time.Second, 30*time.Second)
 		if err != nil {
 			fmt.Println("Failed:", err)
 			os.Exit(1)

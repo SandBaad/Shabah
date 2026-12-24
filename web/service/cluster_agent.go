@@ -195,6 +195,7 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 	if LoadNodeIdentity() != nil {
 		return errors.New("this server already belongs to a network; leave it first (shabah node leave)")
 	}
+	stopGoodbye() // a network left a moment ago
 	var joined *bool
 	// filtered networks: build the GRE link first and reach the main panel through it
 	if jc.Link != nil {
@@ -309,36 +310,118 @@ func JoinCluster(ctx context.Context, code string, out io.Writer) error {
 	return errors.New("no approval within 30 minutes; create a new code and try again")
 }
 
-// LeaveCluster tells the main panel (best effort) and deletes this server's
-// network identity. confirmed=false means the panel could not be reached:
-// the server must then also be removed there by hand.
-func LeaveCluster() (confirmed bool, err error) {
-	StopNodeAgent()
-	if id := LoadNodeIdentity(); id != nil {
-		if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
-			pool := x509.NewCertPool()
-			if caPEM, e := os.ReadFile(filepath.Join(nodeDir(), "ca.pem")); e == nil {
-				pool.AppendCertsFromPEM(caPEM)
-			}
-			client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
-			for try := 0; try < 3 && !confirmed; try++ {
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				st, e := postJSON(ctx, client, "https://"+id.Addr+"/v1/leave", struct{}{}, nil)
-				cancel()
-				confirmed = e == nil && (st == http.StatusOK || st == http.StatusForbidden)
-				if !confirmed {
-					logger.Warningf("server network: telling the main panel failed (try %d): status %d %v", try+1, st, e)
-					time.Sleep(2 * time.Second)
-				}
-			}
-		}
+// Leaving happens here at once; telling the main panel must never hold it up,
+// because an unreachable main panel is a common reason to leave. The goodbye
+// goes on in the background and keeps the link to the main panel until then.
+var (
+	leaveMu     sync.Mutex
+	byeMu       sync.Mutex
+	byeCancel   context.CancelFunc
+	byeDone     chan struct{}
+	byeRetry    = 2 * time.Second
+	byeTryLimit = 10 * time.Second
+)
+
+// stopGoodbye ends a goodbye that is still going on and waits for its cleanup.
+func stopGoodbye() {
+	byeMu.Lock()
+	cancel, done := byeCancel, byeDone
+	byeMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
 	}
-	// take down what this server built (its manifests live in the node
-	// folder, so this must happen before the folder is removed)
+}
+
+// LeaveCluster takes this server out of its network: its identity, routes and
+// tunnels are gone when it returns. The main panel is told for up to total,
+// and the answer is awaited for up to wait; confirmed=false means there was
+// none yet, so the server may still have to be removed there by hand.
+func LeaveCluster(wait, total time.Duration) (confirmed bool, err error) {
+	leaveMu.Lock()
+	defer leaveMu.Unlock()
+	id := LoadNodeIdentity()
+	if id == nil {
+		return true, nil // already out (a second click)
+	}
+	StopNodeAgent()
+	// everything the goodbye needs is read before the files go
+	var client *http.Client
+	if pair, e := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem")); e == nil {
+		pool := x509.NewCertPool()
+		if caPEM, e := os.ReadFile(filepath.Join(nodeDir(), "ca.pem")); e == nil {
+			pool.AppendCertsFromPEM(caPEM)
+		}
+		client = clusterClient(pinnedTLS(id.Pin, pool, &pair))
+	}
 	relays.Apply(nil)
 	tunnels.Apply(nil)
+	if client == nil {
+		applyNodeCtl(nil)
+		return false, os.RemoveAll(nodeDir())
+	}
+	if err := os.RemoveAll(nodeDir()); err != nil {
+		return false, err
+	}
+	ctlLinks.keepManifest() // so the link is still cleaned up after a crash
+
+	ctx, cancel := context.WithTimeout(context.Background(), total)
+	done, told := make(chan struct{}), make(chan struct{})
+	byeMu.Lock()
+	byeCancel, byeDone = cancel, done
+	byeMu.Unlock()
+	go func() {
+		defer close(done)
+		defer cancel()
+		if sayGoodbye(ctx, client, "https://"+id.Addr+"/v1/leave") {
+			close(told)
+		}
+		dropNodeCtl()
+	}()
+	select {
+	case <-told:
+		return true, nil
+	case <-done:
+		// both may be ready at once
+		select {
+		case <-told:
+			return true, nil
+		default:
+			return false, nil
+		}
+	case <-time.After(wait):
+		return false, nil
+	}
+}
+
+func sayGoodbye(ctx context.Context, client *http.Client, url string) bool {
+	for try := 1; ; try++ {
+		rctx, cancel := context.WithTimeout(ctx, byeTryLimit)
+		st, err := postJSON(rctx, client, url, struct{}{}, nil)
+		cancel()
+		if err == nil && (st == http.StatusOK || st == http.StatusForbidden) {
+			logger.Info("server network: left; the main panel knows")
+			return true
+		}
+		if try == 1 {
+			logger.Warningf("server network: left, but the main panel did not answer yet (status %d): %v", st, err)
+		}
+		select {
+		case <-ctx.Done():
+			logger.Warning("server network: the main panel was not told that this server left; remove it there by hand")
+			return false
+		case <-time.After(byeRetry):
+		}
+	}
+}
+
+// dropNodeCtl removes the link to the former main panel and its record.
+func dropNodeCtl() {
 	applyNodeCtl(nil)
-	return confirmed, os.RemoveAll(nodeDir())
+	if LoadNodeIdentity() == nil {
+		_ = os.Remove(filepath.Join(nodeDir(), ctlLinks.manifest()))
+		_ = os.Remove(nodeDir()) // only when empty
+	}
 }
 
 // ---------- heartbeat ----------
@@ -372,6 +455,7 @@ func StartNodeAgent() {
 	defer agentMu.Unlock()
 	stopAgentLocked()
 	if id == nil {
+		cleanupLeftCtl()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
@@ -283,7 +284,10 @@ var (
 )
 
 func runIP(args ...string) (string, error) {
-	out, err := exec.Command("ip", args...).CombinedOutput()
+	// a stuck command must not hold up whoever waits for the tunnels
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("ip %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -319,6 +323,15 @@ func (m *tunnelManager) saveManifest() error {
 		return err
 	}
 	return writeSecret(m.manifest(), b)
+}
+
+// keepManifest writes the record again after the node folder was cleared.
+func (m *tunnelManager) keepManifest() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.owned) > 0 {
+		_ = m.saveManifest()
+	}
 }
 
 func validSpec(t TunnelSpec) error {

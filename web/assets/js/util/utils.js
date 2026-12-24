@@ -60,6 +60,8 @@ class HttpUtil {
 
     static async post(url, data, options) {
         let msg;
+        // a background refresh that never gets its answer must not block the next one
+        if (options && options.silent && !options.timeout) options = { ...options, timeout: 15000 };
         try {
             const resp = await axios.post(url, data, options);
             msg = this._respToMsg(resp);

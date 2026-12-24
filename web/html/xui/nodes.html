@@ -543,11 +543,11 @@
                 this.route.busy = true;
                 const msg = await HttpUtil.post('/xui/nodes/relay/save', this.route.form);
                 this.route.busy = false;
-                if (msg.success) { this.route.visible = false; this.load(); }
+                if (msg.success) { this.route.visible = false; this.load(true); }
             },
             async toggleRoute(r, v) {
                 const msg = await HttpUtil.post('/xui/nodes/relay/save', { ...r, enable: v });
-                if (msg.success) this.load();
+                if (msg.success) this.load(true);
             },
             deleteRoute() {
                 const id = this.route.form.id;
@@ -556,17 +556,18 @@
                     okText: '{{ i18n "delete" }}', okType: 'danger', cancelText: '{{ i18n "cancel" }}',
                     class: themeSwitcher.currentTheme,
                     onOk: async () => {
-                        const msg = await HttpUtil.post('/xui/nodes/relay/del', { id });
-                        if (msg.success) { this.route.visible = false; this.load(); }
+                        const msg = await HttpUtil.post('/xui/nodes/relay/del', { id }, { timeout: 60000 });
+                        if (msg.success) { this.route.visible = false; this.load(true); }
                     },
                 });
             },
-            async load() {
-                if (this.inFlight) return;
+            // now: after a change, do not settle for an answer asked for before it
+            async load(now) {
+                if (this.inFlight && !now) return;
                 this.inFlight = true;
                 const my = ++this.seq;
                 try {
-                    const msg = await HttpUtil.post('/xui/nodes/list');
+                    const msg = await HttpUtil.post('/xui/nodes/list', {}, { silent: true });
                     if (my !== this.seq || !msg.success || !msg.obj) return;
                     const view = msg.obj;
                     view.nodes = view.nodes || [];
@@ -576,7 +577,7 @@
                     const inv = this.add.invite;
                     if (this.add.visible && inv && view.nodes.some(n => n.status === 'pending' && n.name === inv.name)) this.add.visible = false;
                 } finally {
-                    this.inFlight = false;
+                    if (my === this.seq) this.inFlight = false;
                 }
             },
             isOnline(n) {
@@ -609,7 +610,7 @@
                     ? await HttpUtil.post('/xui/nodes/reinvite', { id: this.add.replaceId, ...body })
                     : await HttpUtil.post('/xui/nodes/invite', body);
                 this.add.busy = false;
-                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? (this.add.peerIp || '{{ i18n "pages.nodes.newServer" }}') : '' }; this.load(); }
+                if (msg.success) { this.add.invite = { ...msg.obj, name: this.add.name, viaGre: this.add.gre ? (this.add.peerIp || '{{ i18n "pages.nodes.newServer" }}') : '' }; this.load(true); }
             },
             async loadLinks() {
                 const msg = await HttpUtil.post('/xui/nodes/links', {}, { silent: true });
@@ -678,11 +679,12 @@
                     class: themeSwitcher.currentTheme,
                     onOk: async () => {
                         this.leaving = true;
-                        const msg = await HttpUtil.post('/xui/nodes/leave');
+                        const msg = await HttpUtil.post('/xui/nodes/leave', {}, { timeout: 60000 });
                         this.leaving = false;
                         if (msg.success) {
                             if (!msg.obj.confirmed) this.$message.warning('{{ i18n "pages.nodes.leftLocal" }}');
-                            this.load(); this.loadLinks();
+                            this.memberInfo = false;
+                            this.load(true); this.loadLinks();
                         }
                     },
                 });
@@ -699,7 +701,7 @@
                 this.joinUi.busy = true;
                 const msg = await HttpUtil.post('/xui/nodes/join', { code: this.joinUi.code });
                 this.joinUi.busy = false;
-                if (msg.success) { this.joinUi.code = ''; this.load(); }
+                if (msg.success) { this.joinUi.code = ''; this.load(true); }
             },
             async cancelJoin() {
                 await HttpUtil.post('/xui/nodes/join/cancel');
@@ -715,15 +717,15 @@
                 const msg = d.node.self
                     ? await HttpUtil.post('/xui/nodes/self', { name: d.name, role: d.role, host: d.host })
                     : await HttpUtil.post('/xui/nodes/update', { id: d.node.id, name: d.name, role: d.node.role, endpoint: d.endpoint });
-                if (msg.success) { this.detail.visible = false; this.load(); }
+                if (msg.success) { this.detail.visible = false; this.load(true); }
             },
             async approve(n) {
                 const msg = await HttpUtil.post('/xui/nodes/approve', { id: n.id });
-                if (msg.success) this.load();
+                if (msg.success) this.load(true);
             },
             async remove(n) {
-                const msg = await HttpUtil.post('/xui/nodes/remove', { id: n.id });
-                if (msg.success) { this.detail.visible = false; this.load(); }
+                const msg = await HttpUtil.post('/xui/nodes/remove', { id: n.id }, { timeout: 60000 });
+                if (msg.success) { this.detail.visible = false; this.load(true); }
             },
             copy(text) {
                 ClipboardUtil.copyToClipboard(text).then(() => this.$message.success('{{ i18n "copied" }}'));

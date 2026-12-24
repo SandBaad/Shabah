@@ -208,7 +208,7 @@ func (a *NodesController) linkTest(c *gin.Context) {
 
 // leave disconnects this server from its main panel (the same as "shabah node leave").
 func (a *NodesController) leave(c *gin.Context) {
-	confirmed, err := service.LeaveCluster()
+	confirmed, err := service.LeaveCluster(3*time.Second, 2*time.Minute)
 	if err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return

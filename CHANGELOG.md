@@ -3,6 +3,10 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.14.3
+
+- Fixed: Inbounds, and to a lesser degree Outbounds, froze for many seconds on phones that run scripts without acceleration, such as an iPhone in Lockdown Mode. Large forms are now read about 150 times faster there, and every page opens in about half a second.
+
 ## 1.14.2
 
 - Changing between the pages of the panel no longer waits for the network. The browser keeps the pages and only asks for the values, so a slow or lost connection does not leave you on the old page. After an update it fetches the new ones by itself.

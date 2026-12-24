@@ -1129,7 +1129,7 @@
 "joinSteps" = "In the new server's panel: Servers → Join a main panel → paste this code"
 "freshServer" = "New server without Shabah? Install command"
 "codeViaGre" = "This code builds a GRE tunnel from {ip} to this server first and joins through it."
-"peerIpPh" = "e.g. 94.184.30.119"
+"peerIpPh" = "e.g. 203.0.113.20"
 "newServer" = "the new server"
 "controlLinks" = "Control links"
 "mainPanel" = "Main panel"

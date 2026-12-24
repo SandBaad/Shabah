@@ -19,9 +19,10 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 ## What's new in Shabah
 
-**Interface**
-- The "Moonfog" design, dark by default with a light mode, made for phones first: bottom tab bar, swipeable tabs, nothing overlapping.
-- A live overview: network chart, CPU/RAM/disk rings, Xray and server cards, shortcuts.
+**Interface** (new in 1.8)
+- A calm, dense design made for daily work, dark or light, on a desktop or a phone. Everything the panel can do is in the same place in English and Persian.
+- The overview draws the path your users' traffic takes: entry servers, the live quality of each tunnel, exit and backup.
+- **See which config a person is using right now.** Open a user on the Inbounds page: every config that shares their subscription is listed, and the one in use is lit.
 - Full Persian support with the Vazirmatn font. IPs, ports and sizes keep their order inside Persian text.
 
 **Security and staying hidden**
@@ -35,6 +36,8 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 - A **Servers** page with a live map: entry servers in Iran on one side, exit and backup servers abroad on the other.
 - **Add a server** with a one-time code; approve it by comparing its fingerprint. Servers then report every 20 seconds over mutual TLS.
 - **Routes:** an entry server passes users on a port to an inbound on an exit server. The traffic stays protected end to end by Xray (REALITY/TLS); the entry only moves the bytes. Routes keep running from the last known setup even when the main panel is unreachable.
+- **One version everywhere (1.8.0):** change the Xray version on the main panel and every connected server follows, one at a time: backup, then exit, then entry, the main panel last. Downloads are checked against their SHA-256 sums, a server that can't start the new version goes back to the old one, and the rollout stops there until you decide.
+- **Panel updates follow the main panel (1.8.0):** when the main panel gets a new Shabah version, it hands the same version to the other servers over the same mutual TLS link, so a server in Iran doesn't need to reach GitHub. It can be turned off on the Servers page. Servers older than 1.8.0 need one last manual update first.
 - **Private tunnels (1.5.0):** a route can run inside a keyed GRE tunnel between the entry and the exit. The exit inbound listens only on its tunnel address, so the exit server opens no new public port. Shabah creates and removes only the interfaces it made itself (`shbN`), never touches tunnels from other tools, refuses a GRE key another tunnel to the same peer already uses, and stops new flows if the tunnel stops answering instead of falling back to a public path. Older routes keep working as "direct". `shabah setting -clusterListen <ip>` limits the server-network port to private addresses.
 
 **Install and run**
@@ -542,8 +545,9 @@ shabah setting -resetTwoFactor
 **شبح** یک پنل رایگان Xray برای کسانی است که سرور خودشان را دارند: یک پنل برای ساختن کاربر، دادن لینک سابسکریپشن و دور نگه داشتن سرورها از دید. بر پایه‌ی [alireza0/x-ui](https://github.com/alireza0/x-ui) ساخته شده و همه‌ی امکانات آن را دارد. بدون تبلیغ، فقط برای لینوکس، با زبان فارسی و انگلیسی.
 
 **ظاهر**
-- طراحی «Moonfog»، تیره به‌طور پیش‌فرض با حالت روشن، ساخته‌شده اول برای گوشی
-- داشبورد زنده با نمودار شبکه، مصرف منابع، وضعیت Xray و سرور
+- طراحی تازه، آرام و کاری (نسخه‌ی ۱٫۸)، تیره و روشن، برای کامپیوتر و گوشی
+- نمای کلی، مسیر واقعی ترافیک را نشان می‌دهد: ورودی، کیفیت زنده‌ی تانل، خروجی و بک‌آپ
+- **هر کاربر همین الان روی کدام کانفیگ است:** کانفیگ در حال استفاده روشن می‌شود
 - فارسی کامل و راست‌به‌چپ با فونت وزیرمتن
 
 **امنیت و مخفی ماندن**
@@ -554,6 +558,8 @@ shabah setting -resetTwoFactor
 **شبکه‌ی سرورها** (جدید)
 - صفحه‌ی «سرورها» با نقشه: سرورهای ورودی ایران یک طرف، خروجی‌ها و بک‌آپ‌ها طرف دیگر
 - اضافه کردن سرور با کد یک‌بارمصرف و تأیید با اثر انگشت سرور
+- **یک نسخه روی همه‌ی سرورها (۱٫۸):** نسخه‌ی Xray را روی پنل مادر عوض کنید، بقیه یکی‌یکی همان نسخه را می‌گیرند. اگر سروری با نسخه‌ی تازه بالا نیاید، به قبلی برمی‌گردد و کار همان‌جا می‌ایستد
+- **آپدیت خودکار بقیه‌ی پنل‌ها (۱٫۸):** وقتی پنل مادر آپدیت شود، همان نسخه را از طریق اتصال خودشان به بقیه می‌دهد. سرورهای قدیمی‌تر از ۱٫۸ یک بار باید دستی آپدیت شوند
 - **مسیرها:** سرور ورودی، کاربرها را روی یک پورت به اینباند سرور خروجی می‌رساند. ترافیک با خود Xray رمز شده و سرور ورودی فقط بایت‌ها را رد می‌کند. اگر پنل اصلی در دسترس نباشد، مسیرها با آخرین تنظیمات کار می‌کنند
 
 **نصب و اجرا**

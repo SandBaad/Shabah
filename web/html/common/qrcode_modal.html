@@ -26,7 +26,7 @@
     aspect-ratio: 1 / 1;
     display: block;
     margin: 0 auto;
-    border-radius: 14px;
+    border-radius: 3px;
     background: #fff;
     cursor: pointer;
 }
@@ -102,8 +102,9 @@
                     conf: isWireguard ? (l.remark || dbInbound.tag).replace(/[^\w.-]+/g, '_') + '.conf' : undefined,
                 });
             });
+            // The code itself is what this window is opened for.
             if (this.qrcodes.length > 0) {
-                this.activeKey = [];
+                this.activeKey = ['qr-0'];
             }
             this.visible = true;
         },

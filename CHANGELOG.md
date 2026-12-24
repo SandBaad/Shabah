@@ -3,6 +3,10 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.10.3
+
+- The login page no longer tells a stranger which panel this is: the name, the version and the file and cookie names that gave it away are gone. Everybody has to log in once more after this update.
+
 ## 1.10.2
 
 - Connecting servers is simpler: enter only the new server's IP. It connects directly, and if that is filtered, through a GRE tunnel by itself.

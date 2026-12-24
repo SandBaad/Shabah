@@ -6,7 +6,6 @@
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
     <div class="sb-login">
         <main class="sb-login-form">
-            <span class="sb-brand">{{ template "ghostBig" }}<span>Shabah</span></span>
             <div class="sb-login-mid"><div class="sb-login-in">
                 <div class="sb-login-phone">{{ template "ghostBig" }}</div>
                 <template v-if="step === 'password'">
@@ -71,7 +70,7 @@
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
 {{template "component/password" .}}
-<script src="{{ .base_path }}assets/js/util/passkey.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/util/passkey.js?{{ .asset_ver }}"></script>
 <script>
     class User {
         constructor() {

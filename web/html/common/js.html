@@ -13,17 +13,17 @@
     })();
 </script>
 
-<script src="{{ .base_path }}assets/vue/vue.min.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/vue/vue.min.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/moment/moment.min.js"></script>
 <script src="{{ .base_path }}assets/ant-design-vue@1.7.8/antd.min.js"></script>
-<script src="{{ .base_path }}assets/axios/axios.min.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/axios/axios.min.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/qs/qs.min.js"></script>
 <script src="{{ .base_path }}assets/js/axios-init.js"></script>
-<script src="{{ .base_path }}assets/js/util/common.js?{{ .cur_ver }}"></script>
-<script src="{{ .base_path }}assets/js/util/date-util.js?{{ .cur_ver }}"></script>
-<script src="{{ .base_path }}assets/js/util/utils.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/util/common.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/js/util/date-util.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/js/util/utils.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/js/langs.js"></script>
-<script src="{{ .base_path }}assets/js/shabah.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/panel.js?{{ .asset_ver }}"></script>
 <script>
     const a11yIconLabels = {
         'plus': '{{ i18n "a11y.add" }}',
@@ -45,7 +45,7 @@
         'search': '{{ i18n "search" }}',
     };
 </script>
-<script src="{{ .base_path }}assets/js/a11y.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/a11y.js?{{ .asset_ver }}"></script>
 <script>
     // a text field whose value the panel can make up well by itself
     Vue.component('gen-input', {
@@ -60,7 +60,7 @@
     let editorFiles = null;
     function loadEditor() {
         if (window.CodeMirror && editorFiles === null) return Promise.resolve(true);
-        const base = basePath + 'assets/codemirror/', v = '?{{ .cur_ver }}';
+        const base = basePath + 'assets/codemirror/', v = '?{{ .asset_ver }}';
         const add = (tag, attrs) => new Promise((done, fail) => {
             const el = Object.assign(document.createElement(tag), attrs);
             el.onload = done; el.onerror = fail;
@@ -89,7 +89,7 @@
         }
     }, true);
 </script>
-{{template "component/updateBar" .}}
+{{ if ne .title "pages.login.title" }}{{template "component/updateBar" .}}{{ end }}
     <script>
     // Calls back at once when somebody comes online or leaves. The connection is
     // dropped while the tab is hidden; without it pages still refresh by themselves.

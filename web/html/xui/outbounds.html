@@ -92,8 +92,8 @@
 </a-layout>
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
-<script src="{{ .base_path }}assets/js/model/outbound.js?{{ .cur_ver }}"></script>
-<script src="{{ .base_path }}assets/js/model/dboutbound.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/model/outbound.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/js/model/dboutbound.js?{{ .asset_ver }}"></script>
 <script>
     const app = new Vue({
         delimiters: ['[[', ']]'],

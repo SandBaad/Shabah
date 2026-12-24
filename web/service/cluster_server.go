@@ -174,9 +174,12 @@ func StartClusterServer() error {
 		}(ln)
 	}
 	logger.Infof("server network listening on port %d", cs.Port())
-	go (&TunnelService{}).ApplyCtlLinks()
+	clusterStart.Go(func() { (&TunnelService{}).ApplyCtlLinks() })
 	return nil
 }
+
+// clusterStart is the work started along with the server that may outlast it.
+var clusterStart sync.WaitGroup
 
 func StopClusterServer() {
 	clusterSrvMu.Lock()

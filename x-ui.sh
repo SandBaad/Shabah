@@ -84,7 +84,10 @@ update() {
         fi
         return 0
     fi
-    bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh)
+    # a panel on a test version stays with the test versions, never goes back
+    local channel=""
+    [[ "$(/usr/local/x-ui/shabah -v 2>/dev/null || /usr/local/shabah/shabah -v 2>/dev/null)" == *-dev.* ]] && channel="dev"
+    bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh) $channel
     if [[ $? == 0 ]]; then
         LOGI "Update is complete, Panel has automatically restarted "
         exit 0

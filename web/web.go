@@ -158,7 +158,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 	// Assets are served pre-compressed by serveAssets, so exclude them from the
 	// on-the-fly gzip middleware to avoid recompressing them on every request.
-	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{basePath + "xui/API/", basePath + "assets/"})))
+	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{basePath + "xui/API/", basePath + "assets/", basePath + "xui/live"})))
 	assetsBasePath := basePath + "assets/"
 
 	store := cookie.NewStore(secret)
@@ -246,7 +246,7 @@ func (s *Server) startTask() {
 
 	// Refresh the online-user cache, and enforce per-client IP limits with it
 	// where the platform supports the firewall backend.
-	s.cron.AddJob("@every 2s", job.NewIpLimitJob())
+	s.cron.AddJob("@every 1s", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(job.NewIpLimitJob()))
 	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
 
 	// Check if xray needs to be restarted
@@ -400,6 +400,7 @@ func (s *Server) Start() (err error) {
 	}()
 
 	s.startTask()
+	service.StartUpdateWatch(s.ctx, func() bool { return answers(listen, port) })
 
 	isTgbotenabled, err := s.settingService.GetTgbotenabled()
 	if (err == nil) && (isTgbotenabled) {
@@ -408,6 +409,22 @@ func (s *Server) Start() (err error) {
 	}
 
 	return nil
+}
+
+// answers reports whether this panel's own web server serves pages.
+func answers(listen string, port int) bool {
+	if ip := net.ParseIP(listen); listen == "" || ip != nil && ip.IsUnspecified() {
+		listen = "127.0.0.1"
+	}
+	c := &http.Client{Timeout: 5 * time.Second,
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}, // itself
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Get("http://" + net.JoinHostPort(listen, strconv.Itoa(port)) + "/")
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode < 500
 }
 
 func (s *Server) Stop() error {

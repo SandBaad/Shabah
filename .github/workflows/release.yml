@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+      - dev
     tags:
       - "*.*.*"
     paths:
@@ -29,6 +30,10 @@ on:
       - 'shabah.service'
       - 'config/version'
 
+# main holds the stable versions (1.10.0), dev the test versions
+# (1.11.0-dev.1), which are published as prereleases: panels offer them only on
+# the Dev channel, and GitHub's "latest" stays the newest stable one.
+#
 # A push to main only builds artifacts, so a newer push makes the older build
 # pointless. Tag and release runs upload to the release and are never cancelled.
 concurrency:
@@ -42,21 +47,34 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      dev: ${{ steps.v.outputs.dev }}
+      notes: ${{ steps.v.outputs.notes }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
       - name: Decide whether this push is a new release
         id: v
         run: |
-          tag=""
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            v="$(tr -d ' \n\r' < config/version)"
-            if [ -n "$v" ] && ! git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null 2>&1; then
-              tag="$v"
+          tag=""; dev=false
+          v="$(tr -d ' \n\r' < config/version)"
+          case "$v" in *-dev.*) dev=true ;; esac
+          if [ "${{ github.event_name }}" = "push" ]; then
+            # each branch publishes only its own kind of version
+            if { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "$dev" = false ]; } ||
+               { [ "${{ github.ref }}" = "refs/heads/dev" ] && [ "$dev" = true ]; }; then
+              if [ -n "$v" ] && ! git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null 2>&1; then
+                tag="$v"
+              fi
             fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "New release tag: ${tag:-none}"
+          echo "dev=$dev" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<END_OF_NOTES"
+            awk -v v="## $v" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md | sed '/./,$!d'
+            echo "END_OF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+          echo "New release tag: ${tag:-none} (dev: $dev)"
 
   build:
     needs: version
@@ -214,7 +232,8 @@ jobs:
           file: x-ui-linux-${{ matrix.platform }}.tar.gz
           asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz
           overwrite: true
-          prerelease: false
+          prerelease: ${{ needs.version.outputs.dev == 'true' }}
+          body: ${{ needs.version.outputs.notes }}
 
       - name: Upload checksums to GH release
         uses: svenstaro/upload-release-action@v2
@@ -229,7 +248,8 @@ jobs:
           file: x-ui-linux-${{ matrix.platform }}.tar.gz.sha256
           asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz.sha256
           overwrite: true
-          prerelease: false
+          prerelease: ${{ needs.version.outputs.dev == 'true' }}
+          body: ${{ needs.version.outputs.notes }}
 
   # =================================
   #  Docker Image
@@ -285,7 +305,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=raw,value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.tag != '' }}
-            type=raw,value=latest,enable=${{ needs.version.outputs.tag != '' }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.tag != '' && needs.version.outputs.dev != 'true' }}
             type=pep440,pattern={{version}}
 
       # Still needed: the image's apk step runs on each target platform.

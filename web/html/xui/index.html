@@ -178,7 +178,7 @@
                         <div class="sb-kv"><span>{{ i18n "pages.index.hostname" }}</span><b class="sb-ltr">[[ status.hostInfo.hostname ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv4"><span>IPv4</span><b class="sb-ltr">[[ status.hostInfo.ipv4 ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv6"><span>IPv6</span><b class="sb-ltr">[[ status.hostInfo.ipv6 ]]</b></div>
-                        <div class="sb-kv"><span>{{ i18n "sb.panelVersion" }}</span><a class="sb-ltr" href="https://github.com/SandBaad/Shabah/releases" target="_blank" rel="noopener">v{{ .cur_ver }}</a></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.panelVersion" }}</span><button type="button" class="sb-btn is-bare" style="min-height: 28px" @click="openUpdates"><b class="sb-ltr" style="font-weight: 500">v{{ .cur_ver }}</b><svg class="sb-ic"><use href="#i-re"/></svg></button></div>
                     </div>
                     <div class="sb-sec" v-if="showAlert"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.noTls" }}</span></div></div>
                     <div class="sb-sec sb-foot" style="flex-flow: row wrap; justify-content: space-between; gap: 0 12px; padding-top: 8px">
@@ -502,6 +502,7 @@
             },
         },
         methods: {
+            openUpdates() { window.dispatchEvent(new Event('open-updates')); },
             wire: (a, b) => SbDraw.wire(a, b),
             infoOf(n) { try { return JSON.parse(n.info || '{}'); } catch (e) { return {}; } },
             roleName(r) { return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r || ''; },

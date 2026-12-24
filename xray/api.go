@@ -453,8 +453,9 @@ func (x *XrayAPI) GetUserOnlineIpList(email string) (map[string]int64, error) {
 type OnlineUserInfo struct {
 	Email string           `json:"email"`
 	IPs   map[string]int64 `json:"ips"`
-	// Active reports downlink since the traffic job last reset the core's
-	// counters: a zero says nothing about a user just after a reset.
+	// Bytes is the traffic since the traffic job last reset the core's counters.
+	Bytes int64 `json:"-"`
+	// Active: something was sent, received or opened since the last look.
 	Active bool `json:"-"`
 }
 
@@ -468,7 +469,8 @@ func userStatToOnlineUserInfo(user *statsService.UserStat) OnlineUserInfo {
 			info.IPs[entry.GetIp()] = entry.GetLastSeen()
 		}
 	}
-	info.Active = user.GetTraffic().GetDownlink() > 0
+	info.Bytes = user.GetTraffic().GetDownlink() + user.GetTraffic().GetUplink()
+	info.Active = info.Bytes > 0
 	return info
 }
 

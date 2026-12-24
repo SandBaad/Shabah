@@ -7,6 +7,7 @@ import (
 
 type IpLimitJob struct {
 	xrayService service.XrayService
+	runs        int
 }
 
 func NewIpLimitJob() *IpLimitJob {
@@ -19,5 +20,9 @@ func (j *IpLimitJob) Run() {
 		return
 	}
 
+	// who is online is looked up every second, the firewall every other one
+	if j.runs++; j.runs%2 != 0 {
+		return
+	}
 	service.ProcessIpLimitCron(j.xrayService.GetOnlineUsers())
 }

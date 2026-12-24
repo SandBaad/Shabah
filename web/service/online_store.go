@@ -22,13 +22,12 @@ var (
 
 	onlineActivityMu sync.Mutex
 	onlineLastActive = map[string]time.Time{}
+	onlineBytes      = map[string]int64{} // counters at the last look
 )
 
-// onlineActivityWindow is how long a connected client stays online after its
-// downlink was last seen. The core keeps a connection open long after a client
-// left, so an open connection alone is not enough; but the traffic job zeroes
-// the core's counters every 10 s, so the window has to outlast that interval or
-// every active client drops out on the refresh that follows a reset.
+// onlineActivityWindow is how long a connected client stays online after it was
+// last active. The core keeps a connection open long after a client left, so an
+// open connection alone is not enough.
 const onlineActivityWindow = 20 * time.Second
 
 type blockedKey struct {
@@ -67,7 +66,7 @@ func cloneOnlineUsers(users []xray.OnlineUserInfo) []xray.OnlineUserInfo {
 	result := make([]xray.OnlineUserInfo, len(users))
 	for i, u := range users {
 		result[i].Email = u.Email
-		result[i].Active = u.Active
+		result[i].Bytes, result[i].Active = u.Bytes, u.Active
 		result[i].IPs = make(map[string]int64, len(u.IPs))
 		for ip, ts := range u.IPs {
 			result[i].IPs[ip] = ts
@@ -78,8 +77,12 @@ func cloneOnlineUsers(users []xray.OnlineUserInfo) []xray.OnlineUserInfo {
 
 func SetOnlineUsersCache(users []xray.OnlineUserInfo) {
 	onlineUsersMu.Lock()
+	changed := !sameOnline(onlineUsers, users)
 	onlineUsers = cloneOnlineUsers(users)
 	onlineUsersMu.Unlock()
+	if changed {
+		live.announce()
+	}
 }
 
 func GetOnlineUsersCache() []xray.OnlineUserInfo {
@@ -91,6 +94,7 @@ func GetOnlineUsersCache() []xray.OnlineUserInfo {
 func ClearOnlineUsersCache() {
 	onlineActivityMu.Lock()
 	onlineLastActive = map[string]time.Time{}
+	onlineBytes = map[string]int64{}
 	onlineActivityMu.Unlock()
 	SetOnlineUsersCache(nil)
 }

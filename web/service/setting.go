@@ -81,6 +81,7 @@ var defaultValueMap = map[string]string{
 	"netCoreTarget":         "",
 	"netAttempt":            "0",
 	"netAutoUpdate":         "true",
+	"updateChannel":         "stable",
 	"tunnelPool":            "",
 	"tunnelEndpoint":        "",
 	"firewallManaged":       "",

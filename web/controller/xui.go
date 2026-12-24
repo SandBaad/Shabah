@@ -41,6 +41,8 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	a.xraySettingController = NewXraySettingController(g)
 	NewNodesController(g)
 	NewClientsController(g)
+	NewLiveController(g)
+	NewUpdateController(g)
 }
 
 func (a *XUIController) clients(c *gin.Context) {

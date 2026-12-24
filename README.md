@@ -78,6 +78,14 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh)
 ```
 
+### Stable and test versions
+
+`main` holds the stable versions (`1.10.0`). `dev` holds test versions (`1.11.0-dev.1`), published as prereleases. A panel offers only stable versions unless you choose the Dev channel in its update window. To install the newest test version on a server:
+
+```sh
+bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh) dev
+```
+
 ### Non-interactive Install
 
 On a fresh install, you can skip the questions and set the login info with environment variables. Any variable you leave out gets a random value.
@@ -246,6 +254,8 @@ docker build -t x-ui .
 - An advanced interface for inbound and outbound configuration
 - Clients page: one person, one quota and one subscription link for whichever inbounds you choose
 - Shows the config a client is using now, their devices, addresses and daily usage; a device or an address can be blocked
+- Online marks change by themselves, about a second after a client connects or leaves
+- Tells you when a new version is out and installs it on this panel, or on all connected servers too
 - Finds REALITY targets near the server or among known sites and fills in the related fields
 - Clients’ traffic cap and expiration date based on first use
 - Per-client IP limit that blocks connections beyond an allowed number of concurrent IPs (powered by nftables)

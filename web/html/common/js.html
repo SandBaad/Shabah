@@ -18,11 +18,11 @@
 <script src="{{ .base_path }}assets/ant-design-vue@1.7.8/antd.min.js"></script>
 <script src="{{ .base_path }}assets/axios/axios.min.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/qs/qs.min.js"></script>
-<script src="{{ .base_path }}assets/js/axios-init.js"></script>
+<script src="{{ .base_path }}assets/js/axios-init.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/js/util/common.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/js/util/date-util.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/js/util/utils.js?{{ .asset_ver }}"></script>
-<script src="{{ .base_path }}assets/js/langs.js"></script>
+<script src="{{ .base_path }}assets/js/langs.js?{{ .asset_ver }}"></script>
 <script src="{{ .base_path }}assets/js/panel.js?{{ .asset_ver }}"></script>
 <script>
     const a11yIconLabels = {
@@ -55,7 +55,7 @@
     });
 </script>
 <script>
-    const basePath = '{{ .base_path }}';
+    const basePath = '{{ .base_path }}', pagesVersion = '{{ .pages_ver }}';
     // The JSON editor is large, so its files come only when it is opened.
     let editorFiles = null;
     function loadEditor() {
@@ -89,7 +89,7 @@
         }
     }, true);
 </script>
-{{ if ne .title "pages.login.title" }}{{template "component/updateBar" .}}{{ end }}
+{{ if ne .title "pages.login.title" }}{{template "component/updateBar" .}}<script>leaveQuickly();</script>{{ end }}
     <script>
     // Calls back at once when somebody comes online or leaves. The connection is
     // dropped while the tab is hidden; without it pages still refresh by themselves.

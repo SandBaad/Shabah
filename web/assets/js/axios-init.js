@@ -16,7 +16,18 @@ axios.interceptors.request.use(
 );
 
 axios.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        // The browser may have kept this page from before an update. Asked for without
+        // its version, it always comes from the server. Once per version, and only while
+        // the page is opening, so nothing typed gets lost.
+        const now = response.headers && response.headers['x-pages'];
+        if (now && typeof pagesVersion === 'string' && pagesVersion && now !== pagesVersion && performance.now() < 15000) {
+            let tried = '';
+            try { tried = sessionStorage.getItem('pagesTried'); sessionStorage.setItem('pagesTried', now + location.pathname); } catch (e) { tried = now + location.pathname; }
+            if (tried !== now + location.pathname) { location.reload(); return new Promise(() => {}); }
+        }
+        return response;
+    },
     (error) => {
         if (error.response) {
             const statusCode = error.response.status;

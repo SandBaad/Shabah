@@ -10,6 +10,15 @@
             if (l.indexOf('fa') === 0) document.documentElement.classList.add('is-rtl');
         })();
     </script>
+    <script>
+        // the menu asks for pages by version, so the browser can keep them; nobody needs to see that
+        (function () {
+            var q = new URLSearchParams(location.search);
+            if (!q.has('v')) return;
+            q.delete('v');
+            history.replaceState(history.state, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);
+        })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="preload" as="script" href="{{ .base_path }}assets/vue/vue.min.js?{{ .asset_ver }}">
     <link rel="preload" as="script" href="{{ .base_path }}assets/ant-design-vue@1.7.8/antd.min.js">

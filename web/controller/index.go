@@ -49,7 +49,7 @@ func (a *IndexController) index(c *gin.Context) {
 		c.Redirect(http.StatusTemporaryRedirect, "xui/")
 		return
 	}
-	html(c, "login.html", "pages.login.title", nil)
+	ServePage(c, PageList[0])
 }
 
 func (a *IndexController) login(c *gin.Context) {

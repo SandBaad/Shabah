@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.14.0
+
+- A page for clients: whoever opens a subscription link in a browser sees their traffic, end date, QR code and the apps to install, in English or Persian. Apps still get the configs. Turn it off in Settings, Subscription.
+- Clash and Mihomo apps get a ready profile from the same subscription link.
+- Give the subscription a name, a support link and an announcement.
+- Subscriptions can be fetched through another server of your network, for when the main server is filtered. Off unless you choose a server in Settings, Subscription.
+- Notifications by e-mail through your own mail account, and new ones for Telegram: login, failed login, busy processor, full memory, Xray stopped, a server went offline, a client is about to run out or ran out. Nothing is sent until you set it up in Settings, Notifications.
+
 ## 1.13.0
 
 - Groups: put clients in groups, filter by group, see each group's traffic, rename or remove a group.

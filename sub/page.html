@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.title}}</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Vazirmatn; font-weight: 100 900; font-display: swap; src: url("{{.files}}/vazirmatn.woff2") format("woff2"); unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE80-FEFC; }
+@font-face { font-family: Geist; font-weight: 100 900; font-display: swap; src: url("{{.files}}/geist.woff2") format("woff2"); }
+:root { --bg: #fff; --panel: #f2f5fb; --line: #cdd6e2; --text: #0b1220; --mute: #54627a; --accent: #1550b8; --ok: #0b7350; --warn: #8a5a00; --bad: #c22f22; --on: #fff; color-scheme: light; }
+.dark { --bg: #0a0d14; --panel: #101620; --line: #263141; --text: #eef3fa; --mute: #98a5b5; --accent: #689df2; --ok: #58cfa0; --warn: #e2b35c; --bad: #ff6a55; --on: #0a0d14; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.7 Geist, Vazirmatn, system-ui, sans-serif; }
+button, a.b { font: inherit; color: inherit; }
+main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 18px; }
+h1 { margin: 0; font-size: 24px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; } h2 { margin: 0; font-size: 15px; font-weight: 600; }
+header p { margin: 2px 0 0; color: var(--mute); }
+.row { display: flex; gap: 8px; align-items: center; } .tools { flex: none; }
+.b { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 3px; background: transparent; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.b.main { background: var(--text); border-color: var(--text); color: var(--on); font-weight: 600; } .b.small { min-height: 40px; padding: 0 12px; font-size: 13px; }
+.b:hover { border-color: var(--accent); } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); border-radius: 3px; overflow-wrap: anywhere; white-space: pre-line; }
+.use { border-block: 1px solid var(--line); padding: 20px 0; }
+.use .big { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; } .use .big b { font-size: 40px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; } .use .big b small { font-size: 18px; color: var(--mute); margin-left: 6px; } .use .big span { color: var(--mute); }
+.bar { height: 6px; margin-top: 14px; border-radius: 3px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); } .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
+dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-bottom: 1px solid var(--line); } dl div { padding: 14px 0; min-width: 0; } dt { font-size: 13px; color: var(--mute); } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ok { color: var(--ok); } .warn-t { color: var(--warn); } .bad { color: var(--bad); }
+.tabs { display: flex; gap: 22px; margin: 22px 0 16px; border-bottom: 1px solid var(--line); } .tabs button { min-height: 44px; padding: 0 2px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mute); cursor: pointer; } .tabs button[aria-selected=true] { border-color: var(--text); color: var(--text); font-weight: 600; }
+.code { display: flex; gap: 20px; align-items: center; } .code canvas { width: 176px; height: 176px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 3px; flex: none; } .code > div { display: grid; gap: 10px; min-width: 0; flex: 1; } .code p { margin: 0; color: var(--mute); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .seg button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--mute); cursor: pointer; } .seg button[aria-pressed=true] { border-color: var(--text); color: var(--text); font-weight: 600; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; border-bottom: 1px solid var(--line); } .item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.hint { color: var(--mute); font-size: 13px; }
+dialog { width: min(92vw, 340px); padding: 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); } dialog::backdrop { background: rgba(4, 8, 14, .6); } dialog canvas { display: block; width: 100%; padding: 10px; background: #fff; border-radius: 3px; margin-bottom: 14px; } dialog h2 { margin-bottom: 12px; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+#said { position: fixed; inset-inline: 0; bottom: 28px; margin: auto; width: max-content; max-width: 90vw; padding: 10px 18px; border-radius: 3px; background: var(--text); color: var(--on); opacity: 0; pointer-events: none; transition: opacity .15s; } #said.on { opacity: 1; }
+bdi, .ltr { direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 560px) { dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .code { flex-direction: column; align-items: stretch; } .code canvas { align-self: center; width: 210px; height: 210px; } .use .big b { font-size: 34px; } }
+@media (prefers-reduced-motion: reduce) { #said { transition: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="said" role="status"></div>
+<dialog id="qr"><h2></h2><canvas width="600" height="600"></canvas><button type="button" class="b" style="width: 100%"></button></dialog>
+<script>{{.qr}}</script>
+<script>
+(function () {
+    const D = {{.data}}, $ = (s, r) => (r || document).querySelector(s), store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+    const W = {
+        fa: { of: 'از {n}', unlimited: 'بدون سقف', used: 'مصرف شده', left: 'باقی‌مانده', days: '{n} روز', hours: '{n} ساعت', time: 'زمان باقی‌مانده', ends: 'تاریخ پایان', never: 'بدون پایان', onUse: '{n} بعد از اولین اتصال', down: 'دانلود', up: 'آپلود', last: 'آخرین اتصال', none: 'هنوز وصل نشده', active: 'فعال', off: 'غیرفعال', over: 'زمان تمام شده', out: 'حجم تمام شده', soon: 'رو به اتمام',
+            sub: 'اشتراک', apps: 'برنامه‌ها', configs: 'کانفیگ‌ها', copy: 'کپی', copyLink: 'کپی لینک اشتراک', copied: 'کپی شد', scan: 'این کد را در برنامه‌ی VPN اسکن کنید، یا لینک را کپی و در برنامه وارد کنید.', keep: 'این لینک را به کسی ندهید. هر کس آن را داشته باشد از حجم شما استفاده می‌کند.', add: 'افزودن', appHint: 'اول برنامه را نصب کنید، بعد «افزودن» را بزنید. اگر باز نشد، لینک را کپی و در برنامه وارد کنید.', qr: 'کد QR', close: 'بستن', support: 'پشتیبانی', every: 'برنامه هر {n} ساعت خودش به‌روز می‌شود.', theme: 'روشن یا تیره', other: 'English' },
+        en: { of: 'of {n}', unlimited: 'No limit', used: 'Used', left: 'Left', days: '{n} days', hours: '{n} hours', time: 'Time left', ends: 'Ends on', never: 'Never', onUse: '{n} from first use', down: 'Downloaded', up: 'Uploaded', last: 'Last online', none: 'Not yet', active: 'Active', off: 'Switched off', over: 'Time is over', out: 'Traffic used up', soon: 'Ending soon',
+            sub: 'Subscription', apps: 'Apps', configs: 'Configs', copy: 'Copy', copyLink: 'Copy subscription link', copied: 'Copied', scan: 'Scan this code in your VPN app, or copy the link and paste it there.', keep: 'Keep this link to yourself. Whoever has it uses your traffic.', add: 'Add', appHint: 'Install the app first, then press Add. If nothing opens, copy the link and paste it in the app.', qr: 'QR code', close: 'Close', support: 'Support', every: 'The app updates by itself every {n} hours.', theme: 'Light or dark', other: 'فارسی' },
+    };
+    let lang = store.get('sub-lang') || (/^fa/i.test(navigator.language || '') || !navigator.language ? 'fa' : 'en'), dark = store.get('sub-dark') ? store.get('sub-dark') === '1' : matchMedia('(prefers-color-scheme: dark)').matches, tab = 'sub';
+    const ua = navigator.userAgent, own = /android/i.test(ua) ? 'Android' : /iphone|ipad|ipod/i.test(ua) || /mac/i.test(ua) && navigator.maxTouchPoints > 1 ? 'iOS' : /mac/i.test(ua) ? 'macOS' : /linux/i.test(ua) ? 'Linux' : 'Windows';
+    let os = own;
+    const E = encodeURIComponent, url = D.url, clash = url + '&format=clash', name = D.title || D.name;
+    const hiddify = ['Hiddify', 'hiddify://import/' + url + '#' + E(name)], happ = ['Happ', 'happ://add/' + url], tun = ['v2RayTun', 'v2raytun://import/' + url], box = ['V2Box', 'v2box://install-sub?url=' + E(url) + '&name=' + E(name)], street = ['Streisand', 'streisand://import/' + url + '#' + E(name)], cv = ['Clash Verge', 'clash://install-config?url=' + E(clash) + '&name=' + E(name)];
+    const APPS = {
+        Android: [['v2rayNG', 'v2rayng://install-sub?url=' + E(url) + '&name=' + E(name)], hiddify, happ, tun, box, ['Clash Meta', 'clash://install-config?url=' + E(clash) + '&name=' + E(name)]],
+        iOS: [street, ['Shadowrocket', 'shadowrocket://add/sub://' + btoa(unescape(E(url))).replace(/=+$/, '') + '?remark=' + E(name)], box, happ, tun, hiddify],
+        Windows: [hiddify, happ, cv], macOS: [hiddify, street, happ, cv], Linux: [hiddify, cv],
+    };
+    const el = (t, a, ...kids) => { const n = document.createElement(t); for (const k in a || {}) { if (k === 'text') n.textContent = a[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), a[k]); else if (a[k] !== null && a[k] !== undefined && a[k] !== false) n.setAttribute(k, a[k]); } n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false)); return n; };
+    const size = v => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (v >= 1024 && i < 4) { v /= 1024; i++; } return [i ? v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2).replace(/\.0+$/, '') : String(v), u[i]]; };
+    const ltr = v => '\u2066' + v + '\u2069', sz = v => ltr(size(v).join(' ')), say = t => { const s = $('#said'); s.textContent = t; s.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove('on'), 1600); };
+    const copy = async t => { try { await navigator.clipboard.writeText(t); } catch (e) { const a = el('textarea', { style: 'position:fixed;opacity:0' }); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } say(W[lang].copied); };
+    const code = (canvas, value) => new QRious({ element: canvas, size: 600, value, padding: null, background: '#ffffff', foreground: '#0b1220', level: value.length > 700 ? 'L' : 'M' });
+    function draw() {
+        const T = W[lang], now = Date.now(), used = D.up + D.down, span = ms => { const h = ms / 36e5; return h >= 48 ? T.days.replace('{n}', Math.floor(h / 24)) : T.hours.replace('{n}', Math.max(1, Math.round(h))); };
+        document.documentElement.lang = lang; document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'; document.documentElement.classList.toggle('dark', dark);
+        const over = D.expiry > 0 && D.expiry <= now, out = D.total > 0 && used >= D.total, share = D.total > 0 ? Math.min(1, used / D.total) : 0, soon = D.expiry > 0 && D.expiry - now < 3 * 864e5 || share > .9;
+        const state = !D.enable ? [T.off, 'bad'] : over ? [T.over, 'bad'] : out ? [T.out, 'bad'] : !D.active ? [T.off, 'bad'] : soon ? [T.soon, 'warn-t'] : [T.active, 'ok'];
+        const f = new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-nu-latn' : 'en-GB', { dateStyle: 'medium' }), ft = new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }), n = size(used), fact = (k, v, c) => el('div', {}, el('dt', { text: k }), el('dd', { text: v, class: c }));
+        const body = el('section', { role: 'tabpanel' });
+        if (tab === 'sub') { const c = el('canvas', { width: 600, height: 600, role: 'img', 'aria-label': T.qr }); code(c, url); body.append(el('div', { class: 'code' }, c, el('div', {}, el('p', { text: T.scan }), el('button', { type: 'button', class: 'b main', text: T.copyLink, onclick: () => copy(url) }), el('p', { class: 'hint', text: T.keep }), D.updates > 0 && el('p', { class: 'hint', text: T.every.replace('{n}', D.updates) })))); }
+        if (tab === 'apps') body.append(el('div', { class: 'seg' }, Object.keys(APPS).map(k => el('button', { type: 'button', 'aria-pressed': String(os === k), text: k, onclick: () => { os = k; draw(); } }))), el('p', { class: 'hint', text: T.appHint }), ...APPS[os].map(a => el('div', { class: 'item' }, el('span', { text: a[0] }), el('a', { class: 'b main small', href: a[1], text: T.add }))));
+        if (tab === 'configs') body.append(...D.links.map(l => el('div', { class: 'item' }, el('span', { text: l.name }), el('div', { class: 'row' }, el('button', { type: 'button', class: 'b small', text: 'QR', 'aria-label': T.qr + ' ' + l.name, onclick: () => { const d = $('#qr'); $('h2', d).textContent = l.name; $('button', d).textContent = T.close; code($('canvas', d), l.link); d.showModal(); } }), el('button', { type: 'button', class: 'b small', text: T.copy, 'aria-label': T.copy + ' ' + l.name, onclick: () => copy(l.link) })))));
+        const tabs = [['sub', T.sub], ['apps', T.apps]].concat(D.links.length ? [['configs', T.configs]] : []);
+        $('#app').replaceChildren(
+            el('header', {}, el('div', {}, el('h1', { text: D.title || D.name, dir: 'auto' }), el('p', {}, D.title ? el('bdi', { text: D.name + ' · ' }) : '', el('b', { class: state[1], text: state[0] }))),
+                el('div', { class: 'row tools' }, el('button', { type: 'button', class: 'b small', text: T.other, onclick: () => { lang = lang === 'fa' ? 'en' : 'fa'; store.set('sub-lang', lang); draw(); } }), el('button', { type: 'button', class: 'b small', text: dark ? '☀' : '☾', 'aria-label': T.theme, onclick: () => { dark = !dark; store.set('sub-dark', dark ? '1' : '0'); draw(); } }))),
+            D.announce ? el('p', { class: 'note', text: D.announce, dir: 'auto' }) : '',
+            el('section', { class: 'use' }, el('div', { class: 'big' }, el('b', { class: 'ltr' }, n[0], el('small', { text: n[1] })), el('span', { text: D.total > 0 ? T.of.replace('{n}', sz(D.total)) : T.used + ' · ' + T.unlimited })), D.total > 0 ? el('div', { class: 'bar ' + (share >= 1 ? 'bad' : share > .9 ? 'warn' : '') }, el('i', { style: 'width:' + 100 * share + '%' })) : ''),
+            el('dl', {}, D.total > 0 ? fact(T.left, sz(Math.max(0, D.total - used))) : '', fact(T.time, !D.expiry ? T.unlimited : D.expiry < 0 ? T.onUse.replace('{n}', span(-D.expiry)) : over ? T.over : span(D.expiry - now), over ? 'bad' : ''), D.expiry > 0 ? fact(T.ends, f.format(D.expiry)) : '', fact(T.down, sz(D.down)), fact(T.up, sz(D.up)), fact(T.last, D.lastOnline ? ft.format(D.lastOnline * 1000) : T.none)),
+            el('div', { class: 'tabs', role: 'tablist' }, tabs.map(t => el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), text: t[1], onclick: () => { tab = t[0]; draw(); } }))), body,
+            D.support ? el('p', { style: 'margin-top: 26px' }, el('a', { class: 'b', href: D.support, target: '_blank', rel: 'noopener noreferrer', text: T.support })) : '');
+    }
+    $('#qr button').addEventListener('click', () => $('#qr').close());
+    draw();
+})();
+</script>
+</body>
+</html>

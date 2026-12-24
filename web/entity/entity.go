@@ -57,6 +57,23 @@ type AllSetting struct {
 	SubJsonURI         string `json:"subJsonURI" form:"subJsonURI"`
 	SubJsonMux         string `json:"subJsonMux" form:"subJsonMux"`
 	SubJsonRules       string `json:"subJsonRules" form:"subJsonRules"`
+	SubPage            bool   `json:"subPage" form:"subPage"`
+	SmtpEnable         bool   `json:"smtpEnable" form:"smtpEnable"`
+	SmtpHost           string `json:"smtpHost" form:"smtpHost"`
+	SmtpPort           int    `json:"smtpPort" form:"smtpPort"`
+	SmtpUser           string `json:"smtpUser" form:"smtpUser"`
+	SmtpPass           string `json:"smtpPass" form:"smtpPass"`
+	SmtpFrom           string `json:"smtpFrom" form:"smtpFrom"`
+	SmtpName           string `json:"smtpName" form:"smtpName"`
+	SmtpTo             string `json:"smtpTo" form:"smtpTo"`
+	SmtpSecurity       string `json:"smtpSecurity" form:"smtpSecurity"`
+	SmtpEvents         string `json:"smtpEvents" form:"smtpEvents"`
+	TgEvents           string `json:"tgEvents" form:"tgEvents"`
+	NotifyCpu          int    `json:"notifyCpu" form:"notifyCpu"`
+	NotifyMemory       int    `json:"notifyMemory" form:"notifyMemory"`
+	SubTitle           string `json:"subTitle" form:"subTitle"`
+	SubSupport         string `json:"subSupport" form:"subSupport"`
+	SubAnnounce        string `json:"subAnnounce" form:"subAnnounce"`
 	GlobalReset        string `json:"globalReset" form:"globalReset"`
 	IpBlockAfterRemove bool   `json:"ipBlockAfterRemove" form:"ipBlockAfterRemove"`
 }

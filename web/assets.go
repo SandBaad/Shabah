@@ -156,3 +156,6 @@ func brotliBytes(data []byte) []byte {
 	}
 	return buf.Bytes()
 }
+
+// Asset returns a file of the panel's own assets, for the subscription page.
+func Asset(name string) ([]byte, error) { return fs.ReadFile(assetsFileSystem(), name) }

@@ -577,6 +577,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"relays":   firstRelays(relays.Status(), 100),
 			"tunnels":  tunnels.Status(),
 			"update":   updater.report(),
+			"ports":    ownPorts(),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse

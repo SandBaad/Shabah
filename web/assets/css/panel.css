@@ -559,3 +559,12 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 /* users come in through another server */
 .sb-via { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 1px 8px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); font-size: 12px; line-height: 1.7; color: var(--sb-mute); }
 .sb-via svg { width: 13px; height: 13px; flex: none; } .sb-via.is-up { border-color: var(--sb-ok); color: var(--sb-ok); } .sb-via.is-down { border-color: var(--sb-bad); color: var(--sb-bad); }
+
+/* which events are reported, and where */
+#app .sb-set .set-row.is-full { grid-column: 1 / -1; }
+.nt-table { width: 100%; max-width: 620px; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+.nt-table :is(th, td) { padding: 0 8px; height: 40px; border-bottom: 1px solid var(--sb-line); text-align: center; font-weight: 400; }
+.nt-table :is(th, td):first-child { text-align: start; padding-inline-start: 0; }
+.nt-table thead th { color: var(--sb-mute); font-size: 12px; }
+.nt-table tbody th { font-weight: 500; }
+.nt-table :is(td, thead th:not(:first-child)) { width: 26%; }

@@ -104,7 +104,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 
 	s.sub = NewSUBController(
 		g, LinksPath, JsonPath, Encrypt, ShowInfo, RemarkModel, SubUpdates,
-		SubJsonMux, SubJsonRules)
+		SubJsonMux, SubJsonRules, loadLook(&s.settingService))
 
 	return engine, nil
 }

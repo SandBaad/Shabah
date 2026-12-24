@@ -16,7 +16,7 @@
                     </div>
                 </div>
                 <div v-if="confAlerts.length" class="sb-bar-note"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "secAlertConf" }}<template v-for="a in confAlerts"><br>[[ a ]]</template></span></div></div>
-                <a-tabs default-active-key="1" :animated="false">
+                <a-tabs v-model="tab" :animated="false">
                             <a-tab-pane key="1" tab='{{ i18n "pages.settings.panelConfig"}}'>
                                 <a-list item-layout="horizontal">
                                     <a-list-item>
@@ -186,6 +186,25 @@
                                     <setting-list-item type="switch" title='{{ i18n "pages.settings.subEnable"}}'
                                         desc='{{ i18n "pages.settings.subEnableDesc"}}'
                                         v-model="allSetting.subEnable"></setting-list-item>
+                                    <setting-list-item type="switch" title='{{ i18n "sb.subPage" }}' desc='{{ i18n "sb.subPageDesc" }}'
+                                        v-model="allSetting.subPage"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.subTitle" }}' desc='{{ i18n "sb.subTitleDesc" }}'
+                                        v-model="allSetting.subTitle"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.subSupport" }}' desc='{{ i18n "sb.subSupportDesc" }}'
+                                        v-model="allSetting.subSupport" placeholder="https://t.me/…"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.subAnnounce" }}' desc='{{ i18n "sb.subAnnounceDesc" }}'
+                                        v-model="allSetting.subAnnounce"></setting-list-item>
+                                    <a-list-item v-if="via.servers.length" class="set-row">
+                                        <a-row>
+                                            <a-col :lg="24" :xl="12"><a-list-item-meta title='{{ i18n "sb.subVia" }}' description='{{ i18n "sb.subViaDesc" }}'></a-list-item-meta></a-col>
+                                            <a-col :lg="24" :xl="12">
+                                                <a-select :value="via.node" @change="setVia" :loading="viaBusy" :disabled="viaBusy" style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
+                                                    <a-select-option :value="0">{{ i18n "sb.subViaSelf" }}</a-select-option>
+                                                    <a-select-option v-for="s in via.servers" :key="s.id" :value="s.id">[[ s.name ]]</a-select-option>
+                                                </a-select>
+                                            </a-col>
+                                        </a-row>
+                                    </a-list-item>
                                     <setting-list-item type="switch" title='{{ i18n "pages.settings.subEncrypt"}}'
                                         desc='{{ i18n "pages.settings.subEncryptDesc"}}'
                                         v-model="allSetting.subEncrypt"></setting-list-item>
@@ -342,6 +361,75 @@
                                             </a-collapse-panel>
                                         </a-collapse>
                                     </a-list-item>
+                                </a-list>
+                            </a-tab-pane>
+                            <a-tab-pane key="7" tab='{{ i18n "sb.notifyTab" }}'>
+                                <a-list item-layout="horizontal">
+                                    <a-list-item class="set-row is-full">
+                                        <div style="width: 100%">
+                                            <a-list-item-meta title='{{ i18n "sb.notifyWhat" }}' description='{{ i18n "sb.notifyWhatDesc" }}'></a-list-item-meta>
+                                            <table class="nt-table">
+                                                <thead><tr><th scope="col">{{ i18n "sb.notifyEvent" }}</th><th scope="col">{{ i18n "sb.notifyMail" }}</th><th scope="col">Telegram</th></tr></thead>
+                                                <tbody><tr v-for="e in events" :key="e.id"><th scope="row">[[ e.name ]]</th>
+                                                    <td><a-checkbox :checked="hasEvent('smtpEvents', e.id)" @change="setEvent('smtpEvents', e.id, $event.target.checked)" :aria-label="e.name + ', {{ i18n "sb.notifyMail" }}'"></a-checkbox></td>
+                                                    <td><a-checkbox v-if="!e.own" :checked="hasEvent('tgEvents', e.id)" @change="setEvent('tgEvents', e.id, $event.target.checked)" :aria-label="e.name + ', Telegram'"></a-checkbox><a v-else href="#" @click.prevent="tab = '3'">{{ i18n "sb.notifyOwn" }}</a></td></tr></tbody>
+                                            </table>
+                                        </div>
+                                    </a-list-item>
+                                    <a-list-item class="set-row">
+                                        <a-row>
+                                            <a-col :lg="24" :xl="12"><a-list-item-meta title='{{ i18n "sb.notifyLang" }}' description='{{ i18n "sb.notifyLangDesc" }}'></a-list-item-meta></a-col>
+                                            <a-col :lg="24" :xl="12">
+                                                <a-select v-model="allSetting.tgLang" style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
+                                                    <a-select-option v-for="l in supportLangs" :key="l.value" :value="l.value"><span :lang="l.value">[[ l.name ]]</span></a-select-option>
+                                                </a-select>
+                                            </a-col>
+                                        </a-row>
+                                    </a-list-item>
+                                    <setting-list-item type="number" title='{{ i18n "sb.notifyCpu" }}' desc='{{ i18n "sb.notifyCpuDesc" }}'
+                                        v-model="allSetting.notifyCpu" :min="1" :max="100"></setting-list-item>
+                                    <setting-list-item type="number" title='{{ i18n "sb.notifyMemory" }}' desc='{{ i18n "sb.notifyMemoryDesc" }}'
+                                        v-model="allSetting.notifyMemory" :min="1" :max="100"></setting-list-item>
+                                    <setting-list-item type="switch" title='{{ i18n "sb.smtpEnable" }}' desc='{{ i18n "sb.smtpEnableDesc" }}'
+                                        v-model="allSetting.smtpEnable"></setting-list-item>
+                                    <template v-if="allSetting.smtpEnable">
+                                    <setting-list-item type="text" title='{{ i18n "sb.smtpHost" }}' desc='{{ i18n "sb.smtpHostDesc" }}'
+                                        v-model="allSetting.smtpHost" placeholder="smtp.gmail.com"></setting-list-item>
+                                    <setting-list-item type="number" title='{{ i18n "sb.smtpPort" }}' desc='{{ i18n "sb.smtpPortDesc" }}'
+                                        v-model="allSetting.smtpPort" :min="1" :max="65535"></setting-list-item>
+                                    <a-list-item class="set-row">
+                                        <a-row>
+                                            <a-col :lg="24" :xl="12"><a-list-item-meta title='{{ i18n "sb.smtpSecurity" }}' description='{{ i18n "sb.smtpSecurityDesc" }}'></a-list-item-meta></a-col>
+                                            <a-col :lg="24" :xl="12">
+                                                <a-select :value="allSetting.smtpSecurity" @change="setSecurity" style="width: 100%" :dropdown-class-name="themeSwitcher.currentTheme">
+                                                    <a-select-option value="starttls">STARTTLS (587)</a-select-option>
+                                                    <a-select-option value="tls">TLS (465)</a-select-option>
+                                                    <a-select-option value="none">{{ i18n "sb.smtpNone" }}</a-select-option>
+                                                </a-select>
+                                            </a-col>
+                                        </a-row>
+                                    </a-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.smtpUser" }}' desc='{{ i18n "sb.smtpUserDesc" }}'
+                                        v-model="allSetting.smtpUser"></setting-list-item>
+                                    <a-list-item class="set-row">
+                                        <a-row>
+                                            <a-col :lg="24" :xl="12"><a-list-item-meta title='{{ i18n "password" }}' description='{{ i18n "sb.smtpPassDesc" }}'></a-list-item-meta></a-col>
+                                            <a-col :lg="24" :xl="12"><a-input type="password" autocomplete="new-password" v-model="allSetting.smtpPass"></a-input></a-col>
+                                        </a-row>
+                                    </a-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.smtpFrom" }}' desc='{{ i18n "sb.smtpFromDesc" }}'
+                                        v-model="allSetting.smtpFrom"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.smtpName" }}' desc='{{ i18n "sb.smtpNameDesc" }}'
+                                        v-model="allSetting.smtpName" placeholder="Shabah"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "sb.smtpTo" }}' desc='{{ i18n "sb.smtpToDesc" }}'
+                                        v-model="allSetting.smtpTo"></setting-list-item>
+                                    <a-list-item class="set-row">
+                                        <a-row>
+                                            <a-col :lg="24" :xl="12"><a-list-item-meta title='{{ i18n "sb.testMail" }}' description='{{ i18n "sb.testMailDesc" }}'></a-list-item-meta></a-col>
+                                            <a-col :lg="24" :xl="12"><button type="button" class="sb-btn" :disabled="mailBusy" @click="testMail">{{ i18n "sb.testMailButton" }}</button></a-col>
+                                        </a-row>
+                                    </a-list-item>
+                                    </template>
                                 </a-list>
                             </a-tab-pane>
                             <a-tab-pane key="6" tab='{{ i18n "pages.settings.security.tab" }}' :force-render="true">
@@ -528,6 +616,14 @@
                 guard: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardSaved: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardBusy: false,
+                tab: '1',
+                via: { node: 0, servers: [] }, viaBusy: false, mailBusy: false,
+                events: [
+                    { id: 'login', name: '{{ i18n "sb.evLogin" }}', own: true }, { id: 'loginFail', name: '{{ i18n "sb.evLoginFail" }}', own: true },
+                    { id: 'cpu', name: '{{ i18n "sb.evCpu" }}', own: true }, { id: 'memory', name: '{{ i18n "sb.evMemory" }}' },
+                    { id: 'xrayDown', name: '{{ i18n "sb.evXray" }}' }, { id: 'nodeDown', name: '{{ i18n "sb.evNode" }}' },
+                    { id: 'clientSoon', name: '{{ i18n "sb.evSoon" }}' }, { id: 'clientOver', name: '{{ i18n "sb.evOver" }}' },
+                ],
                 pk: { usable: false, style: 'passkey-first', list: [] },
                 pkName: '',
                 pkBusy: false,
@@ -600,6 +696,38 @@
                 }
             },
             methods: {
+                hasEvent(list, id) { return (this.allSetting[list] || '').split(',').includes(id); },
+                setEvent(list, id, on) {
+                    const l = (this.allSetting[list] || '').split(',').filter(e => e && e !== id);
+                    this.allSetting[list] = this.events.map(e => e.id).filter(e => l.includes(e) || on && e === id).join(',');
+                },
+                setSecurity(v) {
+                    const usual = { starttls: 587, tls: 465, none: 25 }, s = this.allSetting;
+                    if (Object.values(usual).includes(+s.smtpPort)) s.smtpPort = usual[v];
+                    s.smtpSecurity = v;
+                },
+                async testMail() {
+                    this.mailBusy = true;
+                    const s = this.allSetting, form = {};
+                    ['Host', 'Port', 'User', 'Pass', 'From', 'Name', 'To', 'Security'].forEach(k => form['smtp' + k] = s['smtp' + k]);
+                    await HttpUtil.post('/xui/setting/testMail', form);
+                    this.mailBusy = false;
+                },
+                async loadVia() {
+                    const msg = await HttpUtil.post('/xui/setting/subVia');
+                    if (msg.success && msg.obj) this.via = msg.obj;
+                },
+                async setVia(node) {
+                    this.viaBusy = true;
+                    const msg = await HttpUtil.post('/xui/setting/subVia', { node });
+                    this.viaBusy = false;
+                    if (!msg.success) return;
+                    this.via = msg.obj;
+                    // the page keeps what is not saved yet; only the address changed
+                    const now = await HttpUtil.post('/xui/setting/all');
+                    if (now.success) for (const s of [this.allSetting, this.oldAllSetting]) { s.subURI = now.obj.subURI; s.subJsonURI = now.obj.subJsonURI; }
+                    this.$message.success('{{ i18n "sb.subViaDone" }}');
+                },
                 async loadPasskeys() {
                     const msg = await HttpUtil.post('/xui/setting/security/passkeys');
                     if (msg.success && msg.obj) this.pk = msg.obj;
@@ -929,6 +1057,7 @@
                 await this.getAllSetting();
                 this.loadSecurity();
                 this.loadPasskeys();
+                this.loadVia();
                 while (true) {
                     await PromiseUtil.sleep(1000);
                     this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);

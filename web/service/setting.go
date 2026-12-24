@@ -61,6 +61,24 @@ var defaultValueMap = map[string]string{
 	"subJsonURI":            "",
 	"subJsonMux":            "",
 	"subJsonRules":          "",
+	"subPage":               "true",
+	"subViaRelay":           "0",
+	"smtpEnable":            "false",
+	"smtpHost":              "",
+	"smtpPort":              "587",
+	"smtpUser":              "",
+	"smtpPass":              "",
+	"smtpFrom":              "",
+	"smtpName":              "",
+	"smtpTo":                "",
+	"smtpSecurity":          "starttls",
+	"smtpEvents":            "loginFail,xrayDown,nodeDown",
+	"tgEvents":              "",
+	"notifyCpu":             "90",
+	"notifyMemory":          "90",
+	"subTitle":              "",
+	"subSupport":            "",
+	"subAnnounce":           "",
 	"globalReset":           "",
 	"globalResetLast":       "0",
 	"warp":                  "",
@@ -582,6 +600,7 @@ func (s *SettingService) GetDefaultSettings(host string) (interface{}, error) {
 		"defaultKey":         func() (interface{}, error) { return s.GetKeyFile() },
 		"tgBotEnable":        func() (interface{}, error) { return s.GetTgbotenabled() },
 		"subEnable":          func() (interface{}, error) { return s.GetSubEnable() },
+		"subPage":            func() (interface{}, error) { return s.getBool("subPage") },
 		"subURI":             func() (interface{}, error) { return s.GetSubURI() },
 		"subJsonURI":         func() (interface{}, error) { return s.GetSubJsonURI() },
 		"remarkModel":        func() (interface{}, error) { return s.GetRemarkModel() },
@@ -639,6 +658,11 @@ func (s *SettingService) SetSubPort(port int) error {
 	return s.setInt("subPort", port)
 }
 
+func (s *SettingService) GetSubPage() (bool, error)       { return s.getBool("subPage") }
+func (s *SettingService) GetSubTitle() (string, error)    { return s.getString("subTitle") }
+func (s *SettingService) GetSubSupport() (string, error)  { return s.getString("subSupport") }
+func (s *SettingService) GetSubAnnounce() (string, error) { return s.getString("subAnnounce") }
+
 // publicSubPort is the port subscriptions are served on, or 0 when they are off
 // or only for a proxy on this server.
 func (s *SettingService) publicSubPort() int {
@@ -656,7 +680,7 @@ func (s *SettingService) publicSubPort() int {
 // SubFingerprint changes when the subscription server has to start again.
 func (s *SettingService) SubFingerprint() string {
 	out := ""
-	for _, k := range []string{"subEnable", "subListen", "subPort", "subPath", "subJsonPath", "subDomain", "subCertFile", "subKeyFile", "subUpdates", "subEncrypt", "subShowInfo", "subJsonMux", "subJsonRules", "remarkModel"} {
+	for _, k := range []string{"subEnable", "subListen", "subPort", "subPath", "subJsonPath", "subDomain", "subCertFile", "subKeyFile", "subUpdates", "subEncrypt", "subShowInfo", "subJsonMux", "subJsonRules", "remarkModel", "subPage", "subTitle", "subSupport", "subAnnounce", "subURI"} {
 		v, _ := s.getString(k)
 		out += k + "=" + v + "\n"
 	}

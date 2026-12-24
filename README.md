@@ -262,7 +262,9 @@ docker build -t x-ui .
 - Displays online clients, traffic statistics, and system status monitoring
 - Deep database search
 - Displays depleted clients with expired dates or exceeded traffic cap
-- Subscription service with (multi)link
+- Subscription service with (multi)link, a page for clients, Clash/Mihomo profiles, and delivery through another server
+- Client groups, sorting and changes for many clients at once
+- Notifications by e-mail and Telegram
 - Importing and exporting databases
 - One-Click SSL certificate application and automatic renewal
 - HTTPS for secure access to the web panel and subscription service (self-provided domain + SSL certificate)

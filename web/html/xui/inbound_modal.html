@@ -184,7 +184,10 @@
                 if (n === 'grpc' && !st.grpc.serviceName) st.grpc.serviceName = SmartGen.service();
             },
             'inModal.inbound.stream.security'(v) {
-                if (v === 'reality' && inModal.visible && !inModal.inbound.stream.reality.privateKey) this.getNewX25519Cert();
+                if (v !== 'reality' || !inModal.visible) return;
+                const r = inModal.inbound.stream.reality;
+                if (!r.privateKey) this.getNewX25519Cert();
+                if (!this.isEdit && ['', '/'].includes(r.settings.spiderX)) r.settings.spiderX = SmartGen.spider();
             },
         },
         methods: {

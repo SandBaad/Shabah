@@ -35,7 +35,7 @@
         <a-switch v-model="inbound.settings.noKernelTun"></a-switch>
     </a-form-item>
 </a-form>
-    <p v-if="!isEdit" class="sb-gd sb-form-note">{{ i18n "sb.clientsLater" }}</p>
+    <p v-if="!isEdit" class="sb-gd sb-form-note pe-note">{{ i18n "sb.clientsLater" }}</p>
     <a-collapse v-else>
     <a-collapse-panel :header="'{{ i18n "pages.client.clientCount"}} : ' + inbound.settings.peers.length">
         <table width="100%">

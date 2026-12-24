@@ -1684,7 +1684,7 @@ textarea.ant-input {
 
 .tm-page-head,
 #content-layout .ant-layout-content > * {
-    animation: tm-rise 0.5s cubic-bezier(.2, .8, .2, 1) both;
+    animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

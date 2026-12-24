@@ -18,7 +18,7 @@
         <a-input-number v-model.number="inbound.settings.mtu" :min="0" :max="65535" placeholder="1280-65535"></a-input-number>
     </a-form-item>
 </a-form>
-    <p v-if="!isEdit" class="sb-gd sb-form-note">{{ i18n "sb.clientsLater" }}</p>
+    <p v-if="!isEdit" class="sb-gd sb-form-note pe-note">{{ i18n "sb.clientsLater" }}</p>
     <a-collapse v-else>
     <a-collapse-panel :header="'{{ i18n "pages.client.clientCount"}} : ' + inbound.settings.masques.length">
         <table width="100%">

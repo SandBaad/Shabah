@@ -55,7 +55,7 @@ const SmartGen = {
     },
     // gRPC service names are package.Service
     service() {
-        return `${this.pick(['cloud', 'app', 'edge', 'core'])}.${this.pick(['sync', 'media', 'metrics', 'account', 'search'])}.v${1 + this.int(3)}.${this.pick(['Sync', 'Stream', 'Event', 'Session', 'Index'])}Service${this.token(8)}`;
+        return `${this.pick(['cloud', 'app', 'edge', 'core'])}.${this.pick(['a', 'n', 's', 't'])}${this.token(9)}.${this.pick(['sync', 'media', 'metrics', 'account', 'search'])}.v${1 + this.int(3)}.${this.pick(['Sync', 'Stream', 'Event', 'Session', 'Index'])}Service`;
     },
     // short ids of different, long lengths and never an empty one, which
     // would let in clients that do not know any

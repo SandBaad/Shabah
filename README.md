@@ -244,6 +244,9 @@ docker build -t x-ui .
 - Support auto generate Cloudflare WARP using Wireguard outbound
 - An interactive JSON interface for Xray template configuration
 - An advanced interface for inbound and outbound configuration
+- Clients page: one person, one quota and one subscription link for whichever inbounds you choose
+- Shows the config a client is using now, their devices, addresses and daily usage; a device or an address can be blocked
+- Finds REALITY targets near the server or among known sites and fills in the related fields
 - Clients’ traffic cap and expiration date based on first use
 - Per-client IP limit that blocks connections beyond an allowed number of concurrent IPs (powered by nftables)
 - Displays online clients, traffic statistics, and system status monitoring

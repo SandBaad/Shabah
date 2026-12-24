@@ -4,7 +4,7 @@
         <a-input-number v-model.number="inbound.settings.version" :min="2" :max="2" disabled></a-input-number>
     </a-form-item>
 </a-form>
-    <p v-if="!isEdit" class="sb-gd sb-form-note">{{ i18n "sb.clientsLater" }}</p>
+    <p v-if="!isEdit" class="sb-gd sb-form-note pe-note">{{ i18n "sb.clientsLater" }}</p>
     <a-collapse v-else>
     <a-collapse-panel :header="'{{ i18n "pages.client.clientCount"}} : ' + inbound.settings.hysterias.length">
         <table width="100%">

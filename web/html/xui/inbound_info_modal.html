@@ -9,7 +9,7 @@
         <div class="sb-btns"><button type="button" class="sb-btn is-main" @click="copy(infoModal.links.map(l => l.link).join('\n'))"><svg class="sb-ic"><use href="#i-copy"/></svg>{{ i18n "sb.copyLink" }}</button><button type="button" class="sb-btn" @click="qr"><svg class="sb-ic"><use href="#i-qr"/></svg>{{ i18n "qrCode" }}</button></div>
     </div>
 </a-modal>
-<style>.if-group { padding: 14px 0; border-bottom: 1px solid var(--sb-line); } .if-group:first-child { padding-top: 0; } .if-group:last-child { border-bottom: 0; } .if-group h2 { margin-bottom: 8px !important; }</style>
+<style>.if-group { padding: 14px 0; border-bottom: 1px solid var(--sb-line); } .if-group:first-child { padding-top: 0; } .if-group:last-child { border-bottom: 0; } .if-group h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--sb-text); }</style>
 <script>
     const infoModal = {
         visible: false, name: '', groups: [], links: [], dbInbound: null,
@@ -23,8 +23,8 @@
             this.groups = [{ name: '{{ i18n "pages.inbounds.details" }}', rows: rows(['{{ i18n "protocol" }}', app.kindOf(own)], ['{{ i18n "address" }}', shown.address], ['{{ i18n "pages.inbounds.port" }}', String(shown.port) + (own.extraPorts ? ', ' + own.extraPorts : '')],
                 ['{{ i18n "usage" }}', sizeFormat(own.up + own.down) + (own.total > 0 ? ' / ' + sizeFormat(own.total) : '')], ['{{ i18n "pages.inbounds.expireDate" }}', own.expiryTime > 0 ? DateUtil.formatMillis(own.expiryTime) : '{{ i18n "sb.never" }}']) }];
             if (streamed) {
-                const path = inb.isGrpc ? inb.serviceName : inb.path, ssl = st.isReality || st.isTls;
-                this.groups.push({ name: '{{ i18n "transmission" }}', rows: rows(['{{ i18n "host" }}', inb.host], [inb.isGrpc ? 'serviceName' : '{{ i18n "path" }}', path === '/' ? '/' : short(path), path], inb.isXHTTP && ['Mode', st.xhttp.mode], ['{{ i18n "security" }}', st.security && st.security !== 'none' ? st.security : '{{ i18n "none" }}'], ssl && ['SNI', st.isReality ? st.reality.serverNames : inb.serverName, st.isReality ? st.reality.serverNames : inb.serverName], st.isReality && ['Target', st.reality.dest, st.reality.dest], st.isReality && ['{{ i18n "pages.inbounds.stream.reality.publicKey" }}', short(st.reality.settings.publicKey), st.reality.settings.publicKey], ['{{ i18n "encryption" }}', own.isSS ? set.method : set.encryption && set.encryption !== 'none' ? short(set.encryption) : '']) });
+                const path = inb.isTcp && st.tcp.type !== 'http' ? '' : inb.isGrpc ? inb.serviceName : inb.path, ssl = st.isReality || st.isTls;
+                this.groups.push({ name: '{{ i18n "transmission" }}', rows: rows(['{{ i18n "host" }}', inb.host], [inb.isGrpc ? 'serviceName' : '{{ i18n "path" }}', path === '/' ? '/' : short(path), path === '/' ? '' : path], inb.isXHTTP && ['Mode', st.xhttp.mode], ['{{ i18n "security" }}', st.security && st.security !== 'none' ? st.security : '{{ i18n "none" }}'], ssl && ['SNI', st.isReality ? st.reality.serverNames : inb.serverName, st.isReality ? st.reality.serverNames : inb.serverName], st.isReality && ['Target', st.reality.dest, st.reality.dest], st.isReality && ['{{ i18n "pages.inbounds.stream.reality.publicKey" }}', short(st.reality.settings.publicKey), st.reality.settings.publicKey], ['{{ i18n "encryption" }}', own.isSS ? set.method : set.encryption && set.encryption !== 'none' ? short(set.encryption) : '']) });
             }
             if (own.isWireguard) this.groups.push({ name: 'WireGuard', rows: rows(['{{ i18n "pages.xray.wireguard.publicKey" }}', short(set.pubKey), set.pubKey], ['MTU', set.mtu]) });
             if (own.protocol === Protocols.DOKODEMO) this.groups.push({ name: '{{ i18n "sb.moreDetails" }}', rows: rows(['{{ i18n "pages.inbounds.targetAddress" }}', set.address], ['{{ i18n "pages.inbounds.destinationPort" }}', set.port], ['{{ i18n "network" }}', set.network], ['Follow redirect', set.followRedirect]) });

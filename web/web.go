@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/tls"
 	"embed"
+	"encoding/hex"
 	"html/template"
 	"io"
 	"io/fs"
@@ -122,6 +125,14 @@ func (s *Server) getHtmlTemplate(funcMap template.FuncMap) (*template.Template, 
 	return t, nil
 }
 
+// assetVersion changes with every release, so browsers fetch new files, but
+// tells a stranger on the login page nothing about which release is running.
+func assetVersion(secret []byte, version string) string {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte("assets " + version))
+	return hex.EncodeToString(mac.Sum(nil)[:6])
+}
+
 func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
@@ -171,14 +182,16 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		sessionOptions.MaxAge = sessionMaxAge * 60
 	}
 	store.Options(sessionOptions)
-	engine.Use(sessions.Sessions("shabah", store))
+	engine.Use(sessions.Sessions("session", store))
 	engine.Use(middleware.SameOriginGuard(basePath))
 	iplimitSupported := "true"
 	if !s.ipLimitFw.Supported() {
 		iplimitSupported = "false"
 	}
+	assetVer := assetVersion(secret, config.GetVersion())
 	engine.Use(func(c *gin.Context) {
 		c.Set("base_path", basePath)
+		c.Set("asset_ver", assetVer)
 		c.Set("iplimitSupported", iplimitSupported)
 	})
 	engine.Use(func(c *gin.Context) {

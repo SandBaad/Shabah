@@ -77,7 +77,7 @@ func serveAssets(c *gin.Context) {
 		contentType = http.DetectContentType(data)
 	}
 
-	// Assets are versioned through the ?cur_ver query param, so a coarse
+	// Assets are versioned through the ?asset_ver query param, so a coarse
 	// Last-Modified based conditional request is enough to enable 304s.
 	c.Header("Last-Modified", startTime.UTC().Format(http.TimeFormat))
 	if ims := c.GetHeader("If-Modified-Since"); ims != "" {

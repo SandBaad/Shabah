@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Shabah: the flight-deck look.
+   The flight-deck look.
    One surface, hairlines, 3px corners, colour only where it means something.
    Loaded last; theme.css below it still dresses the Ant components.
    ========================================================================== */
@@ -511,9 +511,6 @@ html.is-rtl .api-row :is(b, small) { text-align: right; }
 html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 
 /* ---------- login: both marks in the middle ---------- */
-#app .sb-login-form > .sb-brand { justify-content: center; }
-.sb-login-form > .sb-brand svg { width: 24px; height: 36px; flex: none; }
-.light .sb-login-form > .sb-brand .body { stroke-width: 2; }
 .sb-login-phone { margin-inline: auto; }
 @media (max-width: 768px) { .sb-login-phone { width: 88px; } .sb-login-in .sb-state-t { align-items: center; text-align: center; } }
 

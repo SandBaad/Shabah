@@ -727,7 +727,7 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 			if err1 == nil {
 				logger.Debug("Client deleted by api:", email)
 				blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
-				needRestart = false
+				needRestart = !cutOff(onlineIPs, portsOf(oldInbound))
 			} else {
 				if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", email)) {
 					logger.Debug("User is already deleted. Nothing to do more...")
@@ -871,16 +871,18 @@ func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId strin
 	}
 	needRestart := false
 	if len(oldEmail) > 0 {
+		var onlineIPs []string
 		s.xrayApi.Init(p.GetAPIAddr())
 		if oldClients[clientIndex].Enable {
-			var onlineIPs []string
-			if !clients[0].Enable {
+			if !clients[0].Enable || !sameSecrets(&oldClients[clientIndex], &clients[0]) {
 				onlineIPs = s.collectClientOnlineIPs(oldEmail)
 			}
 			err1 := s.xrayApi.RemoveUser(oldInbound.Tag, oldEmail)
 			if err1 == nil {
 				logger.Debug("Old client deleted by api:", oldEmail)
-				blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
+				if !clients[0].Enable {
+					blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
+				}
 			} else {
 				if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", oldEmail)) {
 					logger.Debug("User is already deleted. Nothing to do more...")
@@ -900,6 +902,9 @@ func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId strin
 			}
 		}
 		s.xrayApi.Close()
+		if !cutOff(onlineIPs, portsOf(oldInbound)) {
+			needRestart = true
+		}
 	} else {
 		logger.Debug("Client old email not found")
 		needRestart = true
@@ -1270,9 +1275,6 @@ func (s *InboundService) disableInvalidInbounds(tx *gorm.DB) (bool, int64, error
 }
 
 func (s *InboundService) collectClientOnlineIPs(email string) []string {
-	if ipLimitFw == nil || !ipLimitFw.Supported() {
-		return nil
-	}
 	ipMap, err := s.xrayApi.GetUserOnlineIpList(email)
 	if err != nil {
 		logger.Debug("get online ip list failed for ", email, ": ", err)
@@ -1306,6 +1308,8 @@ func (s *InboundService) dropUsers(results []liveUser) (needRestart bool) {
 		if err1 == nil {
 			logger.Debug("Client disabled by api:", result.Email)
 			blockIPsForPort(onlineIPs, uint16(result.Port))
+			// nobody else is interrupted for this: what cannot be closed runs out
+			cutOff(onlineIPs, strconv.Itoa(result.Port))
 		} else {
 			if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", result.Email)) {
 				logger.Debug("User is already disabled. Nothing to do more...")

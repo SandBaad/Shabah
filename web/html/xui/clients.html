@@ -433,7 +433,7 @@
                 const msg = await HttpUtil.post(`/xui/clients/${p.id}/${what}`, data || {});
                 this.ask = '';
                 if (msg.success && what === 'del') this.sel_ = 0;
-                await this.refresh(['newKeys', 'del'].includes(what) || !!(data && data.newKeys));
+                await this.refresh(['newKeys', 'del'].includes(what) || what.endsWith('/unblock') || !!(data && data.newKeys));
             },
             rowAction(key, p) {
                 if (key === 'links') { this.open(p.id); this.tab = 'links'; }

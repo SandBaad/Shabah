@@ -319,6 +319,7 @@ type PersonDevice struct {
 	FirstSeen int64  `json:"firstSeen"`
 	LastSeen  int64  `json:"lastSeen"`
 	Blocked   bool   `json:"blocked"`
+	Undo      string `json:"-"` // the keys a block replaced, JSON
 }
 
 // PersonIP is an address a person's configs were used from.

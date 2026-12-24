@@ -216,23 +216,73 @@ var appleModels = map[string]string{
 	"iPhone18,1": "iPhone 17 Pro", "iPhone18,2": "iPhone 17 Pro Max", "iPhone18,3": "iPhone 17", "iPhone18,4": "iPhone Air",
 }
 
-// BlockDevice refuses or accepts a device again. A device that already has the
-// configs keeps them until the keys change; newKeys does that right away, and
-// the person's other devices follow with their next subscription update.
-func (s *PersonService) BlockDevice(person, device int, block, newKeys bool) (bool, error) {
+// Unblocked says what a device needs after it was let in again.
+type Unblocked int
+
+const (
+	UnblockedPlain  Unblocked = iota // its configs were never cut
+	UnblockedBack                    // the configs on it work again
+	UnblockedUpdate                  // it has to update the subscription first
+)
+
+// BlockDevice refuses a device. One that already has the configs keeps them
+// until the keys change; newKeys does that right away, and the person's other
+// devices follow with their next subscription update.
+func (s *PersonService) BlockDevice(person, device int, newKeys bool) (bool, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
-	res := database.GetDB().Model(&model.PersonDevice{}).Where("id = ? AND person_id = ?", device, person).Update("blocked", block)
-	if res.Error != nil {
-		return false, res.Error
-	}
-	if res.RowsAffected == 0 {
+	db := database.GetDB()
+	var d model.PersonDevice
+	if db.Where("id = ? AND person_id = ?", device, person).First(&d).Error != nil {
 		return false, ErrPersonUnknown
 	}
-	if block && newKeys {
-		return s.newKeys(person)
+	if err := db.Model(&d).Updates(map[string]any{"blocked": true, "undo": ""}).Error; err != nil || !newKeys {
+		return false, err
 	}
-	return false, nil
+	restart, was, err := s.newKeys(person)
+	if was != nil {
+		b, _ := json.Marshal(was)
+		err = errors.Join(err, db.Model(&d).Update("undo", string(b)).Error)
+	}
+	return restart, err
+}
+
+// UnblockDevice lets a device in again. The configs still on it work at once,
+// because the keys go back to what they were, unless somebody has started to
+// use the new ones: then it has to update its subscription.
+func (s *PersonService) UnblockDevice(person, device int) (restart bool, after Unblocked, err error) {
+	personMu.Lock()
+	defer personMu.Unlock()
+	db := database.GetDB()
+	var d model.PersonDevice
+	if db.Where("id = ? AND person_id = ?", device, person).First(&d).Error != nil {
+		return false, UnblockedPlain, ErrPersonUnknown
+	}
+	undo := d.Undo // the update below also empties it in d
+	if err := db.Model(&d).Updates(map[string]any{"blocked": false, "undo": ""}).Error; err != nil {
+		return false, UnblockedPlain, err
+	}
+	was := replacedKeys{}
+	if undo == "" || json.Unmarshal([]byte(undo), &was) != nil {
+		return false, UnblockedPlain, nil
+	}
+	var others int64
+	if err := db.Model(&model.PersonDevice{}).Where("person_id = ? AND id <> ? AND blocked = ? AND last_seen >= ?", person, device, false, was.At).Count(&others).Error; err != nil {
+		return false, UnblockedUpdate, err
+	}
+	var p model.Person
+	if err := db.First(&p, person).Error; err != nil {
+		return false, UnblockedUpdate, err
+	}
+	// a minute and a half: the last word about the connections that were cut
+	if others > 0 || p.LastOnline > was.At+90 {
+		return false, UnblockedUpdate, nil
+	}
+	restart, done, err := s.oldKeys(person, &was)
+	if !done || d.LastSeen >= was.At { // it asked meanwhile, and got a notice in place of its configs
+		return restart, UnblockedUpdate, err
+	}
+	return restart, UnblockedBack, err
 }
 
 // ForgetDevice frees the slot of a device that is not used any more.

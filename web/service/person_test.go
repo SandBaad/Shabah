@@ -272,7 +272,7 @@ func TestDevices(t *testing.T) {
 		t.Fatalf("%+v", x)
 	}
 	key := str(clientsOf(t, ids["plain"])[0], "id")
-	if _, err := s.BlockDevice(p.Id, d.Devices[0].Id, true, true); err != nil {
+	if _, err := s.BlockDevice(p.Id, d.Devices[0].Id, true); err != nil {
 		t.Fatal(err)
 	}
 	if v := s.CheckDevice(p.SubID, phone); v.Allowed || !v.Blocked {
@@ -341,5 +341,106 @@ func TestAddresses(t *testing.T) {
 	}
 	if err := xray.CheckRoutingRule([]byte(`{"type":"field","user":["omid"],"source":["5.113.7.77"],"outboundTag":"` + blockTag + `"}`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Blocking a device with "cut off now" and letting it in again must leave the
+// configs on it working, as if nothing had happened.
+func TestUnblockedDeviceWorksAgain(t *testing.T) {
+	s, ids := peopleForTest(t)
+	db := database.GetDB()
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, Inbounds: all(ids)}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	keys := func() string {
+		out := ""
+		for _, n := range []string{"plain", "trojan", "ss", "wg"} {
+			c := clientsOf(t, ids[n])[0]
+			out += str(c, "id") + "|" + str(c, "password") + "|" + str(c, "privateKey") + "|" + str(c, "publicKey") + "\n"
+		}
+		var row model.Person
+		db.First(&row, p.Id)
+		return out + row.UUID + row.Password
+	}
+	phone, laptop := DeviceRequest{HWID: "phone-1234", Model: "iPhone16,1"}, DeviceRequest{HWID: "laptop-1234", Model: "PC"}
+	s.CheckDevice(p.SubID, phone)
+	s.CheckDevice(p.SubID, laptop)
+	db.Model(&model.PersonDevice{}).Where("1 = 1").Update("last_seen", time.Now().Unix()-3600)
+	d, _ := s.Details(p.Id)
+	id := map[string]int{}
+	for _, x := range d.Devices {
+		id[x.Model] = x.Id
+	}
+	first := keys()
+	block := func(newKeys bool) {
+		t.Helper()
+		if _, err := s.BlockDevice(p.Id, id["iPhone 15 Pro"], newKeys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unblock := func(want Unblocked) {
+		t.Helper()
+		if _, got, err := s.UnblockDevice(p.Id, id["iPhone 15 Pro"]); err != nil || got != want {
+			t.Fatal(got, err)
+		}
+	}
+
+	block(true)
+	for i, k := range strings.Split(keys(), "\n") {
+		if k == strings.Split(first, "\n")[i] {
+			t.Fatal("a key stayed the same:", k)
+		}
+	}
+	unblock(UnblockedBack)
+	if keys() != first {
+		t.Fatalf("the keys did not come back:\n%s\n%s", first, keys())
+	}
+	block(false)
+	unblock(UnblockedPlain)
+	if keys() != first {
+		t.Fatal("nothing was cut, nothing may change")
+	}
+
+	// the phone asked while it was blocked and lost its configs
+	block(true)
+	if v := s.CheckDevice(p.SubID, phone); !v.Blocked {
+		t.Fatal(v)
+	}
+	unblock(UnblockedUpdate)
+	if keys() != first {
+		t.Fatal("the laptop still has the first keys")
+	}
+	db.Model(&model.PersonDevice{}).Where("1 = 1").Update("last_seen", time.Now().Unix()-3600)
+
+	// the laptop already has the new keys
+	block(true)
+	s.CheckDevice(p.SubID, laptop)
+	second := keys()
+	unblock(UnblockedUpdate)
+	if keys() != second {
+		t.Fatal("the laptop was cut off")
+	}
+	db.Model(&model.PersonDevice{}).Where("1 = 1").Update("last_seen", time.Now().Unix()-3600)
+
+	// somebody without a device record uses the new ones
+	block(true)
+	third := keys()
+	db.Model(&model.Person{}).Where("id = ?", p.Id).Update("last_online", time.Now().Unix()+300)
+	unblock(UnblockedUpdate)
+	if keys() != third {
+		t.Fatal("somebody was cut off")
+	}
+	db.Model(&model.Person{}).Where("id = ?", p.Id).Update("last_online", 0)
+
+	// new keys made by hand are never undone
+	block(true)
+	if _, err := s.NewKeys(p.Id); err != nil {
+		t.Fatal(err)
+	}
+	fourth := keys()
+	unblock(UnblockedUpdate)
+	if keys() != fourth {
+		t.Fatal("keys made on purpose were replaced")
 	}
 }

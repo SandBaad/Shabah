@@ -57,7 +57,8 @@
                         <span class="ob-two"><span>[[ kindOf(r)[0] ]]</span><small v-if="kindOf(r)[1]" class="sb-mute">[[ kindOf(r)[1] ]]</small></span>
                         <span class="ob-a sb-cut" :title="addr(r)">[[ addr(r) ]]</span>
                         <span class="ob-d ob-end sb-ltr sb-num" style="font-weight: 600">[[ sizeFormat(r.down) ]]</span><span class="ob-u ob-end sb-ltr sb-num" style="font-weight: 600">[[ sizeFormat(r.up) ]]</span>
-                        <span class="ob-t" @click.stop><template v-if="res(r) && !res(r).testing"><b v-if="res(r).success" class="sb-ltr">[[ res(r).delay ]] <small class="sb-mute">ms</small></b><span v-else class="is-bad-t" style="font-size: 13px" :title="res(r).message">{{ i18n "sb.unreachable" }}</span></template>
+                        <span class="ob-t" @click.stop v-if="noTest(r)"><span class="sb-mute" style="font-size: 13px">—</span></span>
+                        <span class="ob-t" @click.stop v-else><template v-if="res(r) && !res(r).testing"><b v-if="res(r).success" class="sb-ltr">[[ res(r).delay ]] <small class="sb-mute">ms</small></b><span v-else class="is-bad-t" style="font-size: 13px" :title="res(r).message">{{ i18n "sb.unreachable" }}</span></template>
                             <button type="button" class="sb-ib" :aria-label="'{{ i18n "sb.testNow" }} ' + r.tag" @click="testOutbound(r.id)"><a-icon v-if="res(r) && res(r).testing" type="loading"></a-icon><svg v-else class="sb-ic"><use href="#i-bolt"/></svg></button></span>
                         <span class="ob-m" @click.stop><a-dropdown :trigger="['click']"><button type="button" class="sb-ib" :aria-label="'{{ i18n "a11y.moreActions" }} ' + r.tag"><svg class="sb-ic "><use href="#i-dots"/></svg></button><a-menu slot="overlay" :theme="themeSwitcher.currentTheme" @click="a => rowAction(a.key, r)"><a-menu-item key="first" v-if="i > 0"><svg class="sb-ic "><use href="#i-first"/></svg>{{ i18n "sb.makeFirst" }}</a-menu-item><a-menu-item key="edit"><svg class="sb-ic "><use href="#i-edit"/></svg>{{ i18n "edit" }}</a-menu-item><a-menu-item key="reset"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.outbounds.resetTraffic" }}</a-menu-item><a-menu-item key="del" class="is-bad-t"><svg class="sb-ic "><use href="#i-trash"/></svg>{{ i18n "delete" }}</a-menu-item></a-menu></a-dropdown></span>
                         </template>
@@ -68,9 +69,12 @@
                 <aside v-if="cur" class="sb-side">
                     <div class="sb-state-t"><h2 class="sb-h1">[[ cur.tag ]]</h2><p>[[ kindOf(cur)[0] ]]</p></div>
                     <div class="sb-sec">
+                        <p class="sb-mute" style="margin: 0; font-size: 13px; line-height: 1.7">[[ cur.protocol === 'blackhole' ? "{{ i18n "sb.whatBlocked" }}" : cur.protocol === 'freedom' ? "{{ i18n "sb.whatDirect" }}" : "{{ i18n "sb.whatOutbound" }}" ]]</p>
+                        <template v-if="!noTest(cur)">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><b style="display: inline-flex; align-items: center; gap: 9px; font-weight: 600"><i class="sb-dot" :class="res(cur) && !res(cur).testing ? (res(cur).success ? 'is-ok' : 'is-bad') : ''"></i>[[ res(cur) && !res(cur).testing ? (res(cur).success ? "{{ i18n "sb.reachable" }}" : "{{ i18n "sb.unreachable" }}") : "{{ i18n "sb.notTested" }}" ]]</b><b v-if="res(cur) && res(cur).success" class="sb-ltr" style="font-size: 18px; font-weight: 500">[[ res(cur).delay ]] <small class="sb-mute">ms</small></b></div>
                         <p v-if="res(cur) && !res(cur).success && res(cur).message" class="sb-mute sb-ltr" style="margin: 0; font-size: 12px; overflow-wrap: anywhere">[[ res(cur).message ]]</p>
                         <button type="button" class="sb-btn" :disabled="res(cur) && res(cur).testing" @click="testOutbound(cur.id)"><svg class="sb-ic "><use href="#i-bolt"/></svg>{{ i18n "sb.testNow" }}</button>
+                        </template>
                     </div>
                     <div class="sb-sec is-tight">
                         <div class="sb-kv"><span>{{ i18n "sb.address" }}</span><b class="sb-ltr">[[ addr(cur) ]]</b></div>
@@ -364,6 +368,8 @@
                     },
                 });
             },
+            // these lead nowhere on purpose, or stay inside the core
+            noTest(o) { return ['blackhole', 'dns', 'loopback'].includes(o.protocol); },
             async testOutbound(id) {
                 this.$set(this.testResults, id, { testing: true });
                 const msg = await HttpUtil.post('/xui/outbound/test', { id });
@@ -379,7 +385,7 @@
                     return;
                 }
                 this.testingAll = true;
-                await Promise.all(this.dbOutbounds.map(o => this.testOutbound(o.id)));
+                await Promise.all(this.dbOutbounds.filter(o => !this.noTest(o)).map(o => this.testOutbound(o.id)));
                 this.testingAll = false;
             },
             async submit(url, data, modal) {

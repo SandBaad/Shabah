@@ -2,8 +2,8 @@ package service
 
 import (
 	"bytes"
+	"maps"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -119,22 +119,7 @@ func corePorts(cfg *xray.Config) map[uint16]bool {
 		if in.Tag == "api" {
 			continue
 		}
-		for _, part := range strings.Split(string(bytes.Trim(in.Port, `" `)), ",") {
-			from, to, ranged := strings.Cut(strings.TrimSpace(part), "-")
-			a, err := strconv.ParseUint(from, 10, 16)
-			if err != nil {
-				continue
-			}
-			b := a
-			if ranged {
-				if b, err = strconv.ParseUint(to, 10, 16); err != nil {
-					continue
-				}
-			}
-			for ; a <= b; a++ {
-				out[uint16(a)] = true
-			}
-		}
+		maps.Copy(out, parsePorts(string(bytes.Trim(in.Port, `" `))))
 	}
 	return out
 }

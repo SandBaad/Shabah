@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
 	"sort"
@@ -746,25 +747,33 @@ func (s *PersonService) ResetTraffic(id int) (bool, error) {
 func (s *PersonService) NewKeys(id int) (bool, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
-	return s.newKeys(id)
+	restart, _, err := s.newKeys(id)
+	return restart, err
 }
 
-func (s *PersonService) newKeys(id int) (bool, error) {
+// replacedKeys is what newKeys changed, so that it can be taken back.
+type replacedKeys struct {
+	At       int64                     `json:"at"`
+	UUID     string                    `json:"uuid"`
+	Password string                    `json:"password"`
+	NewUUID  string                    `json:"newUuid"`
+	Configs  map[int]map[string][2]any `json:"configs"` // inbound -> field -> before, after
+}
+
+func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 	old, mine, settings, err := s.find(id)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	p := *old
 	p.UUID, p.Password = randomUUID(), randomToken(18)
+	was := &replacedKeys{At: time.Now().Unix(), UUID: old.UUID, Password: old.Password, NewUUID: p.UUID, Configs: map[int]map[string][2]any{}}
 	if err := database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password}).Error; err != nil {
-		return false, err
+		return false, nil, err
 	}
 	restart := false
 	for _, m := range mine {
-		next := map[string]any{}
-		for k, v := range m.raw {
-			next[k] = v
-		}
+		next := maps.Clone(m.raw)
 		switch m.in.Protocol {
 		case model.VLESS, model.VMess:
 			next["id"] = p.UUID
@@ -778,10 +787,56 @@ func (s *PersonService) newKeys(id int) (bool, error) {
 		default:
 			setSecret(m.in.Protocol, settings[m.in.Id], next, &p)
 		}
+		changed := map[string][2]any{}
+		for _, k := range []string{"id", "password", "auth", "pass", "privateKey", "publicKey"} {
+			if a, b := str(m.raw, k), str(next, k); a != b {
+				changed[k] = [2]any{a, b}
+			}
+		}
+		was.Configs[m.in.Id] = changed
 		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next), clientKey(m.in.Protocol, m.raw))
 		restart, err = restart || r, errors.Join(err, e)
 	}
-	return restart, err
+	return restart, was, err
+}
+
+// oldKeys takes back what newKeys did, when the keys are still those.
+func (s *PersonService) oldKeys(id int, was *replacedKeys) (restart, done bool, err error) {
+	p, mine, _, err := s.find(id)
+	if err != nil {
+		return false, false, err
+	}
+	if p.UUID != was.NewUUID {
+		return false, false, nil
+	}
+	for _, m := range mine {
+		for k, v := range was.Configs[m.in.Id] {
+			if str(m.raw, k) != v[1] {
+				return false, false, nil // changed by hand since
+			}
+		}
+	}
+	if err := database.GetDB().Model(p).Updates(map[string]any{"uuid": was.UUID, "password": was.Password}).Error; err != nil {
+		return false, false, err
+	}
+	for _, m := range mine {
+		next := maps.Clone(m.raw)
+		for k, v := range was.Configs[m.in.Id] {
+			next[k] = v[0]
+		}
+		if len(was.Configs[m.in.Id]) == 0 {
+			// added after the block; one identity for all configs
+			switch m.in.Protocol {
+			case model.VLESS, model.VMess:
+				next["id"] = was.UUID
+			default:
+				continue
+			}
+		}
+		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next), clientKey(m.in.Protocol, m.raw))
+		restart, err = restart || r, errors.Join(err, e)
+	}
+	return restart, true, err
 }
 
 // DeleteDepleted removes everyone whose quota or time has run out for good.

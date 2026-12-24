@@ -111,19 +111,21 @@ func (a *ClientsController) delDepleted(c *gin.Context) {
 func (a *ClientsController) device(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	item, _ := strconv.Atoi(c.Param("item"))
-	restart, err := false, error(nil)
+	restart, text, err := false, "saved", error(nil)
 	switch c.Param("action") {
 	case "block":
-		restart, err = a.people.BlockDevice(id, item, true, c.PostForm("newKeys") == "true")
+		restart, err = a.people.BlockDevice(id, item, c.PostForm("newKeys") == "true")
 	case "unblock":
-		restart, err = a.people.BlockDevice(id, item, false, false)
+		after := service.UnblockedPlain
+		restart, after, err = a.people.UnblockDevice(id, item)
+		text = map[service.Unblocked]string{service.UnblockedPlain: "saved", service.UnblockedBack: "unblockedBack", service.UnblockedUpdate: "unblockedUpdate"}[after]
 	case "forget":
 		err = a.people.ForgetDevice(id, item)
 	default:
 		c.Status(http.StatusNotFound)
 		return
 	}
-	a.reply(c, "saved", restart, err)
+	a.reply(c, text, restart, err)
 }
 
 func (a *ClientsController) ip(c *gin.Context) {

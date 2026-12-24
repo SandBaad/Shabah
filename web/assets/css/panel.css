@@ -568,3 +568,9 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 .nt-table thead th { color: var(--sb-mute); font-size: 12px; }
 .nt-table tbody th { font-weight: 500; }
 .nt-table :is(td, thead th:not(:first-child)) { width: 26%; }
+
+/* on the way to another page */
+html.is-going::before { content: ""; position: fixed; z-index: 2000; top: 0; inset-inline-start: 0; height: 2px; width: 70%; background: var(--sb-accent, #689df2); animation: going 6s cubic-bezier(.1, .8, .3, 1); }
+html.is-going .sb-page { opacity: .45; transition: opacity .2s .25s; }
+@keyframes going { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) { html.is-going::before { animation: none; } }

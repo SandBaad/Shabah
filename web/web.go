@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -127,6 +128,25 @@ func (s *Server) getHtmlTemplate(funcMap template.FuncMap) (*template.Template, 
 	return t, nil
 }
 
+// renderPages makes every page in every language once. The templates are not
+// needed afterwards.
+func (s *Server) renderPages(basePath string, values gin.H) (*controller.PageSet, error) {
+	langs := locale.Languages()
+	sets := map[string]*template.Template{}
+	for _, lang := range langs {
+		t, err := s.getHtmlTemplate(template.FuncMap{"i18n": locale.Translator(lang)})
+		if err != nil {
+			return nil, err
+		}
+		sets[lang] = t
+	}
+	return controller.NewPageSet(langs, basePath, values, func(lang string, p controller.PageInfo, v gin.H) ([]byte, error) {
+		var out bytes.Buffer
+		err := sets[lang].ExecuteTemplate(&out, p.File, v)
+		return out.Bytes(), err
+	}, gzipBytes)
+}
+
 // assetVersion changes with every release, so browsers fetch new files, but
 // tells a stranger on the login page nothing about which release is running.
 func assetVersion(secret []byte, version string) string {
@@ -190,7 +210,21 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 	// Assets are served pre-compressed by serveAssets, so exclude them from the
 	// on-the-fly gzip middleware to avoid recompressing them on every request.
-	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{basePath + "xui/API/", basePath + "assets/", basePath + "xui/live"})))
+	// Finished pages come compressed as well.
+	var pages *controller.PageSet
+	compress := gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{basePath + "xui/API/", basePath + "assets/", basePath + "xui/live"}))
+	engine.Use(func(c *gin.Context) {
+		c.Set("pages", pages)
+		if sub, ok := strings.CutPrefix(c.Request.URL.Path, basePath); ok && c.Request.Method == http.MethodGet && pages.Has(sub) {
+			started := time.Now()
+			c.Next()
+			if took := time.Since(started); took > 2*time.Second {
+				logger.Infof("the page %q took %.1f s to send", sub, took.Seconds())
+			}
+			return
+		}
+		compress(c)
+	})
 	assetsBasePath := basePath + "assets/"
 
 	store := cookie.NewStore(secret)
@@ -230,10 +264,6 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 
 	// Apply locale middleware for i18n
-	i18nWebFunc := func(key string, params ...string) string {
-		return locale.I18n(locale.Web, key, params...)
-	}
-	engine.FuncMap["i18n"] = i18nWebFunc
 	engine.Use(locale.LocalizerMiddleware())
 
 	// set static files and template
@@ -243,14 +273,14 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		if err != nil {
 			return nil, err
 		}
+		text := locale.Translator("en-US")
+		engine.FuncMap["i18n"] = text
 		engine.LoadHTMLFiles(files...)
 	} else {
 		// for production
-		template, err := s.getHtmlTemplate(engine.FuncMap)
-		if err != nil {
+		if pages, err = s.renderPages(basePath, gin.H{"asset_ver": assetVer, "iplimitSupported": iplimitSupported}); err != nil {
 			return nil, err
 		}
-		engine.SetHTMLTemplate(template)
 	}
 	engine.GET(basePath+"assets/*filepath", serveAssets)
 
@@ -428,7 +458,9 @@ func (s *Server) Start() (err error) {
 	s.listener = listener
 
 	s.httpServer = &http.Server{
-		Handler: engine,
+		Handler:           engine,
+		ReadHeaderTimeout: 20 * time.Second,
+		IdleTimeout:       2 * time.Minute, // mobile networks forget quiet connections
 	}
 
 	go func() {

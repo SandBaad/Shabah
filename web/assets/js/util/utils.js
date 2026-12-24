@@ -46,6 +46,18 @@ class HttpUtil {
         }
     }
 
+    // On a mobile network a request sometimes gets lost on its way. One that only
+    // reads is sent again after a moment, and the first answer counts.
+    static _twice(send) {
+        return new Promise((done, fail) => {
+            let open = 1, late = null;
+            const lost = e => { clearTimeout(late); if (--open === 0) fail(e); };
+            const got = r => { clearTimeout(late); done(r); };
+            late = setTimeout(() => { open++; send().then(got, lost); }, 2500);
+            send().then(got, lost);
+        });
+    }
+
     static async get(url, data, options) {
         let msg;
         try {
@@ -63,7 +75,7 @@ class HttpUtil {
         // a background refresh that never gets its answer must not block the next one
         if (options && options.silent && !options.timeout) options = { ...options, timeout: 15000 };
         try {
-            const resp = await axios.post(url, data, options);
+            const resp = await (options && options.silent && this._reads.test(url) ? this._twice(() => axios.post(url, data, options)) : axios.post(url, data, options));
             msg = this._respToMsg(resp);
         } catch (e) {
             msg = new Msg(false, e.toString());
@@ -87,6 +99,9 @@ class HttpUtil {
         return msg;
     }
 }
+
+// what may be asked twice because it changes nothing
+HttpUtil._reads = /^\/xui\/(\w+\/(list|onlines|tunnels|links|versions|defaultSettings)|clients\/\d+\/details|update\/state)$/;
 
 class PromiseUtil {
     static async sleep(timeout) {

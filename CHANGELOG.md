@@ -3,6 +3,13 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.14.2
+
+- Changing between the pages of the panel no longer waits for the network. The browser keeps the pages and only asks for the values, so a slow or lost connection does not leave you on the old page. After an update it fetches the new ones by itself.
+- The tapped tab is marked at once.
+- A list that gets no answer within two and a half seconds is asked for again.
+- Fixed: texts could come in the wrong language when two people with different languages used the panel at the same moment.
+
 ## 1.14.1
 
 - Fixed: after a device was blocked with "cut off now" and unblocked again, nothing connected any more. Its configs now work again at once. If another device already uses the new keys, the panel says that the subscription has to be updated.

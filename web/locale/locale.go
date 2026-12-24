@@ -16,7 +16,6 @@ import (
 var (
 	i18nBundle   *i18n.Bundle
 	langMatcher  language.Matcher
-	LocalizerWeb *i18n.Localizer
 	LocalizerBot *i18n.Localizer
 )
 
@@ -66,18 +65,29 @@ func createTemplateData(params []string, separator ...string) map[string]interfa
 }
 
 func I18n(i18nType I18nType, key string, params ...string) string {
-	var localizer *i18n.Localizer
-
-	switch i18nType {
-	case "bot":
-		localizer = LocalizerBot
-	case "web":
-		localizer = LocalizerWeb
-	default:
+	if i18nType != Bot {
 		logger.Errorf("Invalid type for I18n: %s", i18nType)
 		return ""
 	}
+	return localize(LocalizerBot, key, params...)
+}
 
+// Languages lists the translations as the tags pages carry.
+func Languages() []string {
+	out := []string{}
+	for _, t := range i18nBundle.LanguageTags() {
+		out = append(out, t.String())
+	}
+	return out
+}
+
+// Translator returns the texts of one language.
+func Translator(lang string) func(key string, params ...string) string {
+	l := i18n.NewLocalizer(i18nBundle, lang)
+	return func(key string, params ...string) string { return localize(l, key, params...) }
+}
+
+func localize(localizer *i18n.Localizer, key string, params ...string) string {
 	templateData := createTemplateData(params)
 
 	msg, err := localizer.Localize(&i18n.LocalizeConfig{
@@ -112,11 +122,16 @@ func LocalizerMiddleware() gin.HandlerFunc {
 			lang = c.GetHeader("Accept-Language")
 		}
 
-		LocalizerWeb = i18n.NewLocalizer(i18nBundle, lang)
+		// each request has its own: two at the same time may differ in language
+		text := Translator(lang)
 
 		c.Set("lang", pageLang(lang))
-		c.Set("localizer", LocalizerWeb)
-		c.Set("I18n", I18n)
+		c.Set("I18n", func(i18nType I18nType, key string, params ...string) string {
+			if i18nType == Web {
+				return text(key, params...)
+			}
+			return I18n(i18nType, key, params...)
+		})
 		c.Next()
 	}
 }

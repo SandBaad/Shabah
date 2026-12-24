@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,17 +24,13 @@ func NewXUIController(g *gin.RouterGroup) *XUIController {
 
 func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g = g.Group("/xui")
-	g.Use(a.checkLogin)
+	g.Use(a.checkLogin, tellVersion)
 
-	g.GET("/", a.index)
-	g.GET("/inbounds", a.inbounds)
-	g.GET("/clients", a.clients)
-	g.GET("/outbounds", a.outbounds)
-	g.GET("/routing", a.routingRules)
-	g.GET("/settings", a.settings)
-	g.GET("/xray", a.xraySettings)
-	g.GET("/api", a.apiDocs)
-	g.GET("/nodes", a.nodes)
+	for _, p := range PageList {
+		if sub, ok := strings.CutPrefix(p.Path, "xui"); ok {
+			g.GET(sub, func(c *gin.Context) { ServePage(c, p) })
+		}
+	}
 
 	a.inboundController = NewInboundController(g)
 	a.outboundController = NewOutboundController(g)
@@ -43,43 +41,4 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	NewClientsController(g)
 	NewLiveController(g)
 	NewUpdateController(g)
-}
-
-func (a *XUIController) clients(c *gin.Context) {
-	html(c, "clients.html", "sb.clientsTitle", nil)
-}
-
-func (a *XUIController) nodes(c *gin.Context) {
-	html(c, "nodes.html", "pages.nodes.title", nil)
-}
-
-func (a *XUIController) index(c *gin.Context) {
-	html(c, "index.html", "pages.index.title", nil)
-}
-
-func (a *XUIController) inbounds(c *gin.Context) {
-	html(c, "inbounds.html", "pages.inbounds.title", nil)
-}
-
-func (a *XUIController) outbounds(c *gin.Context) {
-	html(c, "outbounds.html", "pages.outbounds.title", nil)
-}
-
-func (a *XUIController) routingRules(c *gin.Context) {
-	html(c, "routing_rules.html", "pages.routingRules.title", nil)
-}
-
-func (a *XUIController) settings(c *gin.Context) {
-	html(c, "settings.html", "pages.settings.title", nil)
-}
-
-func (a *XUIController) xraySettings(c *gin.Context) {
-	html(c, "xray.html", "pages.xray.title", nil)
-}
-
-// apiDocs renders the API reference inside the panel. It reads the same
-// OpenAPI document the API group publishes, so both the page and the raw
-// document stay behind the panel login.
-func (a *XUIController) apiDocs(c *gin.Context) {
-	html(c, "api_docs.html", "pages.apiDocs.title", nil)
 }

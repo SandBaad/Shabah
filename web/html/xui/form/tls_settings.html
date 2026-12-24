@@ -128,7 +128,7 @@
                     placeholder='{{ i18n "pages.outbounds.pinnedSha256" }}'
                     :dropdown-class-name="themeSwitcher.currentTheme" :token-separators="[',']" style="width: 100%;">
                 </a-select>
-                <a-button type="primary" icon="import" @click="getCertHash">Get Cert Hash</a-button>
+                <a-button type="primary" icon="import" @click="getCertHash">{{ i18n "sb.certHash" }}</a-button>
             </a-form-item>
         </template>
         <a-divider :style="{ margin: '0' }"></a-divider>
@@ -140,8 +140,8 @@
         </a-form-item>
         <a-form-item label=" ">
             <a-space>
-                <a-button type="primary" icon="import" @click="getNewEchCert">Get New ECH Cert</a-button>
-                <a-button danger @click="clearEchCert">Clear</a-button>
+                <a-button type="primary" icon="import" @click="getNewEchCert">{{ i18n "sb.newEch" }}</a-button>
+                <a-button danger @click="clearEchCert">{{ i18n "sb.clear" }}</a-button>
             </a-space>
         </a-form-item>
     </template>

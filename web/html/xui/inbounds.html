@@ -43,7 +43,7 @@
     <a-layout id="content-layout">
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
-            <div class="sb-page">
+            <div class="sb-page" :class="{ 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t">
@@ -128,6 +128,7 @@
         data: {
             siderDrawer,
             themeSwitcher,
+            ready: false,
             spinning: false,
             inbounds: [],
             dbInbounds: [],
@@ -734,7 +735,9 @@
             this.onResize();
             this.getDefaultSettings();
             // online marks are always live; the numbers follow the refresh switch
-            this.firstLoad().then(() => {
+            const loaded = this.firstLoad();
+            firstPaint(this, loaded);
+            loaded.then(() => {
                 watchOnline(l => { this.onlineClients = l; if (this.inbounds.length) this.recount(); });
                 if (this.isRefreshEnabled) this.startDataRefreshLoop(); });
         },

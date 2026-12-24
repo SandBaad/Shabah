@@ -112,12 +112,59 @@ func (s *RolloutService) attempt() int {
 	return n
 }
 
+// Auto says that the other servers always follow, without a question.
 func (s *RolloutService) Auto() bool {
-	b, err := s.settingService.getBool("netAutoUpdate")
-	return err != nil || b
+	b, err := s.settingService.getBool("netFollowAlways")
+	return err == nil && b
 }
 
-func (s *RolloutService) SetAuto(on bool) error { return s.settingService.setBool("netAutoUpdate", on) }
+func (s *RolloutService) SetAuto(on bool) error {
+	if err := s.settingService.setBool("netFollowAlways", on); err != nil || on {
+		return err
+	}
+	return s.Answer(config.GetVersion(), false) // also stops the ones still waiting
+}
+
+// Answer keeps what the admin said when asked whether the other servers get
+// this version too.
+func (s *RolloutService) Answer(version string, yes bool) error {
+	word := "no "
+	if yes {
+		word = "yes "
+	}
+	return s.settingService.setString("netFollowAnswer", word+trimV(version))
+}
+
+// follow says whether the other servers get the version of this panel, and
+// asked whether the admin decided that.
+func (s *RolloutService) follow() (yes, asked bool) {
+	if s.Auto() {
+		return true, true
+	}
+	v, _ := s.settingService.getString("netFollowAnswer")
+	word, version, _ := strings.Cut(v, " ")
+	asked = version == trimV(config.GetVersion())
+	return asked && word == "yes", asked
+}
+
+// unasked counts the servers that are older than this panel and nobody has
+// decided about yet.
+func (s *RolloutService) unasked() int {
+	if _, asked := s.follow(); asked {
+		return 0
+	}
+	ns, err := s.nodes()
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for i := range ns {
+		if s.needs(&ns[i], "", true) == updatePanel {
+			n++
+		}
+	}
+	return n
+}
 
 // wantCore is the Xray version all servers should have.
 func (s *RolloutService) wantCore() string {
@@ -242,7 +289,8 @@ func (s *RolloutService) OrderFor(id int) *UpdateFile {
 	if err != nil {
 		return nil
 	}
-	core, auto, attempt := s.wantCore(), s.Auto(), s.attempt()
+	core, attempt := s.wantCore(), s.attempt()
+	auto, _ := s.follow()
 	var me *nodeVersions
 	for i := range ns {
 		if ns[i].Id == id {
@@ -439,11 +487,12 @@ func (s *RolloutService) View() (*RolloutView, error) {
 	if err != nil {
 		return nil, err
 	}
-	core, auto, attempt := s.wantCore(), s.Auto(), s.attempt()
+	core, attempt := s.wantCore(), s.attempt()
+	auto, _ := s.follow()
 	roll.mu.Lock()
 	turn, turnKind, selfErr, selfBusy := roll.turnNode, roll.turnKind, roll.selfErr, roll.selfBusy
 	roll.mu.Unlock()
-	v := &RolloutView{Target: s.target(), Core: trimV(core), Panel: config.GetVersion(), Auto: auto, Member: LoadNodeIdentity() != nil, Nodes: []NodeUpdateView{}}
+	v := &RolloutView{Target: s.target(), Core: trimV(core), Panel: config.GetVersion(), Auto: s.Auto(), Member: LoadNodeIdentity() != nil, Nodes: []NodeUpdateView{}}
 	self := NodeUpdateView{Name: (&ClusterService{}).SelfName(), Role: (&ClusterService{}).SelfRole(), Online: true,
 		Core: InstalledCoreVersion(), Panel: config.GetVersion(), State: "ok"}
 	switch {

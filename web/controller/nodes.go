@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"github.com/alireza0/x-ui/config"
 	"net/http"
 	"strings"
 	"time"
@@ -244,6 +245,8 @@ func (a *NodesController) versionsAction(c *gin.Context) {
 		err = a.rolloutService.Retry()
 	case "cancel":
 		err = a.rolloutService.Cancel()
+	case "others":
+		err = a.rolloutService.Answer(config.GetVersion(), true)
 	case "autoOn", "autoOff":
 		err = a.rolloutService.SetAuto(c.Param("action") == "autoOn")
 	default:

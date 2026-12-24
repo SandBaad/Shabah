@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.11.1
+
+- Fixed: a route stayed "Down" when its inbound listened on the tunnel address and the panel manages the firewall. The port is now opened for that tunnel only.
+- A route that does not work says why: no inbound on that port, the inbound is off, or it listens on another address.
+- After an update of the main panel you are always asked whether the connected servers get it too; none of them updates by itself any more unless you turn that on in Servers.
+- An update no longer logs anybody out, also when it comes from a version before 1.10.3.
+- Pages appear with their values already in place: no more "Xray is stopped" for a moment after a refresh. If the panel does not answer, the page says so and keeps trying instead of showing errors.
+
 ## 1.11.0
 
 - Inbounds: the selected inbound shows what it is (port, protocol, transport, security, SNI, path, usage) and how many clients it has, instead of listing every name. "See clients" opens exactly those clients.

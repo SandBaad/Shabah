@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/alireza0/x-ui/config"
+	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/iplimit"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/util/common"
@@ -28,6 +29,7 @@ import (
 	"github.com/alireza0/x-ui/web/middleware"
 	"github.com/alireza0/x-ui/web/network"
 	"github.com/alireza0/x-ui/web/service"
+	"github.com/alireza0/x-ui/web/session"
 
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/sessions"
@@ -133,6 +135,25 @@ func assetVersion(secret []byte, version string) string {
 	return hex.EncodeToString(mac.Sum(nil)[:6])
 }
 
+// oldCookie is the name of the login cookie before 1.10.3.
+const oldCookie = "shabah"
+
+// keepOldLogin moves a login made before the cookie got its new name, so that an
+// update does not log anybody out.
+func keepOldLogin(store sessions.Store, basePath string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, err := c.Request.Cookie(oldCookie); err == nil {
+			if old, err := store.Get(c.Request, oldCookie); err == nil && !session.IsLogin(c) {
+				if user, ok := old.Values["LOGIN_USER"].(model.User); ok {
+					_ = session.SetLoginUser(c, &user)
+				}
+			}
+			http.SetCookie(c.Writer, &http.Cookie{Name: oldCookie, Path: basePath, MaxAge: -1, HttpOnly: true})
+		}
+		c.Next()
+	}
+}
+
 func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
@@ -183,6 +204,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 	store.Options(sessionOptions)
 	engine.Use(sessions.Sessions("session", store))
+	engine.Use(keepOldLogin(store, basePath))
 	engine.Use(middleware.SameOriginGuard(basePath))
 	iplimitSupported := "true"
 	if !s.ipLimitFw.Supported() {

@@ -21,6 +21,8 @@ func NewUpdateController(g *gin.RouterGroup) *UpdateController {
 	g.POST("/check", func(c *gin.Context) { a.after(c, a.updates.CheckNow()) })
 	g.POST("/channel", func(c *gin.Context) { a.after(c, a.updates.SetChannel(c.PostForm("channel"))) })
 	g.POST("/start", func(c *gin.Context) { a.after(c, a.updates.Start(c.PostForm("version"), c.PostForm("all") == "true")) })
+	// the servers that are behind: update them too, or leave them
+	g.POST("/others", func(c *gin.Context) { a.after(c, a.updates.Others(c.PostForm("yes") == "true")) })
 	return a
 }
 

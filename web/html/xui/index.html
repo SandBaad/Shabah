@@ -52,7 +52,7 @@
     <a-layout id="content-layout">
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="200" :tip="loadingTip"></a-spin>
-            <div class="sb-page has-side">
+            <div class="sb-page has-side" :class="{ 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t">
@@ -283,7 +283,7 @@
             this.appUptime = 0;
             this.appStats = {threads: 0, mem: 0, uptime: 0};
             this.hostInfo = {hostname:"", ipv4: "", ipv6: ""};
-            this.xray = {state: State.Stop, errorMsg: "", version: "", color: ""};
+            this.xray = {state: '', errorMsg: "", version: "", color: ""};
 
             if (data == null) {
                 return;
@@ -378,6 +378,7 @@
         data: {
             siderDrawer,
             themeSwitcher,
+            ready: false,
             status: new Status(),
             versionModal,
             logModal,
@@ -388,6 +389,7 @@
             State,
             netHistory: [],
             netSeq: 0,
+            missed: 0,
             view: { self: {}, nodes: [], relays: [], tunnels: [], selfRelays: [], selfTunnels: [], now: 0 },
             links: [],
             roll: null,
@@ -488,6 +490,7 @@
                 return { rows, entries, exits, h, row };
             },
             headline() {
+                if (!this.status.xray.state || this.missed > 2) return { text: '{{ i18n "sb.noAnswer" }}', sub: '{{ i18n "sb.noAnswerHint" }}', cls: 'is-warn-t' };
                 const st = this.status.xray.state, rs = this.map.rows.filter(r => !r.direct), down = rs.filter(r => r.down).length;
                 if (st === 'Stop' || st === 'Error') return { text: this.xrayText, sub: '{{ i18n "sb.xrayDownHint" }}', cls: 'is-bad-t' };
                 const lossy = rs.find(r => r.lost > 0);
@@ -524,7 +527,8 @@
                 this.loadingTip = tip;
             },
             async getStatus() {
-                const msg = await HttpUtil.get('/server/status');
+                const msg = await HttpUtil.get('/server/status', { timeout: 8000 }, { silent: true });
+                this.missed = msg.success ? 0 : this.missed + 1;
                 if (msg.success) {
                     this.setStatus(msg.obj);
                 }
@@ -534,7 +538,7 @@
             },
             // the server keeps the last minutes, so the chart is full from the start
             async getNetHistory() {
-                const msg = await HttpUtil.get('/server/netHistory?since=' + this.netSeq);
+                const msg = await HttpUtil.get('/server/netHistory?since=' + this.netSeq, { timeout: 8000 }, { silent: true });
                 if (!msg.success) return;
                 const { points, seq, full } = msg.obj;
                 this.netHistory = (full ? points : this.netHistory.concat(points)).slice(-150);
@@ -647,7 +651,8 @@
             if (window.location.protocol !== "https:") {
                 this.showAlert = true;
             }
-            this.loadNetwork();
+            firstPaint(this, this.getStatus(), this.getNetHistory(), this.loadNetwork());
+            await PromiseUtil.sleep(2000);
             setInterval(() => { if (!document.hidden) this.loadNetwork(); }, 6000);
             while (true) {
                 try {

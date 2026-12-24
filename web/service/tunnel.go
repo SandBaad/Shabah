@@ -418,24 +418,31 @@ func (m *tunnelManager) remove(name string) {
 
 // Remotes lists the public addresses at the other end.
 func (m *tunnelManager) Remotes() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.loadManifest()
 	var out []string
-	for _, t := range m.owned {
+	for _, t := range m.Specs() {
 		out = append(out, t.Remote)
 	}
 	return out
 }
 
+// Specs lists the tunnels this server keeps, by name.
+func (m *tunnelManager) Specs() []TunnelSpec {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.loadManifest()
+	out := make([]TunnelSpec, 0, len(m.owned))
+	for _, t := range m.owned {
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b TunnelSpec) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
 // Apply makes the owned tunnels match a complete snapshot.
 func (m *tunnelManager) Apply(specs []TunnelSpec) {
-	before := m.Remotes()
+	before := m.Specs()
 	defer func() {
-		after := m.Remotes()
-		slices.Sort(before)
-		slices.Sort(after)
-		if !slices.Equal(before, after) {
+		if !slices.Equal(before, m.Specs()) {
 			(&FirewallService{}).SyncAsync()
 		}
 	}()

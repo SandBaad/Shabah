@@ -39,7 +39,7 @@
     <a-layout id="content-layout">
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
-            <div class="sb-page has-side">
+            <div class="sb-page has-side" :class="{ 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.routing" }}</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "sb.rulesHint" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
@@ -97,6 +97,7 @@
         data: {
             siderDrawer,
             themeSwitcher,
+            ready: false,
             spinning: false,
             isMobile: window.innerWidth <= 768,
             dbRules: [],
@@ -440,7 +441,9 @@
         async mounted() {
             window.addEventListener('resize', this.onResize);
             this.onResize();
-            await this.loadAll();
+            const loaded = this.loadAll();
+            firstPaint(this, loaded);
+            await loaded;
             this.startDirtyWatch();
         },
     });

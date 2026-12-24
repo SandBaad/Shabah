@@ -29,8 +29,13 @@ func GetLoginUser(c *gin.Context) *model.User {
 	if obj == nil {
 		return nil
 	}
-	user := obj.(model.User)
-	return &user
+	switch user := obj.(type) {
+	case model.User: // read from the cookie
+		return &user
+	case *model.User: // set in this very request
+		return user
+	}
+	return nil
 }
 
 func IsLogin(c *gin.Context) bool {

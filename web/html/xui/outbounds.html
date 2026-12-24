@@ -26,7 +26,7 @@
     <a-layout id="content-layout">
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading" }}'></a-spin>
-            <div class="sb-page" :class="{ 'has-side': cur }">
+            <div class="sb-page" :class="{ 'has-side': cur, 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.outbounds" }}</h1><p>[[ failed ? "{{ i18n "sb.obFailed" }}".replace('{name}', failed.tag) : "{{ i18n "sb.obFine" }}" ]]</p></div>
@@ -103,6 +103,7 @@
             curId: 0,
             page: 1,
             themeSwitcher,
+            ready: false,
             spinning: false,
             isMobile: window.innerWidth <= 768,
             dbOutbounds: [],
@@ -143,7 +144,7 @@
             loading(spinning = true) { this.spinning = spinning; },
             async getDBOutbounds() {
                 this.refreshing = true;
-                const msg = await HttpUtil.post('/xui/outbound/list');
+                const msg = await HttpUtil.post('/xui/outbound/list', {}, { silent: true });
                 if (!msg.success) {
                     this.refreshing = false;
                     return;
@@ -153,7 +154,7 @@
                 setTimeout(() => { this.refreshing = false; }, 500);
             },
             async getOnlineOutbounds() {
-                const msg = await HttpUtil.post('/xui/outbound/onlines');
+                const msg = await HttpUtil.post('/xui/outbound/onlines', {}, { silent: true });
                 if (msg.success) {
                     this.onlineOutbounds = msg.obj != null ? msg.obj : [];
                 }
@@ -460,9 +461,8 @@
             this.getClientReverseTags();
             if (this.isRefreshEnabled) {
                 this.startDataRefreshLoop();
-            } else {
-                this.getDBOutbounds();
             }
+            firstPaint(this, this.getDBOutbounds());
             this.loading(false);
         },
     });

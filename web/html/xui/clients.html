@@ -69,7 +69,7 @@
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <div class="sb-page" :class="{ 'has-side': sel }">
+            <div class="sb-page" :class="{ 'has-side': sel, 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t">
@@ -225,6 +225,7 @@
         delimiters: ['[[', ']]'],
         el: '#app',
         data: {
+            ready: false,
             siderDrawer, themeSwitcher, DateUtil,
             T: {
                 online1: '{{ i18n "sb.clientsOnline" }}', near: '{{ i18n "sb.clientsNear" }}', fine: '{{ i18n "sb.clientsFine" }}', totalUsage: '{{ i18n "sb.totalUsage" }}', onlineIps: '{{ i18n "sb.onlineIps" }}', devices: '{{ i18n "sb.devices" }}',
@@ -449,7 +450,9 @@
             window.addEventListener('resize', debounce(() => { this.narrow = window.innerWidth <= 1180; document.documentElement.classList.toggle('no-scroll', !!this.sel_ && this.narrow); }, 100));
             document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.sel_ && this.narrow && !this.form.open) this.sel_ = 0; });
             if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
-            await this.start();
+            const started = this.start();
+            firstPaint(this, started);
+            await started;
             watchOnline(l => { this.onlines = l; });
             setInterval(() => { if (!document.hidden && this.loaded && !this.form.open) this.refresh(false); }, 10000);
         },

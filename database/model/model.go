@@ -248,6 +248,7 @@ type Relay struct {
 	TargetPort int    `json:"targetPort" form:"targetPort"`
 	Mode       string `json:"mode" form:"mode"` // "private": through a Shabah GRE tunnel (default); "direct": exit's public address
 	Enable     bool   `json:"enable" form:"enable"`
+	Issue      string `json:"issue" form:"-" gorm:"-"` // why its inbound cannot answer; only for display
 }
 
 // TunnelPair is one private GRE tunnel between an entry and an exit server.

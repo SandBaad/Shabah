@@ -67,6 +67,7 @@ type PersonInput struct {
 	TgID        string `json:"tgId"`
 	SubID       string `json:"subId"`
 	Note        string `json:"note"`
+	Group       string `json:"group"`
 	UUID        string `json:"uuid"`
 	Password    string `json:"password"`
 	Inbounds    []int  `json:"inbounds"`
@@ -315,6 +316,10 @@ func personFrom(sub string, ms []member) *model.Person {
 func (s *PersonService) List() ([]PersonView, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
+	return s.views()
+}
+
+func (s *PersonService) views() ([]PersonView, error) {
 	if err := s.adopt(); err != nil {
 		return nil, err
 	}
@@ -445,6 +450,7 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 	p := old
 	p.Name, p.Enable, p.Total, p.ExpiryTime, p.Reset = in.Name, in.Enable, max(in.Total, 0), in.ExpiryTime, max(in.Reset, 0)
 	p.LimitIP, p.DeviceLimit, p.TgID, p.Note = in.LimitIP, max(in.DeviceLimit, 0), strings.TrimSpace(in.TgID), truncateRunes(strings.TrimSpace(in.Note), 200)
+	p.Group = cleanGroup(in.Group)
 	p.SubID, p.UUID, p.Password, p.Shared = in.SubID, in.UUID, in.Password, true
 	if p.CreatedAt == 0 {
 		p.CreatedAt = time.Now().Unix()

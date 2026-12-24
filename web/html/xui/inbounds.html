@@ -35,7 +35,7 @@
         .in-users .sb-btns { width: 100%; } .in-users .sb-btns > a { flex: 1; }
         .in-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (max-width: 560px) { .in-tools-r .ant-input-affix-wrapper, .in-tools-r .ant-input { width: 100% !important; } }
+    @media (max-width: 560px) { .in-tools-r .ant-input-affix-wrapper, .in-tools-r .ant-input, .in-tools-r .ant-select { width: 100% !important; } }
 </style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
@@ -65,6 +65,7 @@
                         <a-select v-if="isRefreshEnabled" v-model="refreshInterval" style="width: 76px" aria-label='{{ i18n "a11y.refreshInterval" }}' @change="changeRefreshInterval" :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="k in [5, 10, 30, 60]" :key="k" :value="k * 1000"><span class="sb-ltr">[[ k ]]s</span></a-select-option></a-select>
                         <button type="button" class="sb-ib" aria-label='{{ i18n "sb.refresh" }}' @click="manualRefresh"><svg class="sb-ic "><use href="#i-re"/></svg></button>
                         <div class="sb-end in-tools-r">
+                            <a-select :value="sortBy" style="width: 170px" aria-label='{{ i18n "sb.sort" }}' :dropdown-class-name="themeSwitcher.currentTheme" @change="setSort"><a-select-option v-for="o in sorts" :key="o[0]" :value="o[0]">[[ o[1] ]]</a-select-option></a-select>
                             <a-input v-model="searchKey" placeholder='{{ i18n "search" }}' aria-label='{{ i18n "search" }}' style="width: 150px" allow-clear @change="filterBy = ''; enableFilter = false"></a-input>
                             <span class="sb-seg" role="group"><button type="button" v-for="f in [['', '{{ i18n "sb.all" }}'], ['online', '{{ i18n "sb.online" }}'], ['expiring', '{{ i18n "depletingSoon" }}'], ['depleted', '{{ i18n "depleted" }}'], ['deactive', '{{ i18n "disabled" }}']]" :key="f[0]" :class="{ 'is-on': filterBy === f[0] }" @click="setFilter(f[0])">[[ f[1] ]]</button></span>
                         </div>
@@ -145,6 +146,8 @@
             clientCount: [],
             people: null,
             speeds: {},
+            sortBy: 'old',
+            sorts: [['old', '{{ i18n "sb.byOld" }}'], ['new', '{{ i18n "sb.byNew" }}'], ['name', '{{ i18n "sb.byName" }}'], ['port', '{{ i18n "sb.byPort" }}'], ['online', '{{ i18n "sb.byOnline" }}'], ['speed', '{{ i18n "sb.bySpeed" }}'], ['used', '{{ i18n "sb.byUsed" }}']],
             tunnels: [],
             onlineClients: [],
             isRefreshEnabled: localStorage.getItem("isRefreshEnabled") === "true" ? true : false,
@@ -174,6 +177,7 @@
                 this.spinning = spinning;
             },
             size(v) { return sizeFormat(v || 0).split(' '); },
+            setSort(v) { this.sortBy = v; this.page = 1; try { localStorage.setItem('inboundSort', v); } catch (e) { } this.$nextTick(this.placeWire); },
             setFilter(f) {
                 this.searchKey = '';
                 this.filterBy = f;
@@ -227,7 +231,7 @@
                 }
                 this.setInbounds(msg.obj);
                 this.loadedOnce = true;
-                if (!this.cur && this.searchedInbounds.length) this.curId = this.searchedInbounds[0].id;
+                if (!this.curId && this.cur) this.curId = this.cur.id;
                 this.$nextTick(this.placeWire);
                 setTimeout(() => {
                     this.refreshing = false;
@@ -737,6 +741,7 @@
             if (window.location.protocol !== "https:") {
                 this.showAlert = true;
             }
+            try { const v = localStorage.getItem('inboundSort'); if (this.sorts.some(o => o[0] === v)) this.sortBy = v; } catch (e) { }
             window.addEventListener('resize', this.onResize);
             this.onResize();
             this.getDefaultSettings();
@@ -749,8 +754,13 @@
                 if (this.isRefreshEnabled) this.startDataRefreshLoop(); });
         },
         computed: {
-            pagedInbounds() { return this.pageSize > 0 ? this.searchedInbounds.slice((this.page - 1) * this.pageSize, this.page * this.pageSize) : this.searchedInbounds; },
-            cur() { return this.searchedInbounds.find(d => d.id === this.curId) || this.searchedInbounds[0] || null; },
+            sorted() {
+                const online = d => (this.clientCount[d.id] || { online: [] }).online.length, speed = d => { const r = this.speeds[d.tag]; return r ? r[0] + r[1] : 0; };
+                const by = { old: (a, b) => a.id - b.id, new: (a, b) => b.id - a.id, name: (a, b) => (a.remark || '').localeCompare(b.remark || '', undefined, { numeric: true, sensitivity: 'base' }), port: (a, b) => a.port - b.port, online: (a, b) => online(b) - online(a), speed: (a, b) => speed(b) - speed(a), used: (a, b) => b.up + b.down - a.up - a.down }[this.sortBy];
+                return this.searchedInbounds.slice().sort((a, b) => by(a, b) || a.id - b.id);
+            },
+            pagedInbounds() { return this.pageSize > 0 ? this.sorted.slice((this.page - 1) * this.pageSize, this.page * this.pageSize) : this.sorted; },
+            cur() { return this.sorted.find(d => d.id === this.curId) || this.sorted[0] || null; },
             everyone() { return countPeople(this.people, this.onlineClients); },
             curCount() { return this.cur && this.clientCount[this.cur.id] || { clients: 0, online: [] }; },
             // the servers whose users reach an inbound, by inbound

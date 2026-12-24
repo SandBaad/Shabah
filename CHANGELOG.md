@@ -3,6 +3,13 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.13.0
+
+- Groups: put clients in groups, filter by group, see each group's traffic, rename or remove a group.
+- Change many clients at once: group, more days or GB, add or remove configs, turn on or off, reset, copy links, delete.
+- Sort clients by name, group, online, speed, traffic, end date or last connection, and inbounds by name, port, online, speed or traffic. The panel remembers the choice.
+- Clear the list of a client's devices or addresses; what is blocked stays blocked.
+
 ## 1.12.0
 
 - Live download and upload speed of every client and every inbound.

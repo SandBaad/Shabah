@@ -142,10 +142,22 @@ func (s *ClusterService) SetSelf(name, role string) error {
 // Host is the address nodes use to reach this panel's cluster port.
 func (s *ClusterService) Host() string {
 	h, _ := s.settingService.getString(keyClusterHost)
-	if h != "" {
+	self := localPublicIPv4()
+	if h != "" && !foreignIP(h, self) {
 		return h
 	}
+	if self != "" {
+		return self
+	}
 	return detectPublicIP()
+}
+
+// foreignIP reports whether h is a public address that certainly belongs to
+// another server: this one has its own public address, and h is not on it.
+// Domains, private and tunnel addresses may well lead here, so they pass.
+func foreignIP(h, self string) bool {
+	ip := net.ParseIP(strings.Trim(h, "[]"))
+	return ip != nil && ip.To4() != nil && isPublicIPv4(ip) && self != "" && ip.String() != self && !hasLocalIPv4(ip.String())
 }
 
 func (s *ClusterService) SetHost(h string) error {
@@ -425,6 +437,8 @@ type Invitation struct {
 	Command   string `json:"command"`     // fresh server: installs this exact version, then asks for the code
 	JoinCmd   string `json:"joinCommand"` // server that already runs Shabah
 	ExpiresAt int64  `json:"expiresAt"`
+	// a ufw that Shabah may not change keeps the network port closed: the port
+	Blocked int `json:"blocked,omitempty"`
 }
 
 // installCommand pins the installer and the release to this panel's version,
@@ -466,7 +480,22 @@ func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*
 	if n > 0 {
 		return nil, ErrNameTaken
 	}
-	if host != "" && peerIP == "" { // "auto" = GRE link, the new server's IP is learned
+	self, err := (&TunnelService{}).endpointOf(0)
+	if err != nil {
+		return nil, err
+	}
+	if peerIP != "" && (peerIP == self || hasLocalIPv4(peerIP)) {
+		return nil, ErrPeerIsSelf
+	}
+	if host = strings.TrimSpace(host); host != "" {
+		if foreignIP(host, self) {
+			return nil, fmt.Errorf("%s is not this server's address (it is %s). Enter the other server's IP as the new server's IP", host, self)
+		}
+		peerIP = "" // the admin says how this server is reached; no link needed
+	} else if self == "" {
+		return nil, errors.New("this server's public address is not known; enter it under Advanced")
+	}
+	if host != "" {
 		if err := s.SetHost(host); err != nil {
 			return nil, err
 		}
@@ -491,10 +520,6 @@ func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*
 	var linkSpec *TunnelSpec
 	if peerIP != "" {
 		ts := &TunnelService{}
-		self, err := ts.endpointOf(0)
-		if err != nil || self == "" {
-			return nil, errors.New("this server's public IPv4 is not known; set it with: shabah setting -tunnelEndpoint <ip>")
-		}
 		if link, err = ts.NewCtlLink(db, peerIP, ""); err != nil {
 			return nil, err
 		}
@@ -537,7 +562,7 @@ func (s *ClusterService) invite(name, role, host, peerIP string, replace int) (*
 	}
 	(&FirewallService{}).SyncAsync()
 	cmd := installCommand()
-	return &Invitation{Code: code, Command: cmd, JoinCmd: "shabah node join", ExpiresAt: exp}, nil
+	return &Invitation{Blocked: (&FirewallService{}).blocks(s.Port()), Code: code, Command: cmd, JoinCmd: "shabah node join", ExpiresAt: exp}, nil
 }
 
 // ParseJoinCode decodes and checks the format of a join code.

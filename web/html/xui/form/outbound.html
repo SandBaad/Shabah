@@ -59,10 +59,10 @@
           </a-select>
         </a-form-item>
         <a-form-item label='{{ i18n "pages.inbounds.port" }}'>
-          <a-input v-model.trim="rule.port" placeholder="443 or 1000-2000"></a-input>
+          <a-input v-model.trim="rule.port"></a-input>
         </a-form-item>
         <a-form-item label='{{ i18n "address" }}'>
-          <a-input v-model.trim="rule.ip" placeholder="1.1.1.1/32, 10.0.0.0/8"></a-input>
+          <a-input v-model.trim="rule.ip"></a-input>
         </a-form-item>
         <template v-if="rule.action === 'block'">
           <a-form-item label='{{ i18n "pages.outbounds.blockDelay" }}'>
@@ -96,7 +96,7 @@
             </a-tooltip>
         </template>
         <a-textarea v-model.trim="outbound.settings.customResponseData" :auto-size="{ minRows: 2, maxRows: 6 }"
-            placeholder="SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KDQo="></a-textarea>
+           ></a-textarea>
     </a-form-item>
 </template>
 
@@ -157,7 +157,7 @@
             <a-input v-model.trim="rule.qType" placeholder="1,28"></a-input>
         </a-form-item>
         <a-form-item label='{{ i18n "pages.xray.dns.domains" }}'>
-            <a-select mode="tags" v-model="rule.domain" :token-separators="[',']" placeholder="geosite:category-ads-all"
+            <a-select mode="tags" v-model="rule.domain" :token-separators="[',']"
                 :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
         </a-form-item>
         <a-form-item v-if="rule.action === 'return'" label='{{ i18n "pages.outbounds.dnsRCode" }}'>
@@ -205,7 +205,7 @@
                 {{ i18n "pages.xray.wireguard.remoteDNS" }} <a-icon type="question-circle"></a-icon>
             </a-tooltip>
         </template>
-        <a-input v-model.trim="outbound.settings.remoteDNS" placeholder="1.1.1.1,1.0.0.1"></a-input>
+        <a-input v-model.trim="outbound.settings.remoteDNS"></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "mtu" }}'>
         <a-input-number v-model.number="outbound.settings.mtu"></a-input-number>
@@ -327,11 +327,11 @@
                 <a-switch v-model="outbound.settings.reverseSniffing.routeOnly"></a-switch>
               </a-form-item>
               <a-form-item label='{{ i18n "pages.inbounds.stream.sniffing.ipsExcluded" }}'>
-                <a-select mode="tags" v-model="outbound.settings.reverseSniffing.ipsExcluded" :token-separators="[',', ' ']" placeholder="geoip:private, 10.0.0.0/8"
+                <a-select mode="tags" v-model="outbound.settings.reverseSniffing.ipsExcluded" :token-separators="[',', ' ']"
                   :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
               </a-form-item>
               <a-form-item label='{{ i18n "pages.inbounds.stream.sniffing.domainsExcluded" }}'>
-                <a-select mode="tags" v-model="outbound.settings.reverseSniffing.domainsExcluded" :token-separators="[',', ' ']" placeholder="courier.push.apple.com"
+                <a-select mode="tags" v-model="outbound.settings.reverseSniffing.domainsExcluded" :token-separators="[',', ' ']"
                   :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
               </a-form-item>
             </template>
@@ -422,7 +422,7 @@
               {{ i18n "pages.xray.wireguard.remoteDNS" }} <a-icon type="question-circle"></a-icon>
             </a-tooltip>
           </template>
-          <a-input v-model.trim="outbound.settings.remoteDNS" placeholder="1.1.1.1,2606:4700:4700::1111"></a-input>
+          <a-input v-model.trim="outbound.settings.remoteDNS"></a-input>
         </a-form-item>
       </template>
       <!-- hysteria settings -->
@@ -750,7 +750,7 @@
                     :auto-size="{ minRows: 8, maxRows: 20 }"
                     v-model="outbound.stream.xhttp.extra.downloadSettings"
                     style="font-family: monospace; direction: ltr; text-align: left;"
-                    placeholder='{"address": "another.example.com", "port": 443, "network": "xhttp", "security": "tls", "tlsSettings": {}, "xhttpSettings": {"path": "/yourpath", "mode": "auto"}}'>
+                   >
                 </a-input>
             </a-form-item>
         </template>
@@ -765,10 +765,10 @@
     <template v-if="outbound.stream.network === 'xdrive'">
         {{template "form/xdriveFields" "outbound.stream.xdrive"}}
         <a-form-item label='{{ i18n "pages.inbounds.stream.xdrive.frontAddress" }}'>
-            <a-input v-model.trim="outbound.stream.xdrive.frontAddress" placeholder="142.250.0.0"></a-input>
+            <a-input v-model.trim="outbound.stream.xdrive.frontAddress"></a-input>
         </a-form-item>
         <a-form-item label='{{ i18n "pages.inbounds.stream.xdrive.frontPort" }}' v-if="outbound.stream.xdrive.frontAddress">
-            <a-input-number v-model.number="outbound.stream.xdrive.frontPort" :min="0" :max="65535" placeholder="443"></a-input-number>
+            <a-input-number v-model.number="outbound.stream.xdrive.frontPort" :min="0" :max="65535"></a-input-number>
         </a-form-item>
         {{template "form/xmuxFields" "outbound.stream.xdrive"}}
     </template>
@@ -810,7 +810,7 @@
             </a-form-item>
             <a-form-item label='{{ i18n "pages.inbounds.masque.address" }}'>
                 <a-select mode="tags" v-model="outbound.stream.masque.warp.address" :token-separators="[',', ' ']"
-                    :dropdown-class-name="themeSwitcher.currentTheme" placeholder="172.16.0.2/32"></a-select>
+                    :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
             </a-form-item>
         </template>
         <template v-else>
@@ -1018,7 +1018,7 @@
                         </a-tooltip>
                     </template>
                     <a-select mode="tags" v-model="r.addrs" :token-separators="[',', ' ']"
-                        :dropdown-class-name="themeSwitcher.currentTheme" placeholder="udp://1.1.1.1:53"></a-select>
+                        :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
                 </a-form-item>
                 <!-- worker, TLS and QUIC only apply to https:// (DoH) addresses -->
                 <template v-if="r.addrs.some(a => String(a).startsWith('https://'))">
@@ -1044,7 +1044,7 @@
                         </template>
                         <a-textarea v-model="r.tlsConfig" :auto-size="{ minRows: 2, maxRows: 8 }"
                             style="font-family: monospace; direction: ltr; text-align: left;"
-                            placeholder='{"serverName": "dns.google"}'></a-textarea>
+                           ></a-textarea>
                     </a-form-item>
                     <a-form-item>
                         <template slot="label">
@@ -1083,7 +1083,7 @@
             </a-form-item>
             <a-form-item label='{{ i18n "pages.inbounds.stream.finalmask.remoteIPs" }}'>
                 <a-select mode="tags" v-model="mask.settings.remoteIPs" :token-separators="[',', ' ']"
-                    :dropdown-class-name="themeSwitcher.currentTheme" placeholder="203.0.113.0/24"></a-select>
+                    :dropdown-class-name="themeSwitcher.currentTheme"></a-select>
             </a-form-item>
         </template>
         <template v-if="mask.type === 'header-custom'">

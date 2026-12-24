@@ -41,10 +41,10 @@
 </template>
 <template v-if="{{.}}.service === 's3'">
     <a-form-item label='{{ i18n "pages.inbounds.stream.xdrive.s3Endpoint" }}'>
-        <a-input v-model.trim="{{.}}.s3Endpoint" placeholder="https://s3.us-east-1.amazonaws.com"></a-input>
+        <a-input v-model.trim="{{.}}.s3Endpoint"></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.xdrive.s3Region" }}'>
-        <a-input v-model.trim="{{.}}.s3Region" placeholder="us-east-1"></a-input>
+        <a-input v-model.trim="{{.}}.s3Region"></a-input>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.inbounds.stream.xdrive.s3Bucket" }}'>
         <a-input v-model.trim="{{.}}.s3Bucket"></a-input>

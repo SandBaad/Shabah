@@ -46,12 +46,10 @@ type nodeForm struct {
 	Name string `json:"name" form:"name"`
 	Role string `json:"role" form:"role"`
 	Host string `json:"host" form:"host"`
-	// public IPv4 of the new server: set when it must connect through a GRE link
+	// public IPv4 of the new server, for the GRE link used if direct is filtered
 	PeerIP string `json:"peerIp" form:"peerIp"`
 	// public IPv4 of a server, set by hand when it reports a wrong one
 	Endpoint *string `json:"endpoint" form:"endpoint"`
-	// the "connect through GRE" switch; it needs the new server's IP
-	Gre bool `json:"gre" form:"gre"`
 }
 
 type joinForm struct {
@@ -69,9 +67,7 @@ func (a *NodesController) invite(c *gin.Context) {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
 	}
-	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
-		// filters on the way let GRE in only after this server sent some, so
-		// the address cannot be learned from the new server's first packet
+	if strings.TrimSpace(f.PeerIP) == "" && strings.TrimSpace(f.Host) == "" {
 		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
 		return
 	}
@@ -223,9 +219,7 @@ func (a *NodesController) reinvite(c *gin.Context) {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
 	}
-	if f.Gre && strings.TrimSpace(f.PeerIP) == "" {
-		// filters on the way let GRE in only after this server sent some, so
-		// the address cannot be learned from the new server's first packet
+	if strings.TrimSpace(f.PeerIP) == "" && strings.TrimSpace(f.Host) == "" {
 		pureJsonMsg(c, http.StatusOK, false, service.ErrPeerIP.Error())
 		return
 	}

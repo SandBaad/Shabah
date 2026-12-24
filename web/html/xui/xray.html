@@ -58,7 +58,7 @@
                                             </a-col>
                                         </a-row>
                                     </a-list-item>
-                                    <setting-list-item type="text" title='{{ i18n "pages.xray.routingScript" }}' desc='{{ i18n "pages.xray.scriptDesc" }}' placeholder="route.lua" v-model="routingScript"></setting-list-item>
+                                    <setting-list-item type="text" title='{{ i18n "pages.xray.routingScript" }}' desc='{{ i18n "pages.xray.scriptDesc" }}' v-model="routingScript"></setting-list-item>
                                     <a-alert v-if="routingScript" type="warning" show-icon style="margin: 0 20px 20px;"
                                         message='{{ i18n "pages.xray.scriptRulesNote" }}'></a-alert>
                                 </a-collapse-panel>
@@ -217,7 +217,7 @@
                                         </a-col>
                                     </a-row>
                                 </a-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.xray.dns.clientIp" }}' desc='{{ i18n "pages.xray.dns.clientIpDesc" }}' placeholder="1.2.3.4" v-model="dnsClientIp"></setting-list-item>
+                                <setting-list-item type="text" title='{{ i18n "pages.xray.dns.clientIp" }}' desc='{{ i18n "pages.xray.dns.clientIpDesc" }}' v-model="dnsClientIp"></setting-list-item>
                                 <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.disableCache" }}' desc='{{ i18n "pages.xray.dns.disableCacheDesc" }}' v-model="dnsDisableCache"></setting-list-item>
                                 <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.serveStale" }}' desc='{{ i18n "pages.xray.dns.serveStaleDesc" }}' v-model="dnsServeStale"></setting-list-item>
                                 <setting-list-item v-if="dnsServeStale" type="number" :min="0" title='{{ i18n "pages.xray.dns.serveExpiredTTL" }}' desc='{{ i18n "pages.xray.dns.serveExpiredTTLDesc" }}' v-model="dnsServeExpiredTTL"></setting-list-item>
@@ -225,7 +225,7 @@
                                 <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.disableFallback" }}' desc='{{ i18n "pages.xray.dns.disableFallbackDesc" }}' v-model="dnsDisableFallback"></setting-list-item>
                                 <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.disableFallbackIfMatch" }}' desc='{{ i18n "pages.xray.dns.disableFallbackIfMatchDesc" }}' v-model="dnsDisableFallbackIfMatch"></setting-list-item>
                                 <setting-list-item type="switch" title='{{ i18n "pages.xray.dns.enableParallelQuery" }}' desc='{{ i18n "pages.xray.dns.enableParallelQueryDesc" }}' v-model="dnsEnableParallelQuery"></setting-list-item>
-                                <setting-list-item type="text" title='{{ i18n "pages.xray.dns.script" }}' desc='{{ i18n "pages.xray.scriptDesc" }}' placeholder="dns.lua" v-model="dnsScript"></setting-list-item>
+                                <setting-list-item type="text" title='{{ i18n "pages.xray.dns.script" }}' desc='{{ i18n "pages.xray.scriptDesc" }}' v-model="dnsScript"></setting-list-item>
                                 <a-alert v-if="dnsScriptConflict" type="error" show-icon style="margin: 0 20px 20px;"
                                     message='{{ i18n "pages.xray.dns.scriptConflict" }}'></a-alert>
                                 <a-divider>DNS</a-divider>
@@ -269,8 +269,8 @@
                                 <p class="sb-gd">{{ i18n "pages.xray.dns.hostsDesc" }}</p>
                                 <a-button type="primary" icon="plus" @click="addDnsHost()" style="margin-bottom: 10px;">{{ i18n "pages.xray.dns.addHost" }}</a-button>
                                 <a-input-group compact v-for="(host, index) in dnsHostsArray" :key="index" style="margin-bottom: 8px; display: flex; max-width: 500px;">
-                                    <a-input style="width: 45%;" v-model.trim="host.domain" @change="applyDnsHosts" placeholder="domain:example.com"></a-input>
-                                    <a-input style="width: 45%; border-radius: 0;" v-model.trim="host.value" @change="applyDnsHosts" placeholder="1.1.1.1, 2.2.2.2"></a-input>
+                                    <a-input style="width: 45%;" v-model.trim="host.domain" @change="applyDnsHosts"></a-input>
+                                    <a-input style="width: 45%; border-radius: 0;" v-model.trim="host.value" @change="applyDnsHosts"></a-input>
                                     <a-button type="danger" icon="minus" @click="deleteDnsHost(index)" style="width: 10%;"></a-button>
                                 </a-input-group>
                                 <a-divider>Fake DNS</a-divider>

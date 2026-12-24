@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -283,6 +284,11 @@ var (
 	ctlLinks = &tunnelManager{owned: map[string]TunnelSpec{}, status: map[int]*TunnelStatus{}, run: runIP, file: "ctllinks.json"}
 )
 
+// keepOpen starts the echoes; set in init because the monitor lists the tunnels.
+var keepOpen func()
+
+func init() { keepOpen = quality.start }
+
 func runIP(args ...string) (string, error) {
 	// a stuck command must not hold up whoever waits for the tunnels
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -290,6 +296,12 @@ func runIP(args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("ip %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	if len(args) > 1 && (args[1] == "add" || args[1] == "show") && args[0] != "addr" {
+		// filters on the way let GRE in only while this side keeps sending, so
+		// the echoes run as long as there is a link, not only while the page
+		// is open
+		keepOpen()
 	}
 	return string(out), nil
 }
@@ -404,8 +416,29 @@ func (m *tunnelManager) remove(name string) {
 	_ = m.saveManifest()
 }
 
+// Remotes lists the public addresses at the other end.
+func (m *tunnelManager) Remotes() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.loadManifest()
+	var out []string
+	for _, t := range m.owned {
+		out = append(out, t.Remote)
+	}
+	return out
+}
+
 // Apply makes the owned tunnels match a complete snapshot.
 func (m *tunnelManager) Apply(specs []TunnelSpec) {
+	before := m.Remotes()
+	defer func() {
+		after := m.Remotes()
+		slices.Sort(before)
+		slices.Sort(after)
+		if !slices.Equal(before, after) {
+			(&FirewallService{}).SyncAsync()
+		}
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.loadManifest()

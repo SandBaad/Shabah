@@ -21,7 +21,7 @@ func newClusterForTest(t *testing.T) *ClusterService {
 	if err := database.InitDB(filepath.Join(t.TempDir(), "x-ui.db")); err != nil {
 		t.Fatalf("init database: %v", err)
 	}
-	t.Cleanup(StopClusterServer)
+	t.Cleanup(func() { StopClusterServer(); clusterStart.Wait() })
 	return &ClusterService{}
 }
 

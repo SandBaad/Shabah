@@ -1,166 +1,48 @@
 <!DOCTYPE html>
 <html lang="{{ .lang }}">
 {{template "head" .}}
-<style>
-    @media (min-width: 769px) {
-        .ant-layout-content { margin: 24px 16px; }
-    }
-    @media (max-width: 768px) {
-        .ant-card-body { padding: .5rem; }
-    }
-    .api-method {
-        display: inline-block;
-        min-width: 3.5rem;
-        text-align: center;
-        font-weight: bold;
-        font-family: monospace;
-        border-radius: 3px;
-        padding: 0 .4rem;
-        margin-right: .6rem;
-        color: #fff;
-    }
-    .api-method-get { background: #1890ff; }
-    .api-method-post { background: #52c41a; }
-    .api-path {
-        font-family: monospace;
-        word-break: break-all;
-    }
-    .api-summary {
-        opacity: .75;
-        margin-left: .6rem;
-    }
-    @media (max-width: 768px) {
-        .api-summary { display: block; margin-left: 0; }
-    }
-    .api-section-title {
-        font-weight: bold;
-        margin: 1rem 0 .4rem;
-    }
-    .api-table { width: 100%; overflow-x: auto; display: block; }
-    .api-code {
-        font-family: monospace;
-        white-space: pre-wrap;
-        word-break: break-all;
-        padding: .6rem .8rem;
-        border-radius: 4px;
-        background: rgba(128, 128, 128, .12);
-    }
-    .dark .api-code { background: rgba(255, 255, 255, .06); }
-    .api-endpoints > .ant-collapse-item:last-child {
-        border-bottom: 0;
-    }
-    .api-prose { opacity: .85; white-space: pre-line; }
-    .api-prose code {
-        font-family: monospace;
-        padding: 0 .25rem;
-        border-radius: 3px;
-        background: rgba(128, 128, 128, .16);
-    }
-    .dark .api-prose code { background: rgba(255, 255, 255, .1); }
-</style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme" class="api-page">
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'>
-                <a-alert v-if="loadError" type="error" show-icon
-                         message='{{ i18n "pages.apiDocs.loadFailed" }}' :description="loadError"
-                         style="margin-bottom: 12px;"></a-alert>
+            <a-spin :spinning="spinning" :delay="500" tip='{{ i18n "loading"}}'></a-spin>
+            <div class="sb-state">
+                <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "pages.apiDocs.title" }}</h1><p v-if="spec"><span class="sb-ltr">[[ spec.info.title ]] [[ spec.info.version ]]</span></p></div>
+                <div class="sb-btns">
+                    <a-input v-model="search" allow-clear class="api-q" placeholder='{{ i18n "pages.apiDocs.searchPlaceholder" }}'></a-input>
+                    <button type="button" class="sb-btn" :disabled="!spec" @click="downloadSpec"><svg class="sb-ic"><use href="#i-dl"/></svg>{{ i18n "pages.apiDocs.download" }}</button>
+                </div>
+            </div>
+            <div v-if="loadError" class="sb-bar-note"><div class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>{{ i18n "pages.apiDocs.loadFailed" }} [[ loadError ]]</span></div></div>
 
-                <a-card v-if="spec" hoverable style="margin-bottom: 12px;">
-                    <template slot="title">
-                        <strong>[[ spec.info.title ]]</strong>
-                        <a-tag color="blue">[[ spec.info.version ]]</a-tag>
+            <div v-if="spec" class="api-grid" :class="{ 'is-open': picked }">
+                <div class="api-list">
+                    <button type="button" class="api-row is-top" :class="{ 'is-on': !current }" @click="pick(null)"><span>{{ i18n "sb.apiStart" }}</span></button>
+                    <template v-for="group in filteredGroups">
+                        <button type="button" class="api-g" :key="group.name" :aria-expanded="isOpen(group.name)" @click="toggle(group.name)"><b>[[ group.name ]]</b><small>[[ group.operations.length ]]</small><svg class="sb-ic" :class="{ 'is-up': isOpen(group.name) }"><use href="#i-down"/></svg></button>
+                        <template v-if="isOpen(group.name)">
+                            <button v-for="op in group.operations" :key="op.key" type="button" class="api-row" :class="{ 'is-on': current && current.key === op.key }" @click="pick(op.key)"><i :class="'is-' + op.method">[[ op.method.toUpperCase() ]]</i><span><b class="sb-mono sb-ltr">[[ shortPath(op.path) ]]</b><small class="sb-ltr">[[ op.summary ]]</small></span></button>
+                        </template>
                     </template>
-                    <a-row :gutter="[8, 8]">
-                        <a-col :xs="24" :md="16">
-                            <div class="api-prose" v-html="format(spec.info.description)"></div>
-                        </a-col>
-                        <a-col :xs="24" :md="8" style="text-align: right;">
-                            <a-space direction="vertical" style="width: 100%;">
-                                <a-input-search v-model="search" allow-clear
-                                                placeholder='{{ i18n "pages.apiDocs.searchPlaceholder" }}'></a-input-search>
-                                <a-button icon="download" @click="downloadSpec" style="width: 100%;">
-                                    {{ i18n "pages.apiDocs.download" }}
-                                </a-button>
-                            </a-space>
-                        </a-col>
-                    </a-row>
-                </a-card>
-
-                <a-card v-for="group in filteredGroups" :key="group.name" hoverable style="margin-bottom: 12px;">
-                    <template slot="title">
-                        <strong>[[ group.name ]]</strong>
-                        <span style="opacity: .6; font-weight: normal;">&nbsp;&mdash;&nbsp;[[ group.description ]]</span>
-                        <a-tag style="float: right;">[[ group.operations.length ]]</a-tag>
-                    </template>
-
-                    <a-collapse class="api-endpoints" :bordered="false">
-                        <a-collapse-panel v-for="op in group.operations" :key="op.key">
-                            <template slot="header">
-                                <span class="api-method" :class="'api-method-' + op.method">[[ op.method.toUpperCase() ]]</span>
-                                <span class="api-path">[[ op.path ]]</span>
-                                <span class="api-summary">[[ op.summary ]]</span>
-                            </template>
-
-                            <p class="api-prose" v-html="format(op.description)"></p>
-
-                            <div v-if="op.parameters.length">
-                                <div class="api-section-title">{{ i18n "pages.apiDocs.parameters" }}</div>
-                                <a-table class="api-table" :columns="parameterColumns" :data-source="op.parameters"
-                                         :pagination="false" size="small" row-key="name">
-                                    <template slot="required" slot-scope="text">
-                                        <a-tag v-if="text" color="red">{{ i18n "pages.apiDocs.required" }}</a-tag>
-                                        <span v-else>&mdash;</span>
-                                    </template>
-                                </a-table>
-                            </div>
-
-                            <div v-if="op.bodyFields.length">
-                                <div class="api-section-title">
-                                    {{ i18n "pages.apiDocs.requestBody" }}
-                                    <a-tag>[[ op.bodyContentType ]]</a-tag>
-                                </div>
-                                <a-table class="api-table" :columns="parameterColumns" :data-source="op.bodyFields"
-                                         :pagination="false" size="small" row-key="name">
-                                    <template slot="required" slot-scope="text">
-                                        <a-tag v-if="text" color="red">{{ i18n "pages.apiDocs.required" }}</a-tag>
-                                        <span v-else>&mdash;</span>
-                                    </template>
-                                </a-table>
-                            </div>
-                            <div v-else-if="op.bodySchemaName">
-                                <div class="api-section-title">
-                                    {{ i18n "pages.apiDocs.requestBody" }}
-                                    <a-tag color="blue">[[ op.bodySchemaName ]]</a-tag>
-                                </div>
-                                <a-table class="api-table" :columns="parameterColumns"
-                                         :data-source="schemaFields(op.bodySchemaName)"
-                                         :pagination="false" size="small" row-key="name">
-                                    <template slot="required" slot-scope="text">
-                                        <a-tag v-if="text" color="red">{{ i18n "pages.apiDocs.required" }}</a-tag>
-                                        <span v-else>&mdash;</span>
-                                    </template>
-                                </a-table>
-                            </div>
-
-                            <div class="api-section-title">{{ i18n "pages.apiDocs.responses" }}</div>
-                            <div v-for="r in op.responses" :key="r.code" style="margin-bottom: .4rem;">
-                                <a-tag :color="r.code === '200' ? 'green' : 'orange'">[[ r.code ]]</a-tag>
-                                <span>[[ r.description ]]</span>
-                            </div>
-
-                            <div class="api-section-title">{{ i18n "pages.apiDocs.example" }}</div>
-                            <div class="api-code">[[ op.example ]]</div>
-                        </a-collapse-panel>
-                    </a-collapse>
-                </a-card>
-
-                <a-card v-if="spec && !filteredGroups.length" hoverable>
-                    <a-empty description='{{ i18n "pages.apiDocs.noMatches" }}'></a-empty>
-                </a-card>
-            </a-spin>
+                    <div v-if="!filteredGroups.length" class="sb-empty">{{ i18n "pages.apiDocs.noMatches" }}</div>
+                </div>
+                <div class="api-main">
+                    <button type="button" class="sb-btn api-back" @click="picked = false">{{ i18n "sb.apiAll" }}</button>
+                    <div v-if="!current" class="api-doc" dir="ltr"><div class="api-t">[[ spec.info.title ]]</div><div class="api-prose" v-html="format(spec.info.description)"></div></div>
+                    <div v-else class="api-doc" dir="ltr">
+                        <div class="api-t">[[ current.summary ]]</div>
+                        <div class="api-path"><i :class="'is-' + current.method">[[ current.method.toUpperCase() ]]</i><span class="sb-mono">[[ current.path ]]</span><button type="button" class="sb-ib" aria-label='{{ i18n "copy" }}' title='{{ i18n "copy" }}' @click="copy(current.path)"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div>
+                        <p v-if="current.description" class="api-prose" v-html="format(current.description)"></p>
+                        <template v-if="current.parameters.length"><div class="api-h">{{ i18n "pages.apiDocs.parameters" }}</div><div v-for="f in current.parameters" :key="f.name" class="api-f"><b class="sb-mono sb-ltr">[[ f.name ]]</b><span class="sb-ltr">[[ f.type ]]</span><span><template v-if="f.required">{{ i18n "pages.apiDocs.required" }}</template></span><p>[[ f.description ]]</p></div></template>
+                        <template v-if="current.bodyFields.length || current.bodySchemaName"><div class="api-h">{{ i18n "pages.apiDocs.requestBody" }} <small>[[ current.bodySchemaName || current.bodyContentType ]]</small></div><div v-for="f in (current.bodyFields.length ? current.bodyFields : schemaFields(current.bodySchemaName))" :key="f.name" class="api-f"><b class="sb-mono sb-ltr">[[ f.name ]]</b><span class="sb-ltr">[[ f.type ]]</span><span><template v-if="f.required">{{ i18n "pages.apiDocs.required" }}</template></span><p>[[ f.description ]]</p></div></template>
+                        <div class="api-h">{{ i18n "pages.apiDocs.responses" }}</div>
+                        <div v-for="r in current.responses" :key="r.code" class="api-r"><b :class="r.code === '200' ? 'is-ok' : 'is-bad'">[[ r.code ]]</b><span>[[ r.description ]]</span></div>
+                        <div class="api-h">{{ i18n "pages.apiDocs.example" }} <button type="button" class="sb-ib" aria-label='{{ i18n "copy" }}' title='{{ i18n "copy" }}' @click="copy(current.example)"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div>
+                        <pre class="api-code">[[ current.example ]]</pre>
+                    </div>
+                </div>
+            </div>
         </a-layout-content>
     </a-layout>
 </a-layout>
@@ -181,21 +63,15 @@
             spec: null,
             loadError: '',
             search: '',
-            parameterColumns: [
-                { title: '{{ i18n "pages.apiDocs.name" }}', dataIndex: 'name', width: 180 },
-                { title: '{{ i18n "pages.apiDocs.in" }}', dataIndex: 'in', width: 110 },
-                { title: '{{ i18n "pages.apiDocs.type" }}', dataIndex: 'type', width: 110 },
-                { title: '{{ i18n "pages.apiDocs.required" }}', dataIndex: 'required', width: 110,
-                  scopedSlots: { customRender: 'required' } },
-                { title: '{{ i18n "pages.apiDocs.columnDescription" }}', dataIndex: 'description' },
-            ],
+            openGroups: [],
+            currentKey: '',
+            picked: false,
         },
         computed: {
             // Operations grouped by their tag, in the order the document lists
-            // the tags, filtered by the search box.
-            filteredGroups() {
+            // the tags.
+            allGroups() {
                 if (!this.spec) return [];
-                const needle = this.search.trim().toLowerCase();
                 const tags = this.spec.tags || [];
                 const groups = tags.map(tag => ({
                     name: tag.name,
@@ -209,15 +85,47 @@
                     const operations = this.spec.paths[path];
                     Object.keys(operations).forEach(method => {
                         const op = this.buildOperation(path, method, operations[method]);
-                        if (needle && !this.matches(op, needle)) return;
                         const group = byName[op.tag] || byName[tags.length ? tags[0].name : ''];
                         if (group) group.operations.push(op);
                     });
                 });
                 return groups.filter(g => g.operations.length);
             },
+            current() {
+                for (const group of this.allGroups) {
+                    const op = group.operations.find(o => o.key === this.currentKey);
+                    if (op) return op;
+                }
+                return null;
+            },
+            filteredGroups() {
+                const needle = this.search.trim().toLowerCase();
+                if (!needle) return this.allGroups;
+                return this.allGroups
+                    .map(g => ({ ...g, operations: g.operations.filter(op => this.matches(op, needle)) }))
+                    .filter(g => g.operations.length);
+            },
         },
         methods: {
+            isOpen(name) {
+                return !!this.search.trim() || this.openGroups.includes(name);
+            },
+            toggle(name) {
+                const i = this.openGroups.indexOf(name);
+                if (i < 0) this.openGroups.push(name); else this.openGroups.splice(i, 1);
+            },
+            pick(key) {
+                this.currentKey = key || '';
+                this.picked = true;
+                if (window.innerWidth <= 900) window.scrollTo(0, 0);
+            },
+            // The common prefix says nothing in a list where every path has it.
+            shortPath(path) {
+                return path.replace(/^\/xui\/API/, '') || path;
+            },
+            async copy(text) {
+                if (await ClipboardUtil.copyToClipboard(text)) this.$message.success('{{ i18n "copied" }}');
+            },
             // The descriptions are Markdown because real OpenAPI viewers render
             // them; this handles the little of it the panel needs. The text is
             // escaped first, so only the tags produced here can reach v-html.
@@ -336,6 +244,7 @@
                     const response = await axios.get(specUrl);
                     this.spec = response.data;
                     this.loadError = '';
+                    if (this.allGroups.length) this.openGroups = this.allGroups.slice(0, 2).map(g => g.name);
                 } catch (error) {
                     this.loadError = error && error.message ? error.message : String(error);
                 } finally {

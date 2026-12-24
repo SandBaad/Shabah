@@ -427,6 +427,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"publicIp": localPublicIPv4(),
 			"relays":   firstRelays(relays.Status(), 100),
 			"tunnels":  tunnels.Status(),
+			"update":   updater.report(),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -441,6 +442,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 				logger.Info("server network: main panel reachable again")
 			}
 			fail = 0
+			confirmPanel()
+			updater.obey(resp.Update, client, "https://"+id.Addr)
 			// only a complete plan (routes and tunnels) counts; anything else changes nothing
 			if resp.Relays != nil && resp.Tunnels != nil {
 				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) {

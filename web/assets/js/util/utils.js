@@ -66,7 +66,8 @@ class HttpUtil {
         } catch (e) {
             msg = new Msg(false, e.toString());
         }
-        this._handleMsg(msg);
+        // background refreshes report nothing: the page shows its last good state
+        if (!options || !options.silent) this._handleMsg(msg);
         return msg;
     }
 

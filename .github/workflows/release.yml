@@ -191,7 +191,9 @@ jobs:
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
       - name: Package
-        run: tar -zcvf x-ui-linux-${{ matrix.platform }}.tar.gz x-ui
+        run: |
+          tar -zcvf x-ui-linux-${{ matrix.platform }}.tar.gz x-ui
+          sha256sum x-ui-linux-${{ matrix.platform }}.tar.gz > x-ui-linux-${{ matrix.platform }}.tar.gz.sha256
 
       - name: Upload files to Artifacts
         uses: actions/upload-artifact@v7
@@ -211,6 +213,21 @@ jobs:
           release_name: Shabah ${{ needs.version.outputs.tag || github.ref_name }}
           file: x-ui-linux-${{ matrix.platform }}.tar.gz
           asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz
+          overwrite: true
+          prerelease: false
+
+      - name: Upload checksums to GH release
+        uses: svenstaro/upload-release-action@v2
+        if: |
+          (github.event_name == 'release' && github.event.action == 'published') ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          needs.version.outputs.tag != ''
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ needs.version.outputs.tag || github.ref }}
+          release_name: Shabah ${{ needs.version.outputs.tag || github.ref_name }}
+          file: x-ui-linux-${{ matrix.platform }}.tar.gz.sha256
+          asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz.sha256
           overwrite: true
           prerelease: false
 

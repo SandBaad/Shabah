@@ -15,6 +15,7 @@ import (
 // NodesController serves the "Servers" page: the multi-server network.
 type NodesController struct {
 	clusterService service.ClusterService
+	rolloutService service.RolloutService
 }
 
 func NewNodesController(g *gin.RouterGroup) *NodesController {
@@ -35,6 +36,8 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/links", a.links)
 	n.POST("/links/test", a.linkTest)
 	n.POST("/leave", a.leave)
+	n.POST("/versions", a.versions)
+	n.POST("/versions/:action", a.versionsAction)
 	return a
 }
 
@@ -232,4 +235,30 @@ func (a *NodesController) reinvite(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: inv})
+}
+
+// versions reports the Xray and Shabah version of every server.
+func (a *NodesController) versions(c *gin.Context) {
+	v, err := a.rolloutService.View()
+	jsonObj(c, v, err)
+}
+
+func (a *NodesController) versionsAction(c *gin.Context) {
+	var err error
+	switch c.Param("action") {
+	case "retry":
+		err = a.rolloutService.Retry()
+	case "cancel":
+		err = a.rolloutService.Cancel()
+	case "autoOn", "autoOff":
+		err = a.rolloutService.SetAuto(c.Param("action") == "autoOn")
+	default:
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.versions(c)
 }

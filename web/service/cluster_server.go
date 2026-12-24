@@ -111,6 +111,7 @@ func StartClusterServer() error {
 	mux.HandleFunc("/v1/join/poll", h.poll)
 	mux.HandleFunc("/v1/heartbeat", h.heartbeat)
 	mux.HandleFunc("/v1/leave", h.leave)
+	mux.HandleFunc("/v1/file/", h.serveFile)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	srv := &http.Server{
 		Addr:    ":" + strconv.Itoa(cs.Port()),
@@ -155,11 +156,13 @@ func StartClusterServer() error {
 				n++
 				if n%5 == 0 {
 					cs.Cleanup()
+					cleanUpdateDir(14 * 24 * time.Hour)
 				}
 				// keep this server's own tunnels and routes reconciled
 				(&RelayService{}).ApplySelf()
 				(&TunnelService{}).ApplyCtlLinks()
 				SyncShareAddresses()
+				(&RolloutService{}).Tick()
 			}
 		}
 	}()
@@ -316,6 +319,8 @@ type heartbeatResponse struct {
 	// routes this server must run; nil from older main panels means "no change"
 	Relays  *[]RelaySpec  `json:"relays,omitempty"`
 	Tunnels *[]TunnelSpec `json:"tunnels,omitempty"`
+	// what this server must install now, if anything
+	Update *UpdateFile `json:"update,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -361,7 +366,10 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun})
+	ros := &RolloutService{}
+	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun,
+		Update: ros.OrderFor(ref.Id)})
+	go ros.Tick()
 }
 
 func (h *clusterHandler) leave(w http.ResponseWriter, r *http.Request) {

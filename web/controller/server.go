@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/alireza0/x-ui/web/global"
@@ -20,6 +22,7 @@ type ServerController struct {
 
 	serverService service.ServerService
 
+	statusMu          sync.Mutex
 	lastStatus        *service.Status
 	lastGetStatusTime time.Time
 
@@ -41,6 +44,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 
 	g.Use(a.checkLogin)
 	g.GET("/status", a.status)
+	g.GET("/netHistory", a.netHistory)
 	g.GET("/getDb", a.getDb)
 	g.GET("/getConfigJson", a.getConfigJson)
 	g.GET("/getNewmldsa65", a.getNewmldsa65)
@@ -80,16 +84,31 @@ func (a *ServerController) realityScanStop(c *gin.Context) {
 	jsonObj(c, service.RealityScanStatus(), nil)
 }
 
+// refreshStatus is called with statusMu held.
 func (a *ServerController) refreshStatus() {
 	a.lastStatus = a.serverService.GetStatus(a.lastStatus)
+	// the same number as the end of the chart, also right after a quiet time
+	if p, ok := service.NetSpeed.Last(); ok {
+		a.lastStatus.NetIO.Up, a.lastStatus.NetIO.Down = p.Up, p.Down
+	}
+}
+
+// markWatched keeps the status fresh for the next minutes.
+func (a *ServerController) markWatched() {
+	a.statusMu.Lock()
+	a.lastGetStatusTime = time.Now()
+	a.statusMu.Unlock()
 }
 
 func (a *ServerController) startTask() {
 	webServer := global.GetWebServer()
 	c := webServer.GetCron()
+	service.NetSpeed.Sample()
+	c.AddFunc("@every 2s", service.NetSpeed.Sample)
 	c.AddFunc("@every 2s", func() {
-		now := time.Now()
-		if now.Sub(a.lastGetStatusTime) > time.Minute*3 {
+		a.statusMu.Lock()
+		defer a.statusMu.Unlock()
+		if time.Since(a.lastGetStatusTime) > time.Minute*3 {
 			return
 		}
 		a.refreshStatus()
@@ -97,9 +116,24 @@ func (a *ServerController) startTask() {
 }
 
 func (a *ServerController) status(c *gin.Context) {
+	a.statusMu.Lock()
 	a.lastGetStatusTime = time.Now()
+	// nobody was watching, so the last one is old
+	if a.lastStatus == nil || time.Since(a.lastStatus.T) > 10*time.Second {
+		a.refreshStatus()
+	}
+	status := a.lastStatus
+	a.statusMu.Unlock()
 
-	jsonObj(c, a.lastStatus, nil)
+	jsonObj(c, status, nil)
+}
+
+// netHistory returns the network speed of the last minutes, or only what came
+// after the point the page already has.
+func (a *ServerController) netHistory(c *gin.Context) {
+	since, _ := strconv.ParseInt(c.Query("since"), 10, 64)
+	points, seq, full := service.NetSpeed.Since(since)
+	jsonObj(c, gin.H{"points": points, "seq": seq, "full": full}, nil)
 }
 
 func (a *ServerController) getXrayVersion(c *gin.Context) {
@@ -128,7 +162,7 @@ func (a *ServerController) installXray(c *gin.Context) {
 }
 
 func (a *ServerController) stopXrayService(c *gin.Context) {
-	a.lastGetStatusTime = time.Now()
+	a.markWatched()
 	err := a.serverService.StopXrayService()
 	if err != nil {
 		jsonMsg(c, "", err)
@@ -196,7 +230,7 @@ func (a *ServerController) importDB(c *gin.Context) {
 	// Always restart Xray before return
 	defer a.serverService.RestartXrayService()
 	defer func() {
-		a.lastGetStatusTime = time.Now()
+		a.markWatched()
 	}()
 	// Import it
 	err = a.serverService.ImportDB(file)

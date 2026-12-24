@@ -3,6 +3,13 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.11.0
+
+- Inbounds: the selected inbound shows what it is (port, protocol, transport, security, SNI, path, usage) and how many clients it has, instead of listing every name. "See clients" opens exactly those clients.
+- The network chart is recorded all the time, so the last five minutes are there as soon as you log in.
+- Page headings are the page's name; the number of clients online is a plain line above the list.
+- A client with several configs is counted once on every page.
+
 ## 1.10.3
 
 - The login page no longer tells a stranger which panel this is: the name, the version and the file and cookie names that gave it away are gone. Everybody has to log in once more after this update.

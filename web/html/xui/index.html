@@ -73,7 +73,7 @@
                         </div>
                         <div class="ov-grid" :style="{ height: map.h + 'px' }">
                             <div class="ov-col">
-                                <a class="sb-node ov-users" href="{{ .base_path }}xui/inbounds" style="top: 50%"><b class="sb-num">[[ people.online ]]</b><small>[[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</small></a>
+                                <a class="sb-node ov-users" href="{{ .base_path }}xui/clients" style="top: 50%"><b class="sb-num">[[ people.online ]]</b><small>[[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</small></a>
                             </div>
                             <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="e in map.entries" :key="e.key" :d="wire(map.h / 2, e.y)" :class="{ 'is-bad': e.bad }"/></svg>
                             <div class="ov-col">
@@ -387,6 +387,7 @@
             showAlert: false,
             State,
             netHistory: [],
+            netSeq: 0,
             view: { self: {}, nodes: [], relays: [], tunnels: [], selfRelays: [], selfTunnels: [], now: 0 },
             links: [],
             roll: null,
@@ -508,11 +509,11 @@
             roleName(r) { return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r || ''; },
             async loadNetwork() {
                 const q = u => HttpUtil.post(u, {}, { silent: true }).catch(() => null);
-                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/inbound/list', '/xui/inbound/onlines'].map(q));
+                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/clients/list', '/xui/inbound/onlines'].map(q));
                 if (v && v.success && v.obj) this.view = v.obj;
                 if (l && l.success && l.obj) this.links = l.obj.links || [];
                 if (r && r.success) this.roll = r.obj;
-                if (i && i.success && o && o.success) this.people = { online: (o.obj || []).length, total: (i.obj || []).reduce((n, x) => n + (x.clientStats || []).length, 0) };
+                if (i && i.success && o && o.success) this.people = countPeople(i.obj, o.obj);
             },
             speedParts(v) {
                 const t = sizeFormat(v || 0).split(' ');
@@ -530,10 +531,14 @@
             },
             setStatus(data) {
                 this.status = new Status(data);
-                if (data && data.netIO) {
-                    this.netHistory.push({ up: data.netIO.up || 0, down: data.netIO.down || 0 });
-                    if (this.netHistory.length > 150) this.netHistory.splice(0, this.netHistory.length - 150);
-                }
+            },
+            // the server keeps the last minutes, so the chart is full from the start
+            async getNetHistory() {
+                const msg = await HttpUtil.get('/server/netHistory?since=' + this.netSeq);
+                if (!msg.success) return;
+                const { points, seq, full } = msg.obj;
+                this.netHistory = (full ? points : this.netHistory.concat(points)).slice(-150);
+                this.netSeq = seq;
             },
             async openSelectV2rayVersion() {
                 this.loading(true);
@@ -646,7 +651,7 @@
             setInterval(() => { if (!document.hidden) this.loadNetwork(); }, 6000);
             while (true) {
                 try {
-                    await this.getStatus();
+                    await Promise.all([this.getStatus(), this.getNetHistory()]);
                 } catch (e) {
                     console.error(e);
                 }

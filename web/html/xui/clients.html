@@ -73,8 +73,7 @@
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t">
-                            <h1 class="sb-h1">[[ T.online1.replace('{n}', count.online).replace('{m}', people.length) ]]</h1>
-                            <p>[[ count.near + count.out ? T.near.replace('{n}', count.near).replace('{m}', count.out) : T.fine ]]</p>
+                            <h1 class="sb-h1">{{ i18n "sb.clientsTitle" }}</h1>
                         </div>
                         <div class="sb-reads">
                             <div class="sb-read"><span>[[ T.totalUsage ]]</span><b>[[ size(count.used)[0] ]]<small>[[ size(count.used)[1] ]]</small></b></div>
@@ -96,6 +95,7 @@
                     </div>
 
                     <template v-if="people.length">
+                        <p class="sb-count">[[ T.online1.replace('{n}', count.online).replace('{m}', people.length) ]]<template v-if="count.near + count.out">. [[ T.near.replace('{n}', count.near).replace('{m}', count.out) ]]</template></p>
                         <div class="pe-row is-head"><span></span><span>[[ T.client ]]</span><span>[[ T.mayUse ]]</span><span>[[ T.traffic ]]</span><span>[[ T.expiresIn ]]</span><span></span></div>
                         <div v-for="p in found.slice(0, shown)" :key="p.id" class="pe-row" :class="{ 'is-sel': sel && sel.id === p.id }" @click="open(p.id)">
                             <span @click.stop style="display: flex"><a-switch :checked="p.enable" :aria-label="T.enable + ' ' + p.name" @change="on => act(p, 'enable', { on })"></a-switch></span>

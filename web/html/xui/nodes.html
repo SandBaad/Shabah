@@ -58,9 +58,9 @@
                     <div class="sb-state">
                         <div class="sb-state-t">
                             <template v-if="view.member"><h1 class="sb-h1" :class="{ 'is-bad-t': !agentOnline && lq.agent.error }">[[ agentOnline ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</h1><p>{{ i18n "pages.nodes.lastReport" }}: [[ lastReportText ]]</p></template>
-                            <template v-else><h1 class="sb-h1">[[ others.length ? "{{ i18n "sb.serversRoutes" }}".replace('{n}', others.length + 1).replace('{m}', view.relays.length) : "{{ i18n "sb.oneServer" }}" ]]</h1>
+                            <template v-else><h1 class="sb-h1">{{ i18n "menu.nodes" }}</h1>
                                 <p v-if="!others.length">{{ i18n "pages.nodes.single" }}</p>
-                                <p v-else :class="{ 'is-bad-t': silent.length }">[[ silent.length ? "{{ i18n "sb.someSilent" }}".replace('{n}', silent.length).replace('{name}', silent.map(n => n.name).join(', ')) : "{{ i18n "sb.allReport" }}" ]]</p></template>
+                                <p v-else :class="{ 'is-bad-t': silent.length }">[[ "{{ i18n "sb.serversRoutes" }}".replace('{n}', others.length + 1).replace('{m}', view.relays.length) ]]. [[ silent.length ? "{{ i18n "sb.someSilent" }}".replace('{n}', silent.length).replace('{name}', silent.map(n => n.name).join(', ')) : "{{ i18n "sb.allReport" }}" ]]</p></template>
                         </div>
                         <div class="sb-btns">
                             <button v-if="view.member" type="button" class="sb-btn is-bad" :disabled="leaving" @click="leaveNetwork"><svg class="sb-ic "><use href="#i-x"/></svg>{{ i18n "pages.nodes.disconnect" }}</button>

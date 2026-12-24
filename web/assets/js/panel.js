@@ -71,3 +71,9 @@ const SmartGen = {
     // folders of the panel and the subscription: nothing to recognise
     secret() { return '/' + this.token(18) + '/'; },
 };
+
+// how many people there are and how many of them are online; one person may have several configs
+function countPeople(people, onlines) {
+    const live = new Set((onlines || []).map(u => u.email));
+    return { total: (people || []).length, online: (people || []).filter(p => (p.configs || []).some(c => live.has(c.email))).length };
+}

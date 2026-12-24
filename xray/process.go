@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 
@@ -52,7 +53,10 @@ func NewProcess(xrayConfig *Config) *Process {
 }
 
 type process struct {
-	cmd *exec.Cmd
+	// guards cmd, running and exitErr: the core ends on its own goroutine
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	running bool
 
 	version string
 	apiAddr string
@@ -75,24 +79,29 @@ func newProcess(config *Config) *process {
 }
 
 func (p *process) IsRunning() bool {
-	if p.cmd == nil || p.cmd.Process == nil {
-		return false
-	}
-	if p.cmd.ProcessState == nil {
-		return true
-	}
-	return false
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.running
 }
 
 func (p *process) GetErr() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return p.exitErr
 }
 
+func (p *process) setErr(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.exitErr = err
+}
+
 func (p *process) GetResult() string {
-	if len(p.logWriter.lastLine) == 0 && p.exitErr != nil {
-		return p.exitErr.Error()
+	line, err := p.logWriter.LastLine(), p.GetErr()
+	if len(line) == 0 && err != nil {
+		return err.Error()
 	}
-	return p.logWriter.lastLine
+	return line
 }
 
 func (p *process) GetVersion() string {
@@ -146,7 +155,7 @@ func (p *process) Start() (err error) {
 	defer func() {
 		if err != nil {
 			logger.Error("Failure in running xray-core process: ", err)
-			p.exitErr = err
+			p.setErr(err)
 		}
 	}()
 
@@ -161,16 +170,25 @@ func (p *process) Start() (err error) {
 	}
 
 	cmd := exec.Command(GetBinaryPath(), "-c", configPath)
-	p.cmd = cmd
-
 	cmd.Stdout = p.logWriter
 	cmd.Stderr = p.logWriter
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.cmd, p.running = cmd, true
+	p.mu.Unlock()
 
 	go func() {
-		err := cmd.Run()
+		err := cmd.Wait()
+		p.mu.Lock()
+		p.running = false
+		if err != nil {
+			p.exitErr = err
+		}
+		p.mu.Unlock()
 		if err != nil {
 			logger.Error("Failure in running xray-core: ", err)
-			p.exitErr = err
 		}
 	}()
 

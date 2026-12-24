@@ -17,6 +17,7 @@ type SUBController struct {
 	subJsonPath    string
 	subEncrypt     bool
 	updateInterval string
+	look           Look
 
 	subService     *SubService
 	subJsonService *SubJsonService
@@ -33,6 +34,7 @@ func NewSUBController(
 	update string,
 	jsonMux string,
 	jsonRules string,
+	look Look,
 ) *SUBController {
 	sub := NewSubService(showInfo, rModel)
 	a := &SUBController{
@@ -40,6 +42,7 @@ func NewSUBController(
 		subJsonPath:    jsonPath,
 		subEncrypt:     encrypt,
 		updateInterval: update,
+		look:           look,
 
 		subService:     sub,
 		subJsonService: NewSubJsonService(jsonMux, jsonRules, sub),
@@ -53,6 +56,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gJson := g.Group(a.subJsonPath)
 
 	gLink.GET(":subid", a.subs)
+	gLink.GET(":subid/:file", a.pageFile)
 
 	gJson.GET(":subid", a.subJsons)
 }
@@ -63,7 +67,10 @@ func (a *SUBController) subs(c *gin.Context) {
 	if colonIndex := strings.LastIndex(host, ":"); colonIndex != -1 {
 		host, _, _ = net.SplitHostPort(c.Request.Host)
 	}
-	subs, header, err := a.subService.GetSubs(subId, host)
+	subs, header, err := a.subService.GetSubs(subId, service.ShareHost(host))
+	if err == nil && a.look.Page && wantsPage(c.Request) && a.page(c, subId, subs) {
+		return
+	}
 	if err != nil || len(subs) == 0 {
 		c.String(400, "Error!")
 	} else {
@@ -77,10 +84,14 @@ func (a *SUBController) subs(c *gin.Context) {
 		}
 
 		// Add headers
-		c.Writer.Header().Set("Subscription-Userinfo", header)
-		c.Writer.Header().Set("Profile-Update-Interval", a.updateInterval)
-		c.Writer.Header().Set("Profile-Title", subId)
+		a.headers(c, subId, header)
 
+		if c.Query("format") == "clash" || c.Query("format") == "" && clashApp.MatchString(c.Request.UserAgent()) {
+			if text, n := clashProfile(subs, a.look.Title); n > 0 {
+				c.Data(200, "application/yaml; charset=utf-8", []byte(text))
+				return
+			}
+		}
 		if a.subEncrypt {
 			c.String(200, base64.StdEncoding.EncodeToString([]byte(result)))
 		} else {
@@ -95,7 +106,7 @@ func (a *SUBController) subJsons(c *gin.Context) {
 	if colonIndex := strings.LastIndex(host, ":"); colonIndex != -1 {
 		host, _, _ = net.SplitHostPort(c.Request.Host)
 	}
-	jsonSub, header, err := a.subJsonService.GetJson(subId, host)
+	jsonSub, header, err := a.subJsonService.GetJson(subId, service.ShareHost(host))
 	if err != nil || len(jsonSub) == 0 {
 		c.String(400, "Error!")
 	} else if text := a.checkDevice(c, subId); text != "" {
@@ -103,11 +114,26 @@ func (a *SUBController) subJsons(c *gin.Context) {
 	} else {
 
 		// Add headers
-		c.Writer.Header().Set("Subscription-Userinfo", header)
-		c.Writer.Header().Set("Profile-Update-Interval", a.updateInterval)
-		c.Writer.Header().Set("Profile-Title", subId)
+		a.headers(c, subId, header)
 
 		c.String(200, jsonSub)
+	}
+}
+
+// headers tell the app about the subscription besides the configs.
+func (a *SUBController) headers(c *gin.Context, subId, info string) {
+	h := c.Writer.Header()
+	h.Set("Subscription-Userinfo", info)
+	h.Set("Profile-Update-Interval", a.updateInterval)
+	h.Set("Profile-Title", a.title(subId))
+	if v := safeLink(a.look.Support); v != "" {
+		h.Set("Support-Url", v)
+	}
+	if a.look.Announce != "" {
+		h.Set("Announce", headerText(a.look.Announce))
+	}
+	if a.look.Page {
+		h.Set("Profile-Web-Page-Url", a.ownURL(c, subId, ""))
 	}
 }
 

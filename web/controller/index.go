@@ -87,6 +87,7 @@ func (a *IndexController) login(c *gin.Context) {
 		// never write the attempted password to the log
 		logger.Infof("wrong username or password for \"%s\" from %s", safeUser, ip)
 		a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 0)
+		service.Notify(service.EventLoginFail, "", safeUser+"\n"+ip)
 		lockedNow := a.securityService.GuardFail(ip)
 		obj := gin.H{}
 		if lockedNow {
@@ -120,6 +121,7 @@ func (a *IndexController) login(c *gin.Context) {
 	a.securityService.GuardSuccess(ip)
 	logger.Infof("%s Successful Login ,Ip Address: %s\n", safeUser, ip)
 	a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 1)
+	service.Notify(service.EventLogin, ip, safeUser+"\n"+ip)
 
 	err = session.SetLoginUser(c, user)
 	if err == nil {
@@ -186,6 +188,7 @@ func (a *IndexController) passkeyFinish(c *gin.Context) {
 	safeUser := template.HTMLEscapeString(user.Username)
 	logger.Infof("%s logged in with a passkey from %s", safeUser, ip)
 	a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 1)
+	service.Notify(service.EventLogin, ip, safeUser+"\n"+ip)
 	if err := session.SetLoginUser(c, user); err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return

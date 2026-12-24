@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alireza0/x-ui/web/entity"
@@ -57,6 +59,8 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/update", a.updateSetting)
 	g.POST("/updateUser", a.updateUser)
 	g.POST("/restartPanel", a.restartPanel)
+	g.POST("/testMail", a.testMail)
+	g.POST("/subVia", a.subVia)
 	g.GET("/getDefaultJsonConfig", a.getDefaultXrayConfig)
 
 	sec := g.Group("/security")
@@ -168,6 +172,9 @@ func (a *SettingController) getAllSetting(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
 		return
 	}
+	if allSetting.SmtpPass != "" {
+		allSetting.SmtpPass = keepSecret // never shown again
+	}
 	jsonObj(c, allSetting, nil)
 }
 
@@ -187,11 +194,14 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 		return
 	}
+	if allSetting.SmtpPass == keepSecret {
+		allSetting.SmtpPass = a.settingService.MailConfig().Pass
+	}
 	before := a.settingService.SubFingerprint()
 	err = a.settingService.UpdateAllSetting(allSetting)
 	if err == nil && a.settingService.SubFingerprint() != before {
 		// takes effect at once, and its port opens or closes with it
-		err = global.GetSubServer().Reload()
+		err = errors.Join(global.GetSubServer().Reload(), (&service.RelayService{}).KeepSubVia())
 		(&service.FirewallService{}).SyncAsync()
 		if err != nil {
 			err = errors.New(I18nWeb(c, "sb.subNotStarted") + " " + err.Error())
@@ -284,4 +294,63 @@ func (a *SettingController) setLoginStyle(c *gin.Context) {
 	_ = c.ShouldBind(form)
 	err := a.passkeyService.SetLoginStyle(form.Name)
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
+// keepSecret stands for a password that is saved but not sent to the page.
+const keepSecret = "••••••••"
+
+// testMail sends a message with the values on the page, saved or not.
+func (a *SettingController) testMail(c *gin.Context) {
+	port, _ := strconv.Atoi(c.PostForm("smtpPort"))
+	m := service.MailConfig{Host: strings.TrimSpace(c.PostForm("smtpHost")), Port: port, User: strings.TrimSpace(c.PostForm("smtpUser")), Pass: c.PostForm("smtpPass"),
+		From: strings.TrimSpace(c.PostForm("smtpFrom")), Name: c.PostForm("smtpName"), To: c.PostForm("smtpTo"), Security: c.PostForm("smtpSecurity")}
+	if m.Pass == keepSecret {
+		m.Pass = a.settingService.MailConfig().Pass
+	}
+	if err := m.Send(I18nWeb(c, "sb.testMailTitle"), I18nWeb(c, "sb.testMailText")); err != nil {
+		detail := err.Error()
+		if errors.Is(err, service.ErrMailSetup) {
+			detail = I18nWeb(c, "sb.mailIncomplete")
+		}
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "sb.testMailFail")+" "+detail)
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, true, I18nWeb(c, "sb.testMailSent"))
+}
+
+// subVia says which servers subscriptions can be fetched through, and changes it.
+func (a *SettingController) subVia(c *gin.Context) {
+	relays := service.RelayService{}
+	if v, ok := c.GetPostForm("node"); ok {
+		node, _ := strconv.Atoi(v)
+		err := relays.SetSubVia(node)
+		if err == nil {
+			err = global.GetSubServer().Reload()
+		}
+		if err != nil {
+			text := err.Error()
+			switch {
+			case errors.Is(err, service.ErrSubViaOff):
+				text = I18nWeb(c, "sb.subViaOff")
+			case errors.Is(err, service.ErrSubViaOwn):
+				text = I18nWeb(c, "sb.subViaOwn")
+			case errors.Is(err, service.ErrRelayInUse):
+				text = I18nWeb(c, "sb.subViaBusy")
+			}
+			pureJsonMsg(c, http.StatusOK, false, text)
+			return
+		}
+	}
+	v, err := (&service.ClusterService{}).View()
+	if err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	servers := []gin.H{}
+	for _, n := range v.Nodes {
+		if n.Status == "active" {
+			servers = append(servers, gin.H{"id": n.Id, "name": n.Name})
+		}
+	}
+	jsonObj(c, gin.H{"node": relays.SubVia(), "servers": servers}, nil)
 }

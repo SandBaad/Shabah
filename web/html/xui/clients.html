@@ -160,7 +160,7 @@
                         <div style="margin-top: 12px">
                             <div v-for="l in links" :key="l.id" class="pe-link" :class="{ 'is-on': link && link.id === l.id }"><button type="button" @click="linkId = l.id"><i class="sb-dot" :class="{ 'is-ok': l.live }"></i><span class="sb-cut">[[ l.name ]]</span><small v-if="l.live" class="is-ok-t">[[ T.usingNow ]]</small></button><button type="button" class="sb-ib" :aria-label="T.copy + ' ' + l.name" @click="copy(l.text)"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div>
                         </div>
-                        <p v-if="sub.enable" class="pe-note" style="margin-top: 10px">[[ T.subHint ]]</p>
+                        <p v-if="sub.enable" class="pe-note" style="margin-top: 10px">[[ T.subHint ]]<template v-if="sub.page"> <a :href="subOf(sel)" target="_blank" rel="noopener noreferrer">{{ i18n "sb.openSubPage" }}</a></template></p>
                         <p v-else class="pe-note" style="margin-top: 10px">[[ T.subOff ]] <a href="{{ .base_path }}xui/settings">{{ i18n "menu.settings" }}</a></p>
                     </div>
 
@@ -527,7 +527,7 @@
                 this.failed = false;
                 HttpUtil.post('/xui/setting/defaultSettings', {}, { silent: true }).then(m => {
                     if (!m.success) return;
-                    this.sub = { enable: m.obj.subEnable, uri: m.obj.subURI, json: m.obj.subJsonURI };
+                    this.sub = { enable: m.obj.subEnable, uri: m.obj.subURI, json: m.obj.subJsonURI, page: m.obj.subPage };
                     this.remarkModel = m.obj.remarkModel; this.expireDiff = m.obj.expireDiff * 86400000; this.trafficDiff = m.obj.trafficDiff * 1073741824;
                 });
                 for (let i = 0; i < 3 && !await this.refresh(true); i++) await PromiseUtil.sleep(1500);

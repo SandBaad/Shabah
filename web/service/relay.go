@@ -188,6 +188,7 @@ func (s *RelayService) Delete(id int) error {
 	if err := database.GetDB().Delete(&model.Relay{}, id).Error; err != nil {
 		return err
 	}
+	(&SettingService{}).forgetSubVia(id)
 	_ = (&TunnelService{}).Prune()
 	s.ApplySelf()
 	return nil
@@ -232,6 +233,9 @@ func (s *RelayService) TargetIssue(r model.Relay) string {
 		return ""
 	}
 	if len(ins) == 0 {
+		if (&SettingService{}).publicSubPort() == r.TargetPort {
+			return "" // the subscription answers there
+		}
 		return "noInbound"
 	}
 	xa := ""

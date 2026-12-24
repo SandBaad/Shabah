@@ -159,7 +159,7 @@ func TestShareAddressForPrivateRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := database.GetDB()
-	n := &model.Node{Name: "Sheelter", Role: "entry", Status: "active", PublicIP: "94.184.30.119"}
+	n := &model.Node{Name: "Sheelter", Role: "entry", Status: "active", PublicIP: "203.0.113.20"}
 	if err := db.Create(n).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestShareAddressForPrivateRoute(t *testing.T) {
 	SyncShareAddresses()
 	db.First(mine, mine.Id)
 	db.First(typed, typed.Id)
-	if !strings.Contains(mine.StreamSettings, "94.184.30.119") || !strings.Contains(mine.StreamSettings, "2087") {
+	if !strings.Contains(mine.StreamSettings, "203.0.113.20") || !strings.Contains(mine.StreamSettings, "2087") {
 		t.Fatalf("share address not filled: %s", mine.StreamSettings)
 	}
 	if !strings.Contains(typed.StreamSettings, "my.host") || strings.Contains(typed.StreamSettings, "94.184") {
@@ -190,14 +190,14 @@ func TestInviteWithControlLink(t *testing.T) {
 	var calls []string
 	old := ctlLinks.run
 	ctlLinks.run = fakeIP(map[string]bool{}, "", &calls)
-	defer func() { ctlLinks.run = old }()
-	if err := cs.settingService.setString("tunnelEndpoint", "65.109.189.214"); err != nil {
+	defer func() { clusterStart.Wait(); ctlLinks.run = old }()
+	if err := cs.settingService.setString("tunnelEndpoint", "198.51.100.10"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cs.Invite("Bad", "entry", "", "10.0.0.5"); !errors.Is(err, ErrPeerIP) {
 		t.Fatalf("private peer IP accepted: %v", err)
 	}
-	inv, err := cs.Invite("Sheelter", "entry", "", "94.184.30.119")
+	inv, err := cs.Invite("Sheelter", "entry", "", "203.0.113.20")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,17 +205,18 @@ func TestInviteWithControlLink(t *testing.T) {
 	if err != nil || jc.Link == nil {
 		t.Fatalf("code without link: %v", err)
 	}
-	if jc.Link.Local != "94.184.30.119" || jc.Link.Remote != "65.109.189.214" || !strings.HasPrefix(jc.Addr, jc.Link.Peer+":") {
+	if jc.Link.Local != "203.0.113.20" || jc.Link.Remote != "198.51.100.10" || !strings.HasPrefix(jc.Addr, jc.Link.Peer+":") {
 		t.Fatalf("wrong link in code: %+v addr %s", jc.Link, jc.Addr)
 	}
 	var l model.CtlLink
 	if err := database.GetDB().First(&l).Error; err != nil || l.CodeHash == "" || l.NodeId != 0 {
 		t.Fatalf("link not stored: %+v %v", l, err)
 	}
+	clusterStart.Wait() // it writes to calls as well
 	// the main panel's side came up with a separate manifest
 	found := false
 	for _, c := range calls {
-		if strings.HasPrefix(c, "tunnel add shbc") && strings.Contains(c, "remote 94.184.30.119") {
+		if strings.HasPrefix(c, "tunnel add shbc") && strings.Contains(c, "remote 203.0.113.20") {
 			found = true
 		}
 	}
@@ -262,14 +263,14 @@ func TestInviteAutoPeer(t *testing.T) {
 	var calls []string
 	old := ctlLinks.run
 	ctlLinks.run = fakeIP(map[string]bool{}, "", &calls)
-	defer func() { ctlLinks.run = old }()
-	_ = cs.settingService.setString("tunnelEndpoint", "65.109.189.214")
+	defer func() { clusterStart.Wait(); ctlLinks.run = old }()
+	_ = cs.settingService.setString("tunnelEndpoint", "198.51.100.10")
 	inv, err := cs.Invite("Auto", "entry", "", "auto")
 	if err != nil {
 		t.Fatal(err)
 	}
 	jc, _ := ParseJoinCode(inv.Code)
-	if jc.Link == nil || jc.Link.Local != "" || jc.Link.Remote != "65.109.189.214" {
+	if jc.Link == nil || jc.Link.Local != "" || jc.Link.Remote != "198.51.100.10" {
 		t.Fatalf("auto link: %+v", jc.Link)
 	}
 	for _, c := range calls {
@@ -284,7 +285,7 @@ func TestInboundFollowsNewTunnelAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := database.GetDB()
-	n := &model.Node{Name: "NewOne", Role: "entry", Status: "active", PublicIP: "94.184.30.119"}
+	n := &model.Node{Name: "NewOne", Role: "entry", Status: "active", PublicIP: "203.0.113.20"}
 	db.Create(n)
 	p, _ := (&TunnelService{}).EnsurePair(n.Id, 0)
 	_, xa, _ := pairAddrs(p.Net)

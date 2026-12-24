@@ -307,7 +307,7 @@
             <div v-else class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.roleFixed" }}</div>
             <template v-if="!detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.publicIpManual" }}</div>
-                <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || '94.184.30.119'"></a-input>
+                <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || '203.0.113.20'"></a-input>
                 <div class="nd-muted" style="margin-top:6px">{{ i18n "pages.nodes.publicIpManualHint" }}</div>
             </template>
             <template v-if="detail.node.self">

@@ -3,6 +3,11 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.10.1
+
+- Example addresses in the Servers page are neutral now.
+- Everything from 1.10.0, below.
+
 ## 1.10.0
 
 - A client shows as online within a second of turning the VPN on, and pages change by themselves without a refresh.

@@ -54,7 +54,7 @@ class HttpUtil {
         } catch (e) {
             msg = new Msg(false, e.toString());
         }
-        this._handleMsg(msg);
+        if (!options || !options.silent) this._handleMsg(msg);
         return msg;
     }
 

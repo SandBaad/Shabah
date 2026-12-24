@@ -53,7 +53,7 @@
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
         <a-layout-content>
-            <div class="sb-page has-side">
+            <div class="sb-page has-side" :class="{ 'is-wait': !ready }">
                 <main class="sb-main">
                     <div class="sb-state">
                         <div class="sb-state-t">
@@ -138,6 +138,7 @@
                         <div class="sb-sec" style="gap: 0; padding-top: 4px">
                             <div v-for="n in roll.nodes" :key="n.id" class="nv"><div><b class="sb-cut">[[ n.name ]]</b><small :class="{ failed: 'is-bad-t', installing: 'is-warn-t', preparing: 'is-warn-t', ok: 'is-ok-t' }[n.state]" style="flex: none">[[ stateName(n.state) ]]</small></div><div><small class="sb-ltr">Xray <span>[[ n.core || '—' ]]</span></small><small class="sb-ltr">Shabah <span>[[ n.panel || '—' ]]</span></small></div><small v-if="n.error" dir="auto" style="overflow-wrap: anywhere">[[ n.error ]]</small></div>
                         </div>
+                        <button v-if="roll.nodes.some(n => n.state === 'behind')" type="button" class="sb-btn is-main" @click="rollAct('others')"><svg class="sb-ic "><use href="#i-dl"/></svg>[[ "{{ i18n "sb.updateOthers" }}".replace('{v}', '\u2066' + roll.panel + '\u2069') ]]</button>
                         <div v-if="roll.nodes.length > 1" class="sb-sec"><label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 500; font-size: 13px">{{ i18n "sb.autoUpdate" }}<a-switch :checked="roll.auto" @change="v => rollAct(v ? 'autoOn' : 'autoOff')"></a-switch></label><span class="nd-muted" style="font-size: 12px">{{ i18n "sb.autoUpdateHint" }}</span></div>
                     </template>
                 </aside>
@@ -330,6 +331,7 @@
         data: {
             siderDrawer,
             themeSwitcher,
+            ready: false,
             view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], selfTunnels: [], tunnels: [], member: null, join: { phase: 'idle' }, now: 0 },
             route: { visible: false, busy: false, form: {} },
             joinErr: { joinErrSelf: '{{ i18n "sb.joinErrSelf" }}', joinErrReach: '{{ i18n "sb.joinErrReach" }}', joinErrBoth: '{{ i18n "sb.joinErrBoth" }}', joinErrWrongIP: '{{ i18n "sb.joinErrWrongIP" }}' },
@@ -629,7 +631,10 @@
                 if (r.mode !== 'direct' && !this.tunnelOf(r)) return '{{ i18n "pages.nodes.tunnelNoEndpoint" }}';
                 if (r.mode !== 'direct' && this.tunnelState(r).error) return '{{ i18n "pages.nodes.tunnelDown" }}: ' + this.tunnelState(r).error;
                 if (r.mode === 'direct' && !r.targetHost && !this.serverAddress(r.exitNode)) return '{{ i18n "pages.nodes.exitUnknown" }}';
-                return this.routeStatus(r).error || '';
+                const where = { noInbound: "{{ i18n "sb.routeNoInbound" }}", inboundOff: "{{ i18n "sb.routeInboundOff" }}", wrongListen: "{{ i18n "sb.routeWrongListen" }}" }[r.issue];
+                if (where) return where.replace('{port}', r.targetPort).replace('{ip}', '\u2066' + ((this.tunnelOf(r) || {}).exitIp || '') + '\u2069');
+                const e = this.routeStatus(r).error || '';
+                return e.includes('does not answer through the tunnel') ? "{{ i18n "sb.routeNoAnswer" }}".replace('{port}', r.targetPort) : e;
             },
             routeLineText(r) {
                 if (!r.enable) return '';
@@ -728,9 +733,7 @@
             },
         },
         mounted() {
-            this.load();
-            this.loadLinks();
-            this.loadVersions();
+            firstPaint(this, this.load(), this.loadLinks(), this.loadVersions());
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
                 this.tick++;

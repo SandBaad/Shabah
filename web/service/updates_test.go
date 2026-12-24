@@ -159,12 +159,27 @@ func TestRolloutOrder(t *testing.T) {
 	all()
 	roll.turnNode = 0
 	report(t, ids["backup"], "0.0.1", old, now)
+	if o := s.OrderFor(ids["backup"]); s.unasked() != 1 || o == nil || o.Kind != updateCore {
+		t.Errorf("nobody was asked yet: %d, %+v", s.unasked(), o)
+	}
+	_ = s.Answer("0.0.1", true)
+	if s.unasked() != 1 {
+		t.Error("an answer about another version counts")
+	}
+	_ = s.Answer(cur, true)
 	if o := s.OrderFor(ids["backup"]); o == nil || o.Kind != updatePanel {
 		t.Errorf("expected a panel order, got %+v", o)
 	}
 	_ = s.SetAuto(false)
 	if o := s.OrderFor(ids["backup"]); o == nil || o.Kind != updateCore {
 		t.Errorf("auto update is off, got %+v", o)
+	}
+	if s.unasked() != 0 {
+		t.Error("asked again after a no")
+	}
+	_ = s.SetAuto(true)
+	if o := s.OrderFor(ids["backup"]); o == nil || o.Kind != updatePanel {
+		t.Errorf("always follow, got %+v", o)
 	}
 }
 

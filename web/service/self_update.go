@@ -62,7 +62,9 @@ type UpdateState struct {
 	Block    string `json:"block,omitempty"` // why this panel cannot update itself
 	Member   bool   `json:"member"`
 	Servers  int    `json:"servers"` // others that can follow
-	All      bool   `json:"all"`     // they do
+	All      bool   `json:"all"`     // they always do, without a question
+	// older than this panel, and nobody has decided about them yet
+	Behind int `json:"behind"`
 }
 
 type selfUpdate struct {
@@ -220,6 +222,9 @@ func (s *SelfUpdateService) State() UpdateState {
 	if ns, err := s.rollout.nodes(); err == nil {
 		st.Servers = len(ns)
 	}
+	if !st.Member {
+		st.Behind = s.rollout.unasked()
+	}
 	u := selfUp
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -265,7 +270,7 @@ func (s *SelfUpdateService) Start(version string, all bool) error {
 	u.phase, u.target, u.err, u.size = "downloading", trimV(version), "", 0
 	u.file = filepath.Join(updateDir(), "panel-"+trimV(version)+"-"+platform()+".tar.gz")
 	u.mu.Unlock()
-	if err := s.rollout.SetAuto(all); err != nil {
+	if err := s.rollout.Answer(version, all); err != nil {
 		u.finish(err)
 		return err
 	}
@@ -295,6 +300,14 @@ func (s *SelfUpdateService) Start(version string, all bool) error {
 		u.finish(errors.New("the update did not start; see: journalctl -u shabah-update"))
 	}()
 	return nil
+}
+
+// Others answers for the servers that are older than this panel.
+func (s *SelfUpdateService) Others(yes bool) error {
+	if LoadNodeIdentity() != nil {
+		return ErrMainUpdates
+	}
+	return s.rollout.Answer(config.GetVersion(), yes)
 }
 
 func (u *selfUpdate) finish(err error) {

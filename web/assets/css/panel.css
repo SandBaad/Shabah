@@ -533,7 +533,7 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 .up-notes { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; color: var(--sb-text); }
 .up-pick { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: transparent; color: var(--sb-text); font: 400 14px/1.6 var(--tm-font); text-align: start; cursor: pointer; }
 .up-pick b { display: block; font-weight: 600; } .up-pick small { font-size: 12px; color: var(--sb-mute); }
-.up-pick i { width: 16px; height: 16px; flex: none; margin-top: 3px; border: 1px solid var(--sb-field); border-radius: 50%; box-sizing: border-box; } .up-pick.is-on { border-color: var(--sb-accent); } .up-pick.is-on i { border: 5px solid var(--sb-accent); }
+
 .up-cmd { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); direction: ltr; } .up-cmd code { font-family: var(--sb-mono); background: none; border: 0; color: var(--sb-text); }
 .up-run { animation: up-run 1.2s ease-in-out infinite alternate; } @keyframes up-run { from { opacity: .4; } to { opacity: 1; } }
 @media (max-width: 768px) { .up-bar { padding: 8px 18px; padding-inline-end: 8px; } }
@@ -541,3 +541,7 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 /* counts in plain words, right above the list they are about */
 #app .sb-count { margin: 0; padding: 14px 28px 0; font-size: 13px; color: var(--sb-mute); }
 @media (max-width: 860px) { #app .sb-count { padding: 12px 18px 0; } }
+
+#app .sb-page.is-wait { visibility: hidden; }
+.up-pick:hover { border-color: var(--sb-accent); }
+@media (max-width: 700px) { #app .up-bar.is-ask { flex-wrap: wrap; padding: 10px 18px; } .up-bar.is-ask .up-t { flex: 1 0 100%; } .up-bar.is-ask .sb-btn { flex: 1; } }

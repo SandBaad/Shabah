@@ -77,3 +77,8 @@ function countPeople(people, onlines) {
     const live = new Set((onlines || []).map(u => u.email));
     return { total: (people || []).length, online: (people || []).filter(p => (p.configs || []).some(c => live.has(c.email))).length };
 }
+
+// shows a page once its first answers are in, so it never flashes empty values
+function firstPaint(app, ...answers) {
+    return Promise.race([Promise.all(answers).catch(() => {}), PromiseUtil.sleep(4000)]).then(() => { app.ready = true; });
+}

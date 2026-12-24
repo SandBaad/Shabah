@@ -4,8 +4,13 @@
         <span class="up-t"><b>[[ s.phase ? T.updating.replace('{v}', ltr(s.target)) : s.error ? T.failed : s.latest.dev ? T.newDev : T.newVersion ]]</b>
             <span v-if="!s.phase && s.latest" class="up-v"><span class="sb-ltr">[[ s.current ]]</span><svg class="sb-ic flip" aria-hidden="true"><use href="#i-to"/></svg><b class="sb-ltr">[[ s.latest.version ]]</b></span>
             <span v-else-if="s.phase">[[ phaseText ]]</span></span>
-        <button type="button" class="sb-btn is-main" @click="open = true">[[ s.phase || s.error ? T.details : T.see ]]</button>
+        <button type="button" class="sb-btn is-main" @click="asking = false; open = true">[[ s.phase || s.error ? T.details : T.see ]]</button>
         <button v-if="!s.phase" type="button" class="sb-ib" :aria-label="T.later" :title="T.later" @click="dismiss"><svg class="sb-ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div v-else-if="behind" class="up-bar is-ask" role="status">
+        <span class="up-t"><b>[[ T.othersOld.replace('{n}', s.behind) ]]</b><span>[[ T.othersAsk.replace('{v}', ltr(s.current)) ]]</span></span>
+        <button type="button" class="sb-btn is-main" :disabled="busy" @click="others(true)">[[ T.othersYes ]]</button>
+        <button type="button" class="sb-btn" :disabled="busy" @click="others(false)">[[ T.othersNo ]]</button>
     </div>
     <a-modal v-model="open" :title="T.title" :footer="null" width="520px" :class="themeSwitcher.currentTheme">
         <div v-if="s" class="up-in">
@@ -18,10 +23,10 @@
                     <div v-if="s.latest.notes" class="up-sec"><h2 class="sb-h2">[[ T.whatsNew ]]</h2><div class="up-notes" dir="auto">[[ s.latest.notes ]]</div></div>
                     <div v-if="s.block" class="up-sec"><p class="pe-note">[[ T.byHand ]]</p><div class="up-cmd"><code class="sb-ltr">shabah update</code><button type="button" class="sb-ib" :aria-label="T.copy" @click="copy"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div><p class="pe-note" dir="ltr" style="text-align: start">[[ s.block ]]</p></div>
                     <template v-else>
-                        <div v-if="s.servers" class="up-sec"><h2 class="sb-h2">[[ T.whom ]]</h2>
-                            <button type="button" role="radio" :aria-checked="all ? 'true' : 'false'" class="up-pick" :class="{ 'is-on': all }" @click="all = true"><i></i><span><b>[[ T.everyone ]]</b><small>[[ T.everyoneHint.replace('{n}', s.servers) ]]</small></span></button>
-                            <button type="button" role="radio" :aria-checked="all ? 'false' : 'true'" class="up-pick" :class="{ 'is-on': !all }" @click="all = false"><i></i><span><b>[[ T.onlyThis ]]</b><small>[[ T.onlyThisHint ]]</small></span></button></div>
-                        <button type="button" class="sb-btn is-main" style="width: 100%; min-height: 46px" :disabled="busy" @click="start"><svg class="sb-ic"><use href="#i-dl"/></svg>[[ T.install.replace('{v}', ltr(s.latest.version)) ]]</button>
+                        <button v-if="!asking" type="button" class="sb-btn is-main" style="width: 100%; min-height: 46px" :disabled="busy" @click="s.servers && !s.all ? asking = true : start(s.all)"><svg class="sb-ic"><use href="#i-dl"/></svg>[[ T.install.replace('{v}', ltr(s.latest.version)) ]]</button>
+                        <div v-else class="up-sec"><h2 class="sb-h2">[[ T.whom ]]</h2>
+                            <button type="button" class="up-pick" :disabled="busy" @click="start(true)"><span><b>[[ T.everyone ]]</b><small>[[ T.everyoneHint.replace('{n}', s.servers) ]]</small></span></button>
+                            <button type="button" class="up-pick" :disabled="busy" @click="start(false)"><span><b>[[ T.onlyThis ]]</b><small>[[ T.onlyThisHint ]]</small></span></button></div>
                         <p class="pe-note">[[ T.safe ]]</p>
                     </template>
                     <a class="pe-note" :href="s.latest.url" target="_blank" rel="noopener">[[ T.onGithub ]]</a>
@@ -43,16 +48,17 @@
         delimiters: ['[[', ']]'],
         template: `{{template "component/updateBarTemplate"}}`,
         data: () => ({
-            s: null, open: false, all: true, busy: false, restarting: false, hidden: '',
+            s: null, open: false, asking: false, busy: false, restarting: false, hidden: '',
             T: {
                 title: '{{ i18n "sb.upTitle" }}', newVersion: '{{ i18n "sb.upNew" }}', newDev: '{{ i18n "sb.upNewDev" }}', updating: '{{ i18n "sb.upUpdating" }}', failed: '{{ i18n "sb.upFailed" }}', details: '{{ i18n "sb.upDetails" }}', see: '{{ i18n "sb.upSee" }}', later: '{{ i18n "sb.upLater" }}', yours: '{{ i18n "sb.upYours" }}', newOne: '{{ i18n "sb.upNewOne" }}', testVersion: '{{ i18n "sb.upTest" }}',
-                upToDate: '{{ i18n "sb.stOk" }}', notChecked: '{{ i18n "sb.upNotChecked" }}', member: '{{ i18n "sb.memberVersions" }}', stay: '{{ i18n "sb.upStay" }}', whatsNew: '{{ i18n "sb.upWhatsNew" }}', byHand: '{{ i18n "sb.upByHand" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', whom: '{{ i18n "sb.upWhom" }}', everyone: '{{ i18n "sb.upEveryone" }}', everyoneHint: '{{ i18n "sb.upEveryoneHint" }}', onlyThis: '{{ i18n "sb.upOnlyThis" }}', onlyThisHint: '{{ i18n "sb.upOnlyThisHint" }}',
+                upToDate: '{{ i18n "sb.stOk" }}', notChecked: '{{ i18n "sb.upNotChecked" }}', member: '{{ i18n "sb.memberVersions" }}', stay: '{{ i18n "sb.upStay" }}', whatsNew: '{{ i18n "sb.upWhatsNew" }}', othersOld: '{{ i18n "sb.upOthersOld" }}', othersAsk: '{{ i18n "sb.upOthersAsk" }}', othersYes: '{{ i18n "sb.upOthersYes" }}', othersNo: '{{ i18n "sb.upOthersNo" }}', byHand: '{{ i18n "sb.upByHand" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', whom: '{{ i18n "sb.upWhom" }}', everyone: '{{ i18n "sb.upEveryone" }}', everyoneHint: '{{ i18n "sb.upEveryoneHint" }}', onlyThis: '{{ i18n "sb.upOnlyThis" }}', onlyThisHint: '{{ i18n "sb.upOnlyThisHint" }}',
                 install: '{{ i18n "sb.upInstall" }}', safe: '{{ i18n "sb.upSafe" }}', onGithub: '{{ i18n "sb.upOnGithub" }}', channel: '{{ i18n "sb.upChannel" }}', stableHint: '{{ i18n "sb.upStableHint" }}', devHint: '{{ i18n "sb.upDevHint" }}', leftDev: '{{ i18n "sb.upLeftDev" }}', checkFailed: '{{ i18n "sb.upCheckFailed" }}', checkedAt: '{{ i18n "sb.upCheckedAt" }}', checkNow: '{{ i18n "sb.upCheckNow" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.upInstalling" }}', restarting: '{{ i18n "sb.upRestarting" }}',
             },
         }),
         computed: {
             themeSwitcher() { return themeSwitcher; },
             bar() { return this.s && !this.s.member && (this.s.phase || (this.s.latest && this.hidden !== this.s.latest.version) || (this.s.error && this.hidden !== 'x' + this.s.target)); },
+            behind() { return this.s && !this.s.member && !this.bar && this.s.behind > 0; },
             isDev() { return this.s.current.includes('-dev.'); },
             phaseText() { return this.restarting ? this.T.restarting : this.s.phase === 'downloading' ? this.T.downloading : this.T.installing; },
         },
@@ -64,12 +70,13 @@
                 this.hidden = this.s.latest ? this.s.latest.version : 'x' + this.s.target;
                 try { localStorage.setItem('updateLater', this.hidden); } catch (e) { }
             },
-            take(msg, first) { if (msg.success) { if (!this.s || first) this.all = msg.obj.all; this.s = msg.obj; } return msg.success; },
+            take(msg) { if (msg.success) this.s = msg.obj; return msg.success; },
             async load() { return this.take(await HttpUtil.post('/xui/update/state', {}, { silent: true, timeout: 6000 })); },
             async ask(what, data) { this.busy = true; const m = await HttpUtil.post('/xui/update/' + what, data || {}); this.busy = false; this.take(m); return m.success; },
             check() { return this.ask('check'); },
             async setChannel(channel) { if (channel !== this.s.channel && await this.ask('channel', { channel })) this.check(); },
-            async start() { if (await this.ask('start', { version: this.s.latest.version, all: this.all })) this.follow(); },
+            async start(all) { const ok = await this.ask('start', { version: this.s.latest.version, all }); this.asking = false; if (ok) this.follow(); },
+            others(yes) { return this.ask('others', { yes }); },
             // until this panel is back with the new version, or says why not
             async follow() {
                 const target = this.s.target;
@@ -87,7 +94,7 @@
         },
         async mounted() {
             try { this.hidden = localStorage.getItem('updateLater') || ''; } catch (e) { }
-            window.addEventListener('open-updates', () => { this.open = true; this.load(); });
+            window.addEventListener('open-updates', () => { this.open = true; this.asking = false; this.load(); });
             setInterval(() => { if (!document.hidden && !(this.s && this.s.phase)) this.load(); }, 60000);
             await this.load();
             if (this.s && this.s.phase) this.follow();

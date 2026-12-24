@@ -26,7 +26,7 @@ var (
 	fwMu sync.Mutex
 	// any "ALLOW IN" rule; group 3 marks IPv6, group 4 is the comment
 	fwGreLine  = regexp.MustCompile(`^\[\s*(\d+)\]\s+Anywhere\s+ALLOW IN\s+(\d+\.\d+\.\d+\.\d+)/gre\s*(?:#\s*(.*))?$`)
-	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+)(\s+\(v6\))?\s+ALLOW IN\s+(?:Anywhere|Anywhere \(v6\))\s*(?:#\s*(.*))?$`)
+	fwRuleLine = regexp.MustCompile(`^\[\s*(\d+)\]\s+(\S+(?: on \S+)?)(\s+\(v6\)(?: on \S+)?)?\s+ALLOW IN\s+(?:Anywhere|Anywhere \(v6\))\s*(?:#\s*(.*))?$`)
 )
 
 type FirewallService struct {
@@ -49,6 +49,10 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 		return nil, err
 	}
 	want := map[string]bool{}
+	mine := map[string]string{} // address of a route's tunnel on this server -> its interface
+	for _, t := range tunnels.Specs() {
+		mine[t.Addr] = t.Name
+	}
 	if cs := (&ClusterService{}); cs.Enabled() && cs.Port() > 0 && cs.ListensPublicly() {
 		want[strconv.Itoa(cs.Port())+"/tcp"] = true // server network (join and heartbeats)
 	}
@@ -57,6 +61,11 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 	}
 	for _, in := range inbounds {
 		if !in.Enable || in.Port <= 0 {
+			continue
+		}
+		// behind a route: open for its tunnel alone, closed for everyone else
+		if dev := mine[strings.TrimSpace(in.Listen)]; dev != "" {
+			want[strconv.Itoa(in.Port)+" on "+dev] = true
 			continue
 		}
 		// only inbounds listening on all addresses or a public one get a public
@@ -153,6 +162,9 @@ func allowArgs(spec string) []string {
 	if ip, ok := strings.CutPrefix(spec, "gre "); ok {
 		return []string{"allow", "proto", "gre", "from", ip, "comment", fwComment}
 	}
+	if port, dev, ok := strings.Cut(spec, " on "); ok {
+		return []string{"allow", "in", "on", dev, "to", "any", "port", port, "comment", fwComment}
+	}
 	return []string{"allow", spec, "comment", fwComment}
 }
 
@@ -181,6 +193,9 @@ func parseUfwRules(out string, want map[string]bool) (map[string]bool, []int) {
 			continue
 		}
 		ours := strings.TrimSpace(m[4]) == fwComment
+		if _, dev, ok := strings.Cut(m[3], " on "); ok {
+			m[2] += " on " + dev // "443 (v6) on shb1"
+		}
 		if want[m[2]] {
 			// a matching rule the admin added counts too; it keeps its own comment.
 			// Only the IPv4 rule decides, "ufw allow" adds both families together.

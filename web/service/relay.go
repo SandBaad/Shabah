@@ -89,6 +89,9 @@ type RelayService struct {
 func (s *RelayService) List() ([]model.Relay, error) {
 	var out []model.Relay
 	err := database.GetDB().Order("id").Find(&out).Error
+	for i := range out {
+		out[i].Issue = s.TargetIssue(out[i])
+	}
 	return out, err
 }
 
@@ -212,6 +215,42 @@ func (s *RelayService) exitAddress(r model.Relay) (string, error) {
 		return "", nil
 	}
 	return node.Address, nil
+}
+
+// errNoAnswer is reported by an entry whose tunnel is there, but nothing
+// answers at the other end; the servers page translates it.
+const errNoAnswer = "the inbound does not answer through the tunnel"
+
+// TargetIssue says what is wrong with the inbound a route leads to, when that
+// inbound is on this server: noInbound, inboundOff or wrongListen.
+func (s *RelayService) TargetIssue(r model.Relay) string {
+	if r.ExitNode != 0 || !r.Enable || r.TargetHost != "" {
+		return ""
+	}
+	var ins []model.Inbound
+	if database.GetDB().Where("port = ?", r.TargetPort).Find(&ins).Error != nil {
+		return ""
+	}
+	if len(ins) == 0 {
+		return "noInbound"
+	}
+	xa := ""
+	var p model.TunnelPair
+	if r.Mode != "direct" && database.GetDB().Where("entry_node = ? AND exit_node = 0", r.EntryNode).First(&p).Error == nil {
+		_, xa, _ = pairAddrs(p.Net)
+	}
+	issue := "inboundOff"
+	for _, in := range ins {
+		if !in.Enable {
+			continue
+		}
+		ip := net.ParseIP(strings.TrimSpace(in.Listen))
+		if in.Listen == "" || ip != nil && ip.IsUnspecified() || xa == "" || in.Listen == xa {
+			return ""
+		}
+		issue = "wrongListen"
+	}
+	return issue
 }
 
 // SpecsFor returns the complete list of relays one server must run
@@ -567,7 +606,11 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 		// fail closed: no healthy tunnel, no flow; never fall back to a public path
 		if !tunnels.Healthy(sp.Pair) {
 			r.failed.Add(1)
-			r.setErr("private tunnel is not ready")
+			if _, up := tunnels.Spec(sp.Pair); up {
+				r.setErr(errNoAnswer)
+			} else {
+				r.setErr("private tunnel is not ready")
+			}
 			return
 		}
 		network = "tcp4"

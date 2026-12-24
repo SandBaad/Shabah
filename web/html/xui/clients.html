@@ -45,12 +45,13 @@
     .pe-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .pe-form .is-wide { grid-column: 1 / -1; }
     .pe-form .ant-input-number, .pe-form .ant-calendar-picker { width: 100%; }
     .pe-form .pe-h { margin: 4px 0 0; padding-top: 16px; border-top: 1px solid var(--sb-line); font-size: 14px; font-weight: 600; grid-column: 1 / -1; color: var(--sb-text); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .cl-x { display: none !important; }
+    .pe-who b { text-align: left; } .is-rtl .pe-who b { text-align: right; }
+    .pe-side { position: sticky; top: 55px; align-self: start; height: calc(100vh - 55px); overflow: auto; box-sizing: border-box; }
+    html.no-scroll, html.no-scroll body { overflow: hidden; }
     @media (max-width: 1180px) {
         .sb-page.has-side { grid-template-columns: minmax(0, 1fr); }
-        .pe-side { position: fixed; z-index: 1000; inset-block: 0; inset-inline-end: 0; width: min(100vw, 440px); overflow: auto; overscroll-behavior: contain; border-top: 0; box-sizing: border-box; }
+        .pe-side { position: fixed; z-index: 1000; inset-block: 0; inset-inline-end: 0; height: auto; align-self: stretch; padding-top: max(20px, env(safe-area-inset-top)); width: min(100vw, 440px); overscroll-behavior: contain; border-top: 0; box-sizing: border-box; }
         .pe-veil { position: fixed; z-index: 999; inset: 0; background: rgba(4, 8, 14, .5); }
-        .cl-x { display: inline-grid !important; }
     }
     @media (max-width: 860px) {
         .pe-row { grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 8px 12px; padding: 12px 18px; }
@@ -59,7 +60,7 @@
         .pe-row .pe-act { grid-row: 1; grid-column: 3; }
         .pe-exp::before { content: attr(data-l) '  '; color: var(--sb-mute); }
         .pe-find { width: 100%; } .pe-find .ant-input-affix-wrapper, .pe-find .ant-select { width: 100% !important; }
-        .pe-side { padding-inline: 18px; }
+        .pe-side { padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); }
     }
     @media (max-width: 480px) { .pe-form { grid-template-columns: minmax(0, 1fr); } .pe-tile { min-height: 78px; padding: 8px; } }
 </style>
@@ -98,7 +99,7 @@
                         <div class="pe-row is-head"><span></span><span>[[ T.client ]]</span><span>[[ T.mayUse ]]</span><span>[[ T.traffic ]]</span><span>[[ T.expiresIn ]]</span><span></span></div>
                         <div v-for="p in found.slice(0, shown)" :key="p.id" class="pe-row" :class="{ 'is-sel': sel && sel.id === p.id }" @click="open(p.id)">
                             <span @click.stop style="display: flex"><a-switch :checked="p.enable" :aria-label="T.enable + ' ' + p.name" @change="on => act(p, 'enable', { on })"></a-switch></span>
-                            <span class="pe-who"><b class="sb-cut" :title="p.name">[[ p.name ]]</b><small :class="p.state.cls">[[ p.state.text ]]</small></span>
+                            <span class="pe-who"><b class="sb-cut" dir="auto" :title="p.name">[[ p.name ]]</b><small :class="p.state.cls">[[ p.state.text ]]</small></span>
                             <span class="pe-chips"><span v-for="c in p.configs.slice(0, 4)" :key="c.email" class="pe-chip" :class="{ 'is-live': c.live }"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.name ]]</span></span><span v-if="p.configs.length > 4" class="pe-chip sb-ltr">+[[ p.configs.length - 4 ]]</span><small v-if="!p.configs.length" class="is-warn-t">[[ T.noConfig ]]</small></span>
                             <span class="pe-use"><span><b class="sb-ltr">[[ sizeFormat(p.used) ]]</b><span class="sb-mute">[[ quotaText(p) ]]</span></span><span v-if="p.quota > 0" class="sb-bar" :class="p.state.bar"><i :style="{ width: Math.min(100, 100 * p.used / p.quota) + '%' }"></i></span></span>
                             <span class="pe-exp" :data-l="T.expiresIn">[[ expiryText(p) ]]</span>
@@ -139,6 +140,7 @@
                             <div v-for="l in links" :key="l.id" class="pe-link" :class="{ 'is-on': link && link.id === l.id }"><button type="button" @click="linkId = l.id"><i class="sb-dot" :class="{ 'is-ok': l.live }"></i><span class="sb-cut">[[ l.name ]]</span><small v-if="l.live" class="is-ok-t">[[ T.usingNow ]]</small></button><button type="button" class="sb-ib" :aria-label="T.copy + ' ' + l.name" @click="copy(l.text)"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div>
                         </div>
                         <p v-if="sub.enable" class="pe-note" style="margin-top: 10px">[[ T.subHint ]]</p>
+                        <p v-else class="pe-note" style="margin-top: 10px">[[ T.subOff ]] <a href="{{ .base_path }}xui/settings">{{ i18n "menu.settings" }}</a></p>
                     </div>
 
                     <div v-if="tab === 'devices'">
@@ -149,7 +151,7 @@
                             <div v-if="ask === 'd' + d.id" class="pe-ask"><p>[[ T.blockDeviceAsk ]]</p><div class="sb-btns"><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block')">[[ T.blockSub ]]</button><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block', { newKeys: true })">[[ T.blockCut ]]</button></div></div>
                             <div v-if="ask === 'm' + d.id" class="pe-ask" style="gap: 0"><div class="sb-kv"><span>[[ T.firstSeen ]]</span><b class="sb-ltr">[[ stamp(d.firstSeen) ]]</b></div><div class="sb-kv"><span>[[ T.lastUpdate ]]</span><b class="sb-ltr">[[ stamp(d.lastSeen) ]]</b></div><div class="sb-kv"><span>IP</span><b class="sb-ltr">[[ d.lastIp || '—' ]]</b></div><div class="sb-kv"><span>[[ T.updates ]]</span><b>[[ d.fetches ]]</b></div><div class="sb-kv"><span>[[ T.recognised ]]</span><b>[[ d.exact ? T.byId : T.byApp ]]</b></div><div class="sb-btns" style="padding-top: 10px"><button type="button" class="sb-btn" @click="act(sel, 'device/' + d.id + '/forget')">[[ T.forgetDevice ]]</button></div></div>
                         </div>
-                        <p v-if="!info.devices.length" class="pe-note">[[ T.noDevices ]]</p>
+                        <p v-if="!info.devices.length" class="pe-note">[[ sub.enable ? T.noDevices : T.subOff ]]</p>
                         <p v-else-if="sel.deviceLimit > 0" class="pe-note">[[ T.deviceLimitNow.replace('{n}', sel.devices).replace('{m}', sel.deviceLimit) ]]</p>
                     </div>
 
@@ -193,13 +195,13 @@
                     <div class="is-wide pe-picks"><button type="button" role="checkbox" v-for="i in usable" :key="i.id" class="pe-pick" :class="{ 'is-on': form.inbounds.includes(i.id) }" :aria-checked="form.inbounds.includes(i.id) ? 'true' : 'false'" @click="toggle(i.id)"><i><svg class="sb-ic"><use href="#i-check"/></svg></i><span style="min-width: 0"><span class="sb-cut" style="display: block">[[ i.name ]]</span><small>[[ i.kind ]][[ i.enable ? '' : ' · ' + T.disabled ]]</small></span></button></div>
                     <h2 class="pe-h">[[ T.limits ]]</h2>
                     <label class="sb-field"><span>[[ T.quota ]]</span><a-input-number v-model="form.gb" :min="0" :step="10"></a-input-number><span class="hint">[[ form.inbounds.length > 1 ? T.quotaShared : T.zeroNoLimit ]]</span></label>
-                    <div class="sb-field"><span>[[ T.expires ]]</span><span class="sb-seg" role="group"><button type="button" v-for="m in [['never', T.never], ['date', T.onDate], ['use', T.afterUse]]" :key="m[0]" :class="{ 'is-on': form.exp === m[0] }" @click="form.exp = m[0]">[[ m[1] ]]</button></span>
+                    <label class="sb-field"><span>[[ T.autoRenew ]]</span><a-input-number v-model="form.reset" :min="0"></a-input-number><span class="hint">[[ T.renewHint ]]</span></label>
+                    <div class="sb-field is-wide"><span>[[ T.expires ]]</span><span class="sb-seg" role="group" style="align-self: flex-start"><button type="button" v-for="m in [['never', T.never], ['date', T.onDate], ['use', T.afterUse]]" :key="m[0]" :class="{ 'is-on': form.exp === m[0] }" @click="form.exp = m[0]">[[ m[1] ]]</button></span>
                         <a-date-picker v-if="form.exp === 'date'" v-model="form.date" :show-time="{ format: 'HH:mm' }" format="YYYY-MM-DD HH:mm" :dropdown-class-name="themeSwitcher.currentTheme"></a-date-picker>
                         <a-input-number v-if="form.exp === 'use'" v-model="form.days" :min="1" :aria-label="T.afterUse"></a-input-number><span class="hint" v-if="form.exp === 'use'">[[ T.afterUseHint ]]</span></div>
                     <label class="sb-field"><span>[[ T.deviceLimit ]]</span><a-input-number v-model="form.deviceLimit" :min="0"></a-input-number><span class="hint">[[ T.deviceLimitHint ]]</span></label>
                     <label class="sb-field"><span>[[ T.ipLimit ]]</span><a-input-number v-model="form.limitIp" :min="0" :max="65535"></a-input-number><span class="hint">[[ T.ipLimitHint ]]</span></label>
-                    <label class="sb-field"><span>[[ T.autoRenew ]]</span><a-input-number v-model="form.reset" :min="0"></a-input-number><span class="hint">[[ T.renewHint ]]</span></label>
-                    <label class="sb-field"><span>Telegram</span><a-input v-model.trim="form.tgId"></a-input></label>
+                    <label class="sb-field is-wide"><span>Telegram</span><a-input v-model.trim="form.tgId"></a-input></label>
                     <label class="sb-field is-wide"><span>[[ T.note ]]</span><a-input v-model="form.note" :max-length="200"></a-input></label>
                     <template v-if="form.count <= 1 || form.id">
                         <h2 class="pe-h">[[ T.identity ]]<button type="button" class="sb-btn is-bare" style="min-height: 32px" @click="form.more = !form.more">[[ form.more ? T.hide : T.show ]]</button></h2>
@@ -232,7 +234,7 @@
                 showMore: '{{ i18n "sb.showMore" }}', nothing: '{{ i18n "sb.nothingFound" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}', noClients: '{{ i18n "sb.noClients" }}', noInbounds: '{{ i18n "sb.noInboundsYet" }}', toInbounds: '{{ i18n "sb.toInbounds" }}', close: '{{ i18n "sb.close" }}', lastSeen: '{{ i18n "sb.lastSeen" }}',
                 online: '{{ i18n "sb.online" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
                 down: '{{ i18n "sb.down" }}', up: '{{ i18n "sb.up" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', share: '{{ i18n "sb.share" }}', saveQr: '{{ i18n "sb.saveQr" }}', saveFile: '{{ i18n "sb.saveFile" }}', usingNow: '{{ i18n "sb.usingNow" }}', subHint: '{{ i18n "sb.subHint" }}', subscription: '{{ i18n "sb.subscription" }}',
-                ips: '{{ i18n "sb.ips" }}', usage: '{{ i18n "usage" }}', unknownDevice: '{{ i18n "sb.unknownDevice" }}', blocked: '{{ i18n "sb.blocked" }}', updatedAgo: '{{ i18n "sb.updatedAgo" }}', block: '{{ i18n "sb.block" }}', unblock: '{{ i18n "sb.unblock" }}', more: '{{ i18n "sb.moreDetails" }}', blockDeviceAsk: '{{ i18n "sb.blockDeviceAsk" }}', blockSub: '{{ i18n "sb.blockSub" }}', blockCut: '{{ i18n "sb.blockCut" }}',
+                ips: '{{ i18n "sb.ips" }}', usage: '{{ i18n "sb.usage" }}', subOff: '{{ i18n "sb.subOff" }}', unknownDevice: '{{ i18n "sb.unknownDevice" }}', blocked: '{{ i18n "sb.blocked" }}', updatedAgo: '{{ i18n "sb.updatedAgo" }}', block: '{{ i18n "sb.block" }}', unblock: '{{ i18n "sb.unblock" }}', more: '{{ i18n "sb.moreDetails" }}', blockDeviceAsk: '{{ i18n "sb.blockDeviceAsk" }}', blockSub: '{{ i18n "sb.blockSub" }}', blockCut: '{{ i18n "sb.blockCut" }}',
                 firstSeen: '{{ i18n "sb.firstSeen" }}', lastUpdate: '{{ i18n "sb.lastUpdate" }}', updates: '{{ i18n "sb.updates" }}', recognised: '{{ i18n "sb.recognised" }}', byId: '{{ i18n "sb.byId" }}', byApp: '{{ i18n "sb.byApp" }}', forgetDevice: '{{ i18n "sb.forgetDevice" }}', noDevices: '{{ i18n "sb.noDevices" }}', deviceLimitNow: '{{ i18n "sb.deviceLimitNow" }}',
                 viaOwn: '{{ i18n "sb.viaOwn" }}', unknownNet: '{{ i18n "sb.unknownNet" }}', blockIpAsk: '{{ i18n "sb.blockIpAsk" }}', blockIp: '{{ i18n "sb.blockIp" }}', noIps: '{{ i18n "sb.noIps" }}', last30: '{{ i18n "sb.last30" }}', last7: '{{ i18n "sb.last7" }}', today: '{{ i18n "sb.today" }}', perConfig: '{{ i18n "sb.perConfig" }}', moreDetails: '{{ i18n "sb.moreDetails" }}', autoRenew: '{{ i18n "sb.autoRenew" }}', ipLimit: '{{ i18n "sb.ipLimit" }}', added: '{{ i18n "sb.added" }}',
                 newKeys: '{{ i18n "sb.newKeys" }}', newKeysTitle: '{{ i18n "sb.newKeysTitle" }}', newKeysAsk: '{{ i18n "sb.newKeysAsk" }}', forget: '{{ i18n "sb.forget" }}', forgetTitle: '{{ i18n "sb.forgetTitle" }}', forgetAsk: '{{ i18n "sb.forgetAsk" }}', privacy: '{{ i18n "sb.privacy" }}',

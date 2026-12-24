@@ -515,11 +515,11 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 .sb-login-form > .sb-brand svg { width: 24px; height: 36px; flex: none; }
 .light .sb-login-form > .sb-brand .body { stroke-width: 2; }
 .sb-login-phone { margin-inline: auto; }
-@media (max-width: 768px) { .sb-login-phone { width: 88px; } .sb-login-in .sb-state-t { text-align: center; } }
+@media (max-width: 768px) { .sb-login-phone { width: 88px; } .sb-login-in .sb-state-t { align-items: center; text-align: center; } }
 
 /* ---------- a field with a Generate button ---------- */
 .sb-gen { display: flex; gap: 8px; } .sb-gen > .ant-input, .sb-gen > .ant-input-affix-wrapper { flex: 1; min-width: 0; direction: ltr; text-align: left; } .sb-gen > .sb-btn { flex: none; padding: 0 14px; min-height: 40px; }
-.ant-modal .ant-form > .ant-form-item.sb-wide { grid-column: 1 / -1; }
-.ant-modal .sb-form-note { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); }
+.ant-modal .ant-form > .ant-form-item.sb-wide, .ant-modal .ant-form > .ant-form-item:has(.sb-gen) { grid-column: 1 / -1; }
+.ant-modal .sb-form-note { grid-column: 1 / -1; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); }
 .pe-note { margin: 0; font-size: 12px; line-height: 1.8; color: var(--sb-mute); }
 .pe-note.is-warn-t { color: var(--sb-warn); }

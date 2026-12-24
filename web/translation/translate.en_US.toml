@@ -1525,3 +1525,5 @@
 "whyNoH2" = "No HTTP/2"
 "whyNoX25519" = "No X25519"
 "whyCloudflare" = "Behind Cloudflare: others could use your server as a free relay"
+"usage" = "Usage"
+"subOff" = "The subscription is off. Turn it on: one link then brings every config, and the panel can recognise devices."

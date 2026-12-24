@@ -99,7 +99,7 @@
                         <div class="pe-row is-head"><span></span><span>[[ T.client ]]</span><span>[[ T.mayUse ]]</span><span>[[ T.traffic ]]</span><span>[[ T.expiresIn ]]</span><span></span></div>
                         <div v-for="p in found.slice(0, shown)" :key="p.id" class="pe-row" :class="{ 'is-sel': sel && sel.id === p.id }" @click="open(p.id)">
                             <span @click.stop style="display: flex"><a-switch :checked="p.enable" :aria-label="T.enable + ' ' + p.name" @change="on => act(p, 'enable', { on })"></a-switch></span>
-                            <span class="pe-who"><b class="sb-cut" dir="auto" :title="p.name">[[ p.name ]]</b><small :class="p.state.cls">[[ p.state.text ]]</small></span>
+                            <span class="pe-who"><b class="sb-cut" dir="auto" :title="p.name">[[ p.name ]]</b><small :class="p.state.cls">[[ p.state.text ]]</small><sb-speed :rate="speedOf(p)"></sb-speed></span>
                             <span class="pe-chips"><span v-for="c in p.configs.slice(0, 4)" :key="c.email" class="pe-chip" :class="{ 'is-live': c.live }"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.name ]]</span></span><span v-if="p.configs.length > 4" class="pe-chip sb-ltr">+[[ p.configs.length - 4 ]]</span><small v-if="!p.configs.length" class="is-warn-t">[[ T.noConfig ]]</small></span>
                             <span class="pe-use"><span><b class="sb-ltr">[[ sizeFormat(p.used) ]]</b><span class="sb-mute">[[ quotaText(p) ]]</span></span><span v-if="p.quota > 0" class="sb-bar" :class="p.state.bar"><i :style="{ width: Math.min(100, 100 * p.used / p.quota) + '%' }"></i></span></span>
                             <span class="pe-exp" :data-l="T.expiresIn">[[ expiryText(p) ]]</span>
@@ -117,7 +117,7 @@
 
                 <div v-if="sel" class="pe-veil" v-show="narrow" @click="sel_ = 0"></div>
                 <aside v-if="sel" class="sb-side pe-side" :aria-label="sel.name">
-                    <div style="display: flex; justify-content: space-between; gap: 12px"><div class="sb-state-t"><h2 class="sb-h1">[[ sel.name ]]</h2><p><span :class="sel.state.cls">[[ sel.state.text ]]</span><span v-if="!sel.live && sel.lastOnline"> · [[ T.lastSeen.replace('{t}', ago(sel.lastOnline)) ]]</span></p></div><button type="button" class="sb-ib" :aria-label="T.close" @click="sel_ = 0"><svg class="sb-ic"><use href="#i-x"/></svg></button></div>
+                    <div style="display: flex; justify-content: space-between; gap: 12px"><div class="sb-state-t"><h2 class="sb-h1">[[ sel.name ]]</h2><p><span :class="sel.state.cls">[[ sel.state.text ]]</span><span v-if="!sel.live && sel.lastOnline"> · [[ T.lastSeen.replace('{t}', ago(sel.lastOnline)) ]]</span></p><sb-speed :rate="speedOf(sel)"></sb-speed></div><button type="button" class="sb-ib" :aria-label="T.close" @click="sel_ = 0"><svg class="sb-ic"><use href="#i-x"/></svg></button></div>
                     <div class="sb-sec">
                         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><b class="sb-num sb-ltr" style="font-size: 28px; font-weight: 500">[[ size(sel.used)[0] ]] <small style="font-size: 15px">[[ size(sel.used)[1] ]]</small></b><span class="sb-mute" style="font-size: 13px">[[ quotaText(sel) ]]</span></div>
                         <span v-if="sel.quota > 0" class="sb-bar" style="height: 4px" :class="sel.state.bar"><i :style="{ width: Math.min(100, 100 * sel.used / sel.quota) + '%' }"></i></span>
@@ -242,7 +242,7 @@
                 name: '{{ i18n "sb.name" }}', howMany: '{{ i18n "sb.howMany" }}', bulkHint: '{{ i18n "sb.bulkHint" }}', pickAll: '{{ i18n "sb.pickAll" }}', pickNone: '{{ i18n "sb.pickNone" }}', limits: '{{ i18n "sb.limits" }}', quota: '{{ i18n "sb.quota" }}', quotaShared: '{{ i18n "sb.quotaShared" }}', zeroNoLimit: '{{ i18n "sb.zeroNoLimit" }}', onDate: '{{ i18n "sb.onDate" }}', afterUse: '{{ i18n "sb.afterUse" }}', afterUseHint: '{{ i18n "sb.afterUseHint" }}',
                 deviceLimit: '{{ i18n "sb.deviceLimit" }}', deviceLimitHint: '{{ i18n "sb.deviceLimitHint" }}', ipLimitHint: '{{ i18n "sb.ipLimitHint" }}', renewHint: '{{ i18n "sb.renewHint" }}', note: '{{ i18n "sb.note" }}', identity: '{{ i18n "sb.identity" }}', identityHint: '{{ i18n "sb.identityHint" }}', subId: '{{ i18n "sb.subId" }}', subIdHint: '{{ i18n "sb.subIdHint" }}', password: '{{ i18n "password" }}', show: '{{ i18n "sb.show" }}', hide: '{{ i18n "sb.hide" }}', willShare: '{{ i18n "sb.willShare" }}', pickName: '{{ i18n "sb.pickName" }}', pickDate: '{{ i18n "sb.pickDate" }}',
             },
-            raw: [], inbounds: [], onlines: [], loaded: false, failed: false,
+            raw: [], inbounds: [], onlines: [], speeds: {}, loaded: false, failed: false,
             sub: { enable: false, uri: '', json: '' }, remarkModel: '-ieo', expireDiff: 0, trafficDiff: 0,
             filter: '', inbound: 0, search: '', shown: 60,
             sel_: 0, tab: 'links', linkId: 'sub', ask: '', day: null,
@@ -321,6 +321,8 @@
         },
         methods: {
             size(v) { return sizeFormat(v || 0).split(' '); },
+            // all configs of a person together
+            speedOf(p) { let up = 0, down = 0; p.configs.forEach(c => { const r = this.speeds[c.email]; if (r) { up += r[0]; down += r[1]; } }); return up || down ? [up, down] : null; },
             short(v) { const s = this.size(v); return parseFloat(s[0]) >= 100 ? Math.round(s[0]) + s[1] : parseFloat(parseFloat(s[0]).toFixed(1)) + s[1]; },
             view(r) {
                 const now = Date.now(), T = this.T;
@@ -453,7 +455,7 @@
             const started = this.start();
             firstPaint(this, started);
             await started;
-            watchOnline(l => { this.onlines = l; });
+            watchOnline(l => { this.onlines = l; }, s => { this.speeds = s.clients; });
             setInterval(() => { if (!document.hidden && this.loaded && !this.form.open) this.refresh(false); }, 10000);
         },
     });

@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.12.0
+
+- Live download and upload speed of every client and every inbound.
+- An inbound that clients reach through another server is marked as a tunnel, with its state and the address clients connect to.
+- Subscriptions are on from the start on a new panel, under an address nobody can guess. Their port opens and closes in the managed firewall together with them, and changes work at once, without restarting the panel.
+- A busy subscription port no longer stops the whole panel.
+- Fixed: the chosen entry of a list was unreadable, and the loading sign pushed the page down.
+
 ## 1.11.1
 
 - Fixed: a route stayed "Down" when its inbound listened on the tunnel address and the panel manages the firewall. The port is now opened for that tunnel only.

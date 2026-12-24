@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alireza0/x-ui/config"
@@ -455,6 +456,8 @@ type OnlineUserInfo struct {
 	IPs   map[string]int64 `json:"ips"`
 	// Bytes is the traffic since the traffic job last reset the core's counters.
 	Bytes int64 `json:"-"`
+	Up    int64 `json:"-"`
+	Down  int64 `json:"-"`
 	// Active: something was sent, received or opened since the last look.
 	Active bool `json:"-"`
 }
@@ -469,7 +472,8 @@ func userStatToOnlineUserInfo(user *statsService.UserStat) OnlineUserInfo {
 			info.IPs[entry.GetIp()] = entry.GetLastSeen()
 		}
 	}
-	info.Bytes = user.GetTraffic().GetDownlink() + user.GetTraffic().GetUplink()
+	info.Up, info.Down = user.GetTraffic().GetUplink(), user.GetTraffic().GetDownlink()
+	info.Bytes = info.Up + info.Down
 	info.Active = info.Bytes > 0
 	return info
 }
@@ -498,6 +502,35 @@ func (x *XrayAPI) GetUsersOnlineInfo() ([]OnlineUserInfo, error) {
 		result = append(result, userStatToOnlineUserInfo(user))
 	}
 	return result, nil
+}
+
+// InboundCounters reads what every inbound moved since the counters were last
+// set back, as up and down by tag.
+func (x *XrayAPI) InboundCounters() (map[string][2]int64, error) {
+	if x.StatsServiceClient == nil {
+		return nil, common.NewError("xray api is not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
+	defer cancel()
+	resp, err := (*x.StatsServiceClient).QueryStats(ctx, &statsService.QueryStatsRequest{Pattern: "inbound>>>"})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][2]int64{}
+	for _, st := range resp.GetStat() {
+		p := strings.Split(st.GetName(), ">>>")
+		if len(p) != 4 || p[0] != "inbound" || p[1] == "api" {
+			continue
+		}
+		v := out[p[1]]
+		if p[3] == "uplink" {
+			v[0] = st.GetValue()
+		} else {
+			v[1] = st.GetValue()
+		}
+		out[p[1]] = v
+	}
+	return out, nil
 }
 
 func (x *XrayAPI) GetTraffic(reset bool) ([]*Traffic, []*ClientTraffic, error) {

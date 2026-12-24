@@ -93,12 +93,14 @@
     <script>
     // Calls back at once when somebody comes online or leaves. The connection is
     // dropped while the tab is hidden; without it pages still refresh by themselves.
-    function watchOnline(onChange) {
+    // onSpeed gets how fast every client and inbound moves, up and down in bytes per second.
+    function watchOnline(onChange, onSpeed) {
         let es = null;
         const open = () => {
             if (es || document.hidden || !window.EventSource) return;
             es = new EventSource(basePath + 'xui/live');
             es.onmessage = e => { try { onChange(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+            if (onSpeed) es.addEventListener('speed', e => { try { onSpeed(JSON.parse(e.data)); } catch (x) { console.error(x); } });
             // the browser retries by itself; a refused one (logged out) is given a pause
             es.onerror = () => { if (es && es.readyState === 2) { es = null; setTimeout(open, 5000); } };
         };

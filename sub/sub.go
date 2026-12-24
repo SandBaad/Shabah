@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/logger"
@@ -27,6 +28,8 @@ type Server struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	reload sync.Mutex
 }
 
 func NewServer() *Server {
@@ -193,6 +196,17 @@ func (s *Server) Stop() error {
 		err2 = s.listener.Close()
 	}
 	return common.Combine(err1, err2)
+}
+
+// Reload starts the server again with the saved settings, or leaves it off.
+func (s *Server) Reload() error {
+	s.reload.Lock()
+	defer s.reload.Unlock()
+	if s.httpServer != nil {
+		s.httpServer.Close() // also closes the listener
+	}
+	s.httpServer, s.listener = nil, nil
+	return s.Start()
 }
 
 func (s *Server) GetCtx() context.Context {

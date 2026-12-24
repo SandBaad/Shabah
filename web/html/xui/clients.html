@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="{{ .lang }}">
+{{template "head" .}}
+<style>
+    .sb-page.has-side { grid-template-columns: minmax(0, 1fr) 400px; }
+    .pe-row { display: grid; grid-template-columns: 36px minmax(120px, 1fr) minmax(0, 1.5fr) minmax(130px, .9fr) 108px 36px; gap: 0 18px; align-items: center; min-height: 66px; padding: 8px 28px; border-bottom: 1px solid var(--sb-line); cursor: pointer; }
+    .pe-row.is-head { min-height: 0; padding-block: 10px; font-size: 13px; color: var(--sb-mute); cursor: default; }
+    .pe-row.is-sel { background: var(--sb-panel); box-shadow: inset 2px 0 0 var(--sb-accent); }
+    html.is-rtl .pe-row.is-sel { box-shadow: inset -2px 0 0 var(--sb-accent); }
+    .pe-who { display: flex; flex-direction: column; min-width: 0; } .pe-who b { font-weight: 600; font-size: 15px; } .pe-who small { font-size: 12px; }
+    .pe-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .pe-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 150px; min-height: 28px; padding: 0 10px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); font-size: 12px; color: var(--sb-mute); }
+    .pe-chip.is-live { border-color: var(--sb-ok); color: var(--sb-text); }
+    .pe-use { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; } .pe-use > span:first-child { display: flex; justify-content: space-between; gap: 8px; } .pe-use b { font-weight: 600; }
+    .pe-exp { font-size: 13px; line-height: 1.4; }
+    .pe-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .pe-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 84px; padding: 10px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: var(--sb-bg); color: var(--sb-mute); font: 500 12px/1.4 var(--tm-font); text-align: start; cursor: pointer; min-width: 0; }
+    .pe-tile:hover { border-color: var(--sb-field); }
+    .pe-tile.is-on { border-color: var(--sb-text); color: var(--sb-text); }
+    .pe-tile b { margin-top: auto; font-size: 17px; font-weight: 500; line-height: 1.2; color: var(--sb-text); }
+    .pe-item { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--sb-line); }
+    .pe-item:last-child { border-bottom: 0; }
+    .pe-item > .av { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--sb-line); border-radius: var(--sb-r); color: var(--sb-mute); }
+    .pe-item.is-live > .av { border-color: var(--sb-ok); color: var(--sb-ok); } .pe-item.is-bad > .av { border-color: var(--sb-bad); color: var(--sb-bad); }
+    .pe-item .tx { display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.6; color: var(--sb-mute); }
+    .pe-item .tx b { font-size: 14px; font-weight: 600; color: var(--sb-text); } .pe-item.is-bad .tx b { text-decoration: line-through; }
+    .pe-item .tx span { overflow-wrap: anywhere; }
+    .pe-ask { grid-column: 1 / -1; margin-top: 8px; padding: 12px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); background: var(--sb-bg); display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.7; }
+    .pe-ask p { margin: 0; color: var(--sb-mute); }
+    .pe-days { display: flex; align-items: flex-end; gap: 2px; height: 116px; border-bottom: 1px solid var(--sb-line); direction: ltr; }
+    .pe-days i { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+    .pe-days i::after { content: ''; width: 100%; height: var(--h); min-height: var(--m, 0); border-radius: 2px 2px 0 0; background: var(--sb-accent); }
+    .pe-days.has-pick i:not(.is-on)::after { opacity: .45; }
+    .pe-qr { display: flex; gap: 14px; align-items: center; }
+    .pe-qr canvas { width: 132px; height: 132px; padding: 6px; background: #fff; border-radius: var(--sb-r); flex: none; box-sizing: border-box; }
+    .pe-link { display: flex; align-items: center; gap: 2px; min-height: 46px; border-bottom: 1px solid var(--sb-line); } .pe-link:last-child { border-bottom: 0; }
+    .pe-link > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--sb-text); font: 500 14px var(--tm-font); text-align: start; cursor: pointer; }
+    .pe-link.is-on > button:first-child { color: var(--sb-accent); }
+    .pe-secret { display: flex; align-items: center; gap: 4px; justify-content: space-between; min-height: 42px; } .pe-secret > span { color: var(--sb-mute); } .pe-secret > div { display: flex; align-items: center; min-width: 0; }
+    .pe-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+    .pe-pick { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: transparent; color: var(--sb-text); font: 500 14px/1.4 var(--tm-font); text-align: start; cursor: pointer; min-width: 0; }
+    .pe-pick small { display: block; font-size: 12px; font-weight: 400; color: var(--sb-mute); }
+    .pe-pick > i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 1px solid var(--sb-field); border-radius: var(--sb-r); color: transparent; } .pe-pick > i svg { width: 14px; height: 14px; }
+    .pe-pick.is-on { border-color: var(--sb-accent); } .pe-pick.is-on > i { background: var(--sb-text); border-color: var(--sb-text); color: var(--sb-on); }
+    .pe-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .pe-form .is-wide { grid-column: 1 / -1; }
+    .pe-form .ant-input-number, .pe-form .ant-calendar-picker { width: 100%; }
+    .pe-form .pe-h { margin: 4px 0 0; padding-top: 16px; border-top: 1px solid var(--sb-line); font-size: 14px; font-weight: 600; grid-column: 1 / -1; color: var(--sb-text); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .cl-x { display: none !important; }
+    @media (max-width: 1180px) {
+        .sb-page.has-side { grid-template-columns: minmax(0, 1fr); }
+        .pe-side { position: fixed; z-index: 1000; inset-block: 0; inset-inline-end: 0; width: min(100vw, 440px); overflow: auto; overscroll-behavior: contain; border-top: 0; box-sizing: border-box; }
+        .pe-veil { position: fixed; z-index: 999; inset: 0; background: rgba(4, 8, 14, .5); }
+        .cl-x { display: inline-grid !important; }
+    }
+    @media (max-width: 860px) {
+        .pe-row { grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 8px 12px; padding: 12px 18px; }
+        .pe-row.is-head { display: none; }
+        .pe-row .pe-chips, .pe-row .pe-use, .pe-row .pe-exp { grid-column: 2 / 4; }
+        .pe-row .pe-act { grid-row: 1; grid-column: 3; }
+        .pe-exp::before { content: attr(data-l) '  '; color: var(--sb-mute); }
+        .pe-find { width: 100%; } .pe-find .ant-input-affix-wrapper, .pe-find .ant-select { width: 100% !important; }
+        .pe-side { padding-inline: 18px; }
+    }
+    @media (max-width: 480px) { .pe-form { grid-template-columns: minmax(0, 1fr); } .pe-tile { min-height: 78px; padding: 8px; } }
+</style>
+<body>
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <div class="sb-page" :class="{ 'has-side': sel }">
+                <main class="sb-main">
+                    <div class="sb-state">
+                        <div class="sb-state-t">
+                            <h1 class="sb-h1">[[ T.online1.replace('{n}', count.online).replace('{m}', people.length) ]]</h1>
+                            <p>[[ count.near + count.out ? T.near.replace('{n}', count.near).replace('{m}', count.out) : T.fine ]]</p>
+                        </div>
+                        <div class="sb-reads">
+                            <div class="sb-read"><span>[[ T.totalUsage ]]</span><b>[[ size(count.used)[0] ]]<small>[[ size(count.used)[1] ]]</small></b></div>
+                            <div class="sb-read"><span>[[ T.devices ]]</span><b>[[ count.devices ]]</b></div>
+                            <div class="sb-read"><span>[[ T.onlineIps ]]</span><b>[[ count.ips ]]</b></div>
+                        </div>
+                    </div>
+                    <div class="sb-tools">
+                        <button type="button" class="sb-btn is-main" @click="openForm()"><svg class="sb-ic"><use href="#i-plus"/></svg>[[ T.addClient ]]</button>
+                        <a-dropdown :trigger="['click']">
+                            <button type="button" class="sb-btn"><svg class="sb-ic"><use href="#i-dots"/></svg>[[ T.actions ]]</button>
+                            <a-menu slot="overlay" @click="a => general(a.key)" :theme="themeSwitcher.currentTheme"><a-menu-item key="subs" v-if="sub.enable"><svg class="sb-ic"><use href="#i-copy"/></svg>[[ T.copyAllSubs ]]</a-menu-item><a-menu-item key="csv"><svg class="sb-ic"><use href="#i-dl"/></svg>[[ T.exportCsv ]]</a-menu-item><a-menu-item key="del" class="is-bad-t"><svg class="sb-ic"><use href="#i-trash"/></svg>[[ T.delDepleted ]]</a-menu-item></a-menu>
+                        </a-dropdown>
+                        <span class="sb-seg" role="group"><button type="button" v-for="f in filters" :key="f[0]" :class="{ 'is-on': filter === f[0] }" @click="filter = f[0]; shown = 60">[[ f[1] ]]</button></span>
+                        <div class="sb-end pe-find">
+                            <a-select v-model="inbound" style="width: 170px" :aria-label="T.config" :dropdown-class-name="themeSwitcher.currentTheme" @change="shown = 60"><a-select-option :value="0">[[ T.allConfigs ]]</a-select-option><a-select-option v-for="i in usable" :key="i.id" :value="i.id">[[ i.name ]]</a-select-option></a-select>
+                            <a-input v-model="search" :placeholder="T.search" :aria-label="T.search" style="width: 170px" allow-clear></a-input>
+                        </div>
+                    </div>
+
+                    <template v-if="people.length">
+                        <div class="pe-row is-head"><span></span><span>[[ T.client ]]</span><span>[[ T.mayUse ]]</span><span>[[ T.traffic ]]</span><span>[[ T.expiresIn ]]</span><span></span></div>
+                        <div v-for="p in found.slice(0, shown)" :key="p.id" class="pe-row" :class="{ 'is-sel': sel && sel.id === p.id }" @click="open(p.id)">
+                            <span @click.stop style="display: flex"><a-switch :checked="p.enable" :aria-label="T.enable + ' ' + p.name" @change="on => act(p, 'enable', { on })"></a-switch></span>
+                            <span class="pe-who"><b class="sb-cut" :title="p.name">[[ p.name ]]</b><small :class="p.state.cls">[[ p.state.text ]]</small></span>
+                            <span class="pe-chips"><span v-for="c in p.configs.slice(0, 4)" :key="c.email" class="pe-chip" :class="{ 'is-live': c.live }"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.name ]]</span></span><span v-if="p.configs.length > 4" class="pe-chip sb-ltr">+[[ p.configs.length - 4 ]]</span><small v-if="!p.configs.length" class="is-warn-t">[[ T.noConfig ]]</small></span>
+                            <span class="pe-use"><span><b class="sb-ltr">[[ sizeFormat(p.used) ]]</b><span class="sb-mute">[[ quotaText(p) ]]</span></span><span v-if="p.quota > 0" class="sb-bar" :class="p.state.bar"><i :style="{ width: Math.min(100, 100 * p.used / p.quota) + '%' }"></i></span></span>
+                            <span class="pe-exp" :data-l="T.expiresIn">[[ expiryText(p) ]]</span>
+                            <span class="pe-act" @click.stop><a-dropdown :trigger="['click']"><button type="button" class="sb-ib" :aria-label="T.actions + ' ' + p.name"><svg class="sb-ic"><use href="#i-dots"/></svg></button>
+                                <a-menu slot="overlay" :theme="themeSwitcher.currentTheme" @click="a => rowAction(a.key, p)"><a-menu-item key="links"><svg class="sb-ic"><use href="#i-qr"/></svg>[[ T.linksQr ]]</a-menu-item><a-menu-item key="edit"><svg class="sb-ic"><use href="#i-edit"/></svg>[[ T.edit ]]</a-menu-item><a-menu-item key="reset"><svg class="sb-ic"><use href="#i-re"/></svg>[[ T.resetTraffic ]]</a-menu-item><a-menu-item key="del" class="is-bad-t"><svg class="sb-ic"><use href="#i-trash"/></svg>[[ T.del ]]</a-menu-item></a-menu>
+                            </a-dropdown></span>
+                        </div>
+                        <div v-if="found.length > shown" style="padding: 18px 28px"><button type="button" class="sb-btn" style="width: 100%" @click="shown += 60">[[ T.showMore.replace('{n}', found.length - shown) ]]</button></div>
+                        <div v-if="!found.length" class="sb-empty">[[ T.nothing ]]</div>
+                    </template>
+                    <div v-else-if="failed" class="sb-empty"><span>[[ T.loadFailed ]]</span><button type="button" class="sb-btn is-main" @click="start">[[ T.retry ]]</button></div>
+                    <div v-else-if="loaded" class="sb-empty"><span>[[ usable.length ? T.noClients : T.noInbounds ]]</span><button v-if="usable.length" type="button" class="sb-btn is-main" @click="openForm()"><svg class="sb-ic"><use href="#i-plus"/></svg>[[ T.addClient ]]</button><a v-else class="sb-btn is-main" href="{{ .base_path }}xui/inbounds">[[ T.toInbounds ]]</a></div>
+                    <div v-else class="sb-empty"><a-spin></a-spin></div>
+                </main>
+
+                <div v-if="sel" class="pe-veil" v-show="narrow" @click="sel_ = 0"></div>
+                <aside v-if="sel" class="sb-side pe-side" :aria-label="sel.name">
+                    <div style="display: flex; justify-content: space-between; gap: 12px"><div class="sb-state-t"><h2 class="sb-h1">[[ sel.name ]]</h2><p><span :class="sel.state.cls">[[ sel.state.text ]]</span><span v-if="!sel.live && sel.lastOnline"> · [[ T.lastSeen.replace('{t}', ago(sel.lastOnline)) ]]</span></p></div><button type="button" class="sb-ib" :aria-label="T.close" @click="sel_ = 0"><svg class="sb-ic"><use href="#i-x"/></svg></button></div>
+                    <div class="sb-sec">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><b class="sb-num sb-ltr" style="font-size: 28px; font-weight: 500">[[ size(sel.used)[0] ]] <small style="font-size: 15px">[[ size(sel.used)[1] ]]</small></b><span class="sb-mute" style="font-size: 13px">[[ quotaText(sel) ]]</span></div>
+                        <span v-if="sel.quota > 0" class="sb-bar" style="height: 4px" :class="sel.state.bar"><i :style="{ width: Math.min(100, 100 * sel.used / sel.quota) + '%' }"></i></span>
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px"><span class="sb-m">[[ T.down ]] <b>[[ sizeFormat(sel.down) ]]</b></span><span class="sb-m">[[ T.up ]] <b>[[ sizeFormat(sel.up) ]]</b></span><span class="sb-m">[[ T.expires ]] <b>[[ sel.expiry > 0 ? DateUtil.formatMillis(sel.expiry).slice(0, 10) : expiryText(sel) ]]</b></span></div>
+                        <p v-if="sel.note" class="pe-note" style="font-size: 13px">[[ sel.note ]]</p>
+                    </div>
+                    <div class="pe-tiles" role="tablist">
+                        <button type="button" role="tab" v-for="t in tiles" :key="t.id" class="pe-tile" :class="{ 'is-on': tab === t.id }" :aria-selected="tab === t.id ? 'true' : 'false'" @click="tab = t.id; ask = ''"><svg class="sb-ic"><use :href="'#i-' + t.icon"/></svg><span>[[ t.name ]]</span><b class="sb-ltr">[[ t.n ]]</b></button>
+                    </div>
+
+                    <!-- links: never written out, only copied, shown as a code or shared -->
+                    <div v-if="tab === 'links'">
+                        <div class="pe-qr" v-if="link"><canvas ref="qr" width="264" height="264" role="img" :aria-label="T.linksQr"></canvas>
+                            <div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1"><b class="sb-cut">[[ link.name ]]</b>
+                                <button type="button" class="sb-btn is-main" @click="copy(link.text)"><svg class="sb-ic"><use href="#i-copy"/></svg>[[ T.copy ]]</button>
+                                <button v-if="canShare" type="button" class="sb-btn" @click="share(link)"><svg class="sb-ic"><use href="#i-share"/></svg>[[ T.share ]]</button>
+                                <button type="button" class="sb-btn" @click="saveQr"><svg class="sb-ic"><use href="#i-dl"/></svg>[[ link.file ? T.saveFile : T.saveQr ]]</button>
+                            </div></div>
+                        <div style="margin-top: 12px">
+                            <div v-for="l in links" :key="l.id" class="pe-link" :class="{ 'is-on': link && link.id === l.id }"><button type="button" @click="linkId = l.id"><i class="sb-dot" :class="{ 'is-ok': l.live }"></i><span class="sb-cut">[[ l.name ]]</span><small v-if="l.live" class="is-ok-t">[[ T.usingNow ]]</small></button><button type="button" class="sb-ib" :aria-label="T.copy + ' ' + l.name" @click="copy(l.text)"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div>
+                        </div>
+                        <p v-if="sub.enable" class="pe-note" style="margin-top: 10px">[[ T.subHint ]]</p>
+                    </div>
+
+                    <div v-if="tab === 'devices'">
+                        <div v-for="d in info.devices" :key="d.id" class="pe-item" :class="{ 'is-bad': d.blocked }">
+                            <span class="av"><svg class="sb-ic"><use :href="isPc(d) ? '#i-pc' : '#i-phone'"/></svg></span>
+                            <span class="tx"><b class="sb-cut">[[ d.model || d.os || T.unknownDevice ]]</b><span>[[ [d.model ? d.os + (d.osVersion ? ' ' + d.osVersion : '') : d.osVersion, d.app].filter(Boolean).join(' · ') ]]</span><span :title="stamp(d.lastSeen)">[[ d.blocked ? T.blocked + ' · ' : '' ]][[ T.updatedAgo.replace('{t}', ago(d.lastSeen)) ]]</span></span>
+                            <span style="display: flex"><button v-if="!d.blocked" type="button" class="sb-ib" :aria-label="T.block" :title="T.block" @click="ask = ask === 'd' + d.id ? '' : 'd' + d.id"><svg class="sb-ic"><use href="#i-ban"/></svg></button><button v-else type="button" class="sb-ib" :aria-label="T.unblock" :title="T.unblock" @click="act(sel, 'device/' + d.id + '/unblock')"><svg class="sb-ic"><use href="#i-check"/></svg></button><button type="button" class="sb-ib" :aria-label="T.more" :title="T.more" @click="ask = ask === 'm' + d.id ? '' : 'm' + d.id"><svg class="sb-ic"><use href="#i-dots"/></svg></button></span>
+                            <div v-if="ask === 'd' + d.id" class="pe-ask"><p>[[ T.blockDeviceAsk ]]</p><div class="sb-btns"><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block')">[[ T.blockSub ]]</button><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block', { newKeys: true })">[[ T.blockCut ]]</button></div></div>
+                            <div v-if="ask === 'm' + d.id" class="pe-ask" style="gap: 0"><div class="sb-kv"><span>[[ T.firstSeen ]]</span><b class="sb-ltr">[[ stamp(d.firstSeen) ]]</b></div><div class="sb-kv"><span>[[ T.lastUpdate ]]</span><b class="sb-ltr">[[ stamp(d.lastSeen) ]]</b></div><div class="sb-kv"><span>IP</span><b class="sb-ltr">[[ d.lastIp || '—' ]]</b></div><div class="sb-kv"><span>[[ T.updates ]]</span><b>[[ d.fetches ]]</b></div><div class="sb-kv"><span>[[ T.recognised ]]</span><b>[[ d.exact ? T.byId : T.byApp ]]</b></div><div class="sb-btns" style="padding-top: 10px"><button type="button" class="sb-btn" @click="act(sel, 'device/' + d.id + '/forget')">[[ T.forgetDevice ]]</button></div></div>
+                        </div>
+                        <p v-if="!info.devices.length" class="pe-note">[[ T.noDevices ]]</p>
+                        <p v-else-if="sel.deviceLimit > 0" class="pe-note">[[ T.deviceLimitNow.replace('{n}', sel.devices).replace('{m}', sel.deviceLimit) ]]</p>
+                    </div>
+
+                    <div v-if="tab === 'ips'">
+                        <div v-for="i in info.ips" :key="i.id" class="pe-item" :class="{ 'is-live': liveIps[i.ip], 'is-bad': i.blocked }">
+                            <span class="av"><svg class="sb-ic"><use href="#i-pin"/></svg></span>
+                            <span class="tx"><b class="sb-ltr">[[ i.ip ]]</b><span>[[ i.via ? T.viaOwn.replace('{name}', i.via) : [i.net, land(i.country)].filter(Boolean).join(' · ') || T.unknownNet ]]</span><span :title="stamp(i.lastSeen)"><span v-if="i.blocked">[[ T.blocked ]] · </span><span v-if="liveIps[i.ip]" class="is-ok-t">[[ T.online ]]</span><template v-else>[[ ago(i.lastSeen) ]]</template> · [[ nameOf(i.email) ]]</span></span>
+                            <span v-if="!i.via"><button v-if="!i.blocked" type="button" class="sb-ib" :aria-label="T.block" :title="T.block" @click="ask = ask === 'i' + i.id ? '' : 'i' + i.id"><svg class="sb-ic"><use href="#i-ban"/></svg></button><button v-else type="button" class="sb-ib" :aria-label="T.unblock" :title="T.unblock" @click="act(sel, 'ip/' + i.id + '/unblock')"><svg class="sb-ic"><use href="#i-check"/></svg></button></span>
+                            <div v-if="ask === 'i' + i.id" class="pe-ask"><p>[[ T.blockIpAsk ]]</p><div class="sb-btns"><button type="button" class="sb-btn is-bad" @click="act(sel, 'ip/' + i.id + '/block')">[[ T.blockIp ]]</button></div></div>
+                        </div>
+                        <p v-if="!info.ips.length" class="pe-note">[[ T.noIps ]]</p>
+                    </div>
+
+                    <div v-if="tab === 'usage'" style="display: flex; flex-direction: column; gap: 12px">
+                        <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px"><span class="sb-mute">[[ day ? day.label : T.last30 ]]</span><b class="sb-ltr" style="font-weight: 600">[[ sizeFormat(day ? day.up + day.down : usage.month) ]]</b></div>
+                        <div class="pe-days" :class="{ 'has-pick': day }" @mouseleave="day = null"><i v-for="d in usage.days" :key="d.day" :class="{ 'is-on': day === d }" :style="{ '--h': 100 * (d.up + d.down) / usage.max + '%', '--m': d.up + d.down > 0 ? '2px' : '0' }" @mouseenter="day = d" @click="day = d"></i></div>
+                        <div class="sb-axis" style="padding: 0"><span>[[ usage.days[0].label ]]</span><span>[[ T.today ]]</span></div>
+                        <div class="sb-kv"><span>[[ T.today ]]</span><b class="sb-ltr">[[ sizeFormat(usage.today) ]]</b></div><div class="sb-kv" style="margin-top: -10px"><span>[[ T.last7 ]]</span><b class="sb-ltr">[[ sizeFormat(usage.week) ]]</b></div>
+                        <div v-if="sel.configs.length > 1"><h2 class="sb-h2" style="margin-bottom: 6px">[[ T.perConfig ]]</h2><div v-for="c in sel.configs" :key="c.email" class="sb-kv"><span class="sb-cut" style="flex: 0 1 auto">[[ c.name ]]</span><b class="sb-ltr">[[ sizeFormat(c.up + c.down) ]]</b></div></div>
+                    </div>
+
+                    <details class="pe-keys"><summary class="sb-h2" style="cursor: pointer; min-height: 32px">[[ T.moreDetails ]]</summary>
+                        <div class="pe-secret" v-for="k in secrets" :key="k[0]"><span>[[ k[0] ]]</span><div><b class="sb-cut sb-ltr" style="font-weight: 500">[[ k[1] ]]</b><button type="button" class="sb-ib" :aria-label="T.copy + ' ' + k[0]" @click="copy(k[2])"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div></div>
+                        <div class="sb-kv" v-if="sel.reset > 0"><span>[[ T.autoRenew ]]</span><b>[[ T.days.replace('{n}', sel.reset) ]]</b></div><div class="sb-kv" v-if="sel.limitIp > 0"><span>[[ T.ipLimit ]]</span><b>[[ sel.limitIp ]]</b></div><div class="sb-kv" v-if="sel.tgId"><span>Telegram</span><b class="sb-ltr">[[ sel.tgId ]]</b></div><div class="sb-kv"><span>[[ T.added ]]</span><b class="sb-ltr">[[ stamp(sel.createdAt) ]]</b></div>
+                        <div class="sb-btns" style="padding: 10px 0"><button type="button" class="sb-btn" @click="confirm(T.newKeysTitle, T.newKeysAsk, T.newKeys, () => act(sel, 'newKeys'))"><svg class="sb-ic"><use href="#i-key"/></svg>[[ T.newKeys ]]</button><button type="button" class="sb-btn" @click="confirm(T.forgetTitle, T.forgetAsk, T.forget, () => act(sel, 'forget'))">[[ T.forget ]]</button></div>
+                        <p class="pe-note">[[ T.privacy ]]</p>
+                    </details>
+                    <div class="sb-sec sb-foot" style="flex-flow: row wrap; gap: 8px">
+                        <button type="button" class="sb-btn is-grow" @click="openForm(sel)"><svg class="sb-ic"><use href="#i-edit"/></svg>[[ T.edit ]]</button>
+                        <button type="button" class="sb-btn is-grow" @click="rowAction('reset', sel)"><svg class="sb-ic"><use href="#i-re"/></svg>[[ T.resetTraffic ]]</button>
+                        <button type="button" class="sb-btn is-bad" style="flex: 1 1 100%" @click="rowAction('del', sel)"><svg class="sb-ic"><use href="#i-trash"/></svg>[[ T.del ]]</button>
+                    </div>
+                </aside>
+            </div>
+
+            <a-modal id="person-modal" v-model="form.open" :title="form.id ? T.editClient : T.addClient" :ok-text="form.id ? T.save : T.create" :cancel-text="T.cancel" :confirm-loading="form.busy" :mask-closable="false" width="640px" :class="themeSwitcher.currentTheme" @ok="save">
+                <div class="pe-form">
+                    <label class="sb-field" :class="{ 'is-wide': form.id }"><span>[[ T.name ]]</span><a-input v-model.trim="form.name" :max-length="48" id="pe-name"></a-input></label>
+                    <label class="sb-field" v-if="!form.id"><span>[[ T.howMany ]]</span><a-input-number v-model="form.count" :min="1" :max="200"></a-input-number><span class="hint" v-if="form.count > 1">[[ T.bulkHint.replace('{a}', (form.name || 'user') + '-1').replace('{b}', (form.name || 'user') + '-' + form.count) ]]</span></label>
+                    <h2 class="pe-h">[[ T.mayUse ]]<button type="button" class="sb-btn is-bare" style="min-height: 32px" @click="form.inbounds = form.inbounds.length === usable.length ? [] : usable.map(i => i.id)">[[ form.inbounds.length === usable.length ? T.pickNone : T.pickAll ]]</button></h2>
+                    <div class="is-wide pe-picks"><button type="button" role="checkbox" v-for="i in usable" :key="i.id" class="pe-pick" :class="{ 'is-on': form.inbounds.includes(i.id) }" :aria-checked="form.inbounds.includes(i.id) ? 'true' : 'false'" @click="toggle(i.id)"><i><svg class="sb-ic"><use href="#i-check"/></svg></i><span style="min-width: 0"><span class="sb-cut" style="display: block">[[ i.name ]]</span><small>[[ i.kind ]][[ i.enable ? '' : ' · ' + T.disabled ]]</small></span></button></div>
+                    <h2 class="pe-h">[[ T.limits ]]</h2>
+                    <label class="sb-field"><span>[[ T.quota ]]</span><a-input-number v-model="form.gb" :min="0" :step="10"></a-input-number><span class="hint">[[ form.inbounds.length > 1 ? T.quotaShared : T.zeroNoLimit ]]</span></label>
+                    <div class="sb-field"><span>[[ T.expires ]]</span><span class="sb-seg" role="group"><button type="button" v-for="m in [['never', T.never], ['date', T.onDate], ['use', T.afterUse]]" :key="m[0]" :class="{ 'is-on': form.exp === m[0] }" @click="form.exp = m[0]">[[ m[1] ]]</button></span>
+                        <a-date-picker v-if="form.exp === 'date'" v-model="form.date" :show-time="{ format: 'HH:mm' }" format="YYYY-MM-DD HH:mm" :dropdown-class-name="themeSwitcher.currentTheme"></a-date-picker>
+                        <a-input-number v-if="form.exp === 'use'" v-model="form.days" :min="1" :aria-label="T.afterUse"></a-input-number><span class="hint" v-if="form.exp === 'use'">[[ T.afterUseHint ]]</span></div>
+                    <label class="sb-field"><span>[[ T.deviceLimit ]]</span><a-input-number v-model="form.deviceLimit" :min="0"></a-input-number><span class="hint">[[ T.deviceLimitHint ]]</span></label>
+                    <label class="sb-field"><span>[[ T.ipLimit ]]</span><a-input-number v-model="form.limitIp" :min="0" :max="65535"></a-input-number><span class="hint">[[ T.ipLimitHint ]]</span></label>
+                    <label class="sb-field"><span>[[ T.autoRenew ]]</span><a-input-number v-model="form.reset" :min="0"></a-input-number><span class="hint">[[ T.renewHint ]]</span></label>
+                    <label class="sb-field"><span>Telegram</span><a-input v-model.trim="form.tgId"></a-input></label>
+                    <label class="sb-field is-wide"><span>[[ T.note ]]</span><a-input v-model="form.note" :max-length="200"></a-input></label>
+                    <template v-if="form.count <= 1 || form.id">
+                        <h2 class="pe-h">[[ T.identity ]]<button type="button" class="sb-btn is-bare" style="min-height: 32px" @click="form.more = !form.more">[[ form.more ? T.hide : T.show ]]</button></h2>
+                        <template v-if="form.more">
+                            <label class="sb-field is-wide"><span>[[ T.subId ]]</span><gen-input v-model="form.subId" kind="subId"></gen-input><span class="hint" v-if="form.id">[[ T.subIdHint ]]</span></label>
+                            <label class="sb-field is-wide"><span>UUID <span class="sb-mute">VLESS, VMess</span></span><gen-input v-model="form.uuid" kind="uuid"></gen-input></label>
+                            <label class="sb-field is-wide"><span>[[ T.password ]] <span class="sb-mute">Trojan, Hysteria, MASQUE</span></span><gen-input v-model="form.password" kind="password"></gen-input></label>
+                        </template>
+                        <p v-else class="pe-note is-wide">[[ T.identityHint ]]</p>
+                    </template>
+                    <p v-if="form.id && !form.shared && form.inbounds.length > 1" class="is-wide pe-note is-warn-t">[[ T.willShare ]]</p>
+                </div>
+            </a-modal>
+        </a-layout-content>
+    </a-layout>
+</a-layout>
+{{template "js" .}}
+{{template "component/themeSwitcher" .}}
+<script>
+    const app = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#app',
+        data: {
+            siderDrawer, themeSwitcher, DateUtil,
+            T: {
+                online1: '{{ i18n "sb.clientsOnline" }}', near: '{{ i18n "sb.clientsNear" }}', fine: '{{ i18n "sb.clientsFine" }}', totalUsage: '{{ i18n "sb.totalUsage" }}', onlineIps: '{{ i18n "sb.onlineIps" }}', devices: '{{ i18n "sb.devices" }}',
+                addClient: '{{ i18n "sb.addClient" }}', editClient: '{{ i18n "sb.editClient" }}', actions: '{{ i18n "sb.actions" }}', copyAllSubs: '{{ i18n "sb.copyAllSubs" }}', exportCsv: '{{ i18n "sb.exportCsv" }}', delDepleted: '{{ i18n "pages.inbounds.delDepletedClients" }}', delDepletedAsk: '{{ i18n "sb.delDepletedAsk" }}',
+                config: '{{ i18n "sb.configs" }}', allConfigs: '{{ i18n "sb.allConfigs" }}', search: '{{ i18n "search" }}', client: '{{ i18n "sb.client" }}', mayUse: '{{ i18n "sb.mayUse" }}', traffic: '{{ i18n "sb.traffic" }}', expiresIn: '{{ i18n "sb.expiresIn" }}', expires: '{{ i18n "sb.expires" }}', enable: '{{ i18n "enable" }}', noConfig: '{{ i18n "sb.noConfig" }}',
+                linksQr: '{{ i18n "sb.linksQr" }}', links: '{{ i18n "sb.links" }}', edit: '{{ i18n "edit" }}', resetTraffic: '{{ i18n "pages.inbounds.resetTraffic" }}', resetAsk: '{{ i18n "sb.resetAsk" }}', reset: '{{ i18n "reset" }}', del: '{{ i18n "delete" }}', delAsk: '{{ i18n "sb.delAsk" }}', cancel: '{{ i18n "cancel" }}', save: '{{ i18n "sb.save" }}', create: '{{ i18n "sb.create" }}',
+                showMore: '{{ i18n "sb.showMore" }}', nothing: '{{ i18n "sb.nothingFound" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}', noClients: '{{ i18n "sb.noClients" }}', noInbounds: '{{ i18n "sb.noInboundsYet" }}', toInbounds: '{{ i18n "sb.toInbounds" }}', close: '{{ i18n "sb.close" }}', lastSeen: '{{ i18n "sb.lastSeen" }}',
+                online: '{{ i18n "sb.online" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
+                down: '{{ i18n "sb.down" }}', up: '{{ i18n "sb.up" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', share: '{{ i18n "sb.share" }}', saveQr: '{{ i18n "sb.saveQr" }}', saveFile: '{{ i18n "sb.saveFile" }}', usingNow: '{{ i18n "sb.usingNow" }}', subHint: '{{ i18n "sb.subHint" }}', subscription: '{{ i18n "sb.subscription" }}',
+                ips: '{{ i18n "sb.ips" }}', usage: '{{ i18n "usage" }}', unknownDevice: '{{ i18n "sb.unknownDevice" }}', blocked: '{{ i18n "sb.blocked" }}', updatedAgo: '{{ i18n "sb.updatedAgo" }}', block: '{{ i18n "sb.block" }}', unblock: '{{ i18n "sb.unblock" }}', more: '{{ i18n "sb.moreDetails" }}', blockDeviceAsk: '{{ i18n "sb.blockDeviceAsk" }}', blockSub: '{{ i18n "sb.blockSub" }}', blockCut: '{{ i18n "sb.blockCut" }}',
+                firstSeen: '{{ i18n "sb.firstSeen" }}', lastUpdate: '{{ i18n "sb.lastUpdate" }}', updates: '{{ i18n "sb.updates" }}', recognised: '{{ i18n "sb.recognised" }}', byId: '{{ i18n "sb.byId" }}', byApp: '{{ i18n "sb.byApp" }}', forgetDevice: '{{ i18n "sb.forgetDevice" }}', noDevices: '{{ i18n "sb.noDevices" }}', deviceLimitNow: '{{ i18n "sb.deviceLimitNow" }}',
+                viaOwn: '{{ i18n "sb.viaOwn" }}', unknownNet: '{{ i18n "sb.unknownNet" }}', blockIpAsk: '{{ i18n "sb.blockIpAsk" }}', blockIp: '{{ i18n "sb.blockIp" }}', noIps: '{{ i18n "sb.noIps" }}', last30: '{{ i18n "sb.last30" }}', last7: '{{ i18n "sb.last7" }}', today: '{{ i18n "sb.today" }}', perConfig: '{{ i18n "sb.perConfig" }}', moreDetails: '{{ i18n "sb.moreDetails" }}', autoRenew: '{{ i18n "sb.autoRenew" }}', ipLimit: '{{ i18n "sb.ipLimit" }}', added: '{{ i18n "sb.added" }}',
+                newKeys: '{{ i18n "sb.newKeys" }}', newKeysTitle: '{{ i18n "sb.newKeysTitle" }}', newKeysAsk: '{{ i18n "sb.newKeysAsk" }}', forget: '{{ i18n "sb.forget" }}', forgetTitle: '{{ i18n "sb.forgetTitle" }}', forgetAsk: '{{ i18n "sb.forgetAsk" }}', privacy: '{{ i18n "sb.privacy" }}',
+                name: '{{ i18n "sb.name" }}', howMany: '{{ i18n "sb.howMany" }}', bulkHint: '{{ i18n "sb.bulkHint" }}', pickAll: '{{ i18n "sb.pickAll" }}', pickNone: '{{ i18n "sb.pickNone" }}', limits: '{{ i18n "sb.limits" }}', quota: '{{ i18n "sb.quota" }}', quotaShared: '{{ i18n "sb.quotaShared" }}', zeroNoLimit: '{{ i18n "sb.zeroNoLimit" }}', onDate: '{{ i18n "sb.onDate" }}', afterUse: '{{ i18n "sb.afterUse" }}', afterUseHint: '{{ i18n "sb.afterUseHint" }}',
+                deviceLimit: '{{ i18n "sb.deviceLimit" }}', deviceLimitHint: '{{ i18n "sb.deviceLimitHint" }}', ipLimitHint: '{{ i18n "sb.ipLimitHint" }}', renewHint: '{{ i18n "sb.renewHint" }}', note: '{{ i18n "sb.note" }}', identity: '{{ i18n "sb.identity" }}', identityHint: '{{ i18n "sb.identityHint" }}', subId: '{{ i18n "sb.subId" }}', subIdHint: '{{ i18n "sb.subIdHint" }}', password: '{{ i18n "password" }}', show: '{{ i18n "sb.show" }}', hide: '{{ i18n "sb.hide" }}', willShare: '{{ i18n "sb.willShare" }}', pickName: '{{ i18n "sb.pickName" }}', pickDate: '{{ i18n "sb.pickDate" }}',
+            },
+            raw: [], inbounds: [], onlines: [], loaded: false, failed: false,
+            sub: { enable: false, uri: '', json: '' }, remarkModel: '-ieo', expireDiff: 0, trafficDiff: 0,
+            filter: '', inbound: 0, search: '', shown: 60,
+            sel_: 0, tab: 'links', linkId: 'sub', ask: '', day: null,
+            info: { devices: [], ips: [], days: [], today: '' },
+            narrow: window.innerWidth <= 1180, canShare: !!navigator.share,
+            form: { open: false, busy: false, id: 0, name: '', count: 1, inbounds: [], gb: 0, quota: 0, exp: 'never', date: null, days: 30, deviceLimit: 0, limitIp: 0, reset: 0, tgId: '', note: '', subId: '', uuid: '', password: '', more: false, enable: true, shared: true },
+        },
+        computed: {
+            filters() { return [['', this.T.all], ['online', this.T.online], ['near', this.T.soon], ['out', this.T.depleted], ['off', this.T.disabled]]; },
+            usable() { return this.inbounds.filter(i => i.multi); },
+            byId() { const m = {}; this.inbounds.forEach(i => { m[i.id] = i; }); return m; },
+            live() { const m = {}; this.onlines.forEach(u => { m[u.email] = u.ips || {}; }); return m; },
+            people() { return this.raw.map(this.view); },
+            count() {
+                const c = { online: 0, near: 0, out: 0, used: 0, devices: 0, ips: 0 }, ips = new Set();
+                this.people.forEach(p => {
+                    if (p.live) c.online++;
+                    if (p.state.id === 'near') c.near++;
+                    if (p.state.id === 'out') c.out++;
+                    c.used += p.used; c.devices += p.devices;
+                });
+                this.onlines.forEach(u => Object.keys(u.ips || {}).forEach(i => ips.add(i)));
+                c.ips = ips.size;
+                return c;
+            },
+            found() {
+                const q = this.search.trim().toLowerCase();
+                return this.people.filter(p => (!this.filter || (this.filter === 'online' ? p.live : p.state.id === this.filter))
+                    && (!this.inbound || p.configs.some(c => c.inboundId === this.inbound))
+                    && (!q || [p.name, p.note, p.tgId, p.subId, p.uuid].concat(p.configs.map(c => c.email)).some(v => v && v.toLowerCase().includes(q))));
+            },
+            sel() { return this.people.find(p => p.id === this.sel_) || null; },
+            tiles() {
+                const s = this.sel;
+                return [{ id: 'links', icon: 'qr', name: this.T.links, n: this.links.length }, { id: 'devices', icon: 'phone', name: this.T.devices, n: s.deviceLimit > 0 ? s.devices + '/' + s.deviceLimit : s.devices },
+                    { id: 'ips', icon: 'pin', name: this.T.ips, n: this.info.ips.length }, { id: 'usage', icon: 'bars', name: this.T.usage, n: this.short(this.usage.today) }];
+            },
+            liveIps() { const m = {}; if (this.sel) this.sel.configs.forEach(c => Object.assign(m, this.live[c.email])); return m; },
+            links() {
+                const p = this.sel, out = [];
+                if (!p) return out;
+                const configs = p.configs.filter(c => this.byId[c.inboundId]), plain = configs.filter(c => !['masque', 'wireguard'].includes(this.byId[c.inboundId].protocol));
+                const name = '?name=' + encodeURIComponent(p.name);
+                if (this.sub.enable && plain.length) out.push({ id: 'sub', name: this.T.subscription, text: this.sub.uri + p.subId + name });
+                if (this.sub.enable && this.sub.json && configs.length) out.push({ id: 'json', name: this.T.subscription + ' JSON', text: this.sub.json + p.subId + name });
+                if (typeof DBInbound === 'undefined') return out;
+                configs.forEach(c => {
+                    try {
+                        const d = this.byId[c.inboundId].d, real = d.behindFallback(this.inbounds.map(i => i.d)), inb = real.toInbound();
+                        const client = (inb.clients || []).find(x => x.email === c.email);
+                        if (!client || d.isMasque) return;
+                        inb.genAllLinks(d.remark, this.remarkModel, client).forEach((l, n) => { if (l.link) out.push({ id: c.email + n, name: l.remark && n ? l.remark : c.name, text: l.link, live: c.live, file: d.isWireguard ? p.name + '.conf' : '' }); });
+                    } catch (e) { console.error(e); }
+                });
+                return out;
+            },
+            link() { return this.links.find(l => l.id === this.linkId) || this.links[0] || null; },
+            usage() {
+                const by = {}, days = [];
+                this.info.days.forEach(d => { by[d.day] = d; });
+                const end = this.info.today ? new Date(this.info.today + 'T12:00:00') : new Date();
+                const f = new Intl.DateTimeFormat(this.lang, { month: 'short', day: 'numeric' });
+                for (let i = 29; i >= 0; i--) {
+                    const t = new Date(end); t.setDate(t.getDate() - i);
+                    const key = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0')].join('-'), v = by[key] || { up: 0, down: 0 };
+                    days.push({ day: key, label: f.format(t), up: v.up, down: v.down });
+                }
+                const sum = l => l.reduce((n, d) => n + d.up + d.down, 0);
+                return { days, today: sum(days.slice(-1)), week: sum(days.slice(-7)), month: sum(days), max: Math.max(1, ...days.map(d => d.up + d.down)) };
+            },
+            secrets() {
+                const p = this.sel, cut = v => v.length > 16 ? v.slice(0, 8) + '…' + v.slice(-4) : v;
+                return [[this.T.subId, p.subId], ['UUID', p.uuid], [this.T.password, p.password]].filter(k => k[1]).map(k => [k[0], k[0] === this.T.password ? '••••••••' : cut(k[1]), k[1]]);
+            },
+            lang() { return document.documentElement.lang.startsWith('fa') ? 'fa-u-nu-latn' : 'en'; },
+        },
+        methods: {
+            size(v) { return sizeFormat(v || 0).split(' '); },
+            short(v) { const s = this.size(v); return parseFloat(s[0]) >= 100 ? Math.round(s[0]) + s[1] : parseFloat(parseFloat(s[0]).toFixed(1)) + s[1]; },
+            view(r) {
+                const now = Date.now(), T = this.T;
+                const configs = r.configs.map(c => ({ ...c, name: (this.byId[c.inboundId] || {}).name || '#' + c.inboundId, live: !!this.live[c.email] })).sort((a, b) => b.live - a.live);
+                const live = configs.some(c => c.live), used = r.up + r.down;
+                // clients from before keep a limit per config until they are saved here
+                const quota = r.shared ? r.total : r.configs.reduce((n, c) => n < 0 || !c.total ? -1 : n + c.total, 0);
+                const ends = r.configs.map(c => c.expiry).filter(e => e > 0), expiry = r.shared ? r.expiryTime : ends.length === r.configs.length && ends.length ? Math.max(...ends) : r.expiryTime;
+                const near = expiry > 0 && expiry - now < this.expireDiff || quota > 0 && quota - used < this.trafficDiff;
+                const state = !r.enable ? { id: 'off', text: T.disabled, cls: 'sb-mute', bar: '' } : !r.active ? { id: 'out', text: T.depleted, cls: 'is-bad-t', bar: 'is-bad' }
+                    : near ? { id: 'near', text: (live ? T.online + ' · ' : '') + T.soon, cls: 'is-warn-t', bar: 'is-warn' } : { id: 'ok', text: live ? T.online : T.offline, cls: live ? 'is-ok-t' : 'sb-mute', bar: '' };
+                return { ...r, configs, live, used, quota: Math.max(0, quota), expiry, state };
+            },
+            quotaText(p) { return p.quota > 0 ? this.T.ofTotal.replace('{n}', '\u2066' + sizeFormat(p.quota) + '\u2069') : this.T.noLimit; },
+            span(ms) { const h = ms / 3600000; return h >= 48 ? this.T.days.replace('{n}', Math.floor(h / 24)) : this.T.hours.replace('{n}', Math.max(1, Math.round(h))); },
+            expiryText(p) { return !p.expiry ? this.T.never : p.expiry < 0 ? this.T.startsOnUse.replace('{n}', this.span(-p.expiry)) : p.expiry < Date.now() ? this.T.ended : this.span(p.expiry - Date.now()); },
+            ago(s) {
+                const d = Math.max(0, Date.now() / 1000 - s), f = new Intl.RelativeTimeFormat(this.lang, { numeric: 'auto' });
+                return d < 60 ? f.format(0, 'second') : d < 3600 ? f.format(-Math.floor(d / 60), 'minute') : d < 86400 ? f.format(-Math.floor(d / 3600), 'hour') : f.format(-Math.floor(d / 86400), 'day');
+            },
+            stamp(s) { return s ? DateUtil.formatMillis(s * 1000) : '—'; },
+            land(c) { try { return c ? new Intl.DisplayNames([this.lang], { type: 'region' }).of(c) : ''; } catch (e) { return c; } },
+            isPc(d) { return /windows|mac|linux|ubuntu|openwrt/i.test(d.os || ''); },
+            nameOf(email) { const c = this.sel.configs.find(x => x.email === email); return c ? c.name : email; },
+            copy(t) { ClipboardUtil.copyToClipboard(t).then(ok => { if (ok) this.$message.success(this.T.copied); }); },
+            share(l) { navigator.share({ title: this.sel.name, text: l.text }).catch(() => { }); },
+            download(name, url) { const a = document.createElement('a'); a.download = name; a.href = url; a.click(); },
+            saveQr() {
+                if (this.link.file) this.download(this.link.file, URL.createObjectURL(new Blob([this.link.text], { type: 'text/plain' })));
+                else this.download(this.sel.name + '.png', this.$refs.qr.toDataURL('image/png'));
+            },
+            drawQr() {
+                const el = this.$refs.qr;
+                if (el && this.link && window.QRious) new QRious({ element: el, size: 528, value: this.link.text, padding: null, background: '#ffffff', foreground: '#0b1220', level: 'L' });
+            },
+            confirm(title, content, okText, onOk) { this.$confirm({ title, content, okText, cancelText: this.T.cancel, class: themeSwitcher.currentTheme, onOk }); },
+            async act(p, what, data) {
+                const msg = await HttpUtil.post(`/xui/clients/${p.id}/${what}`, data || {});
+                this.ask = '';
+                if (msg.success && what === 'del') this.sel_ = 0;
+                await this.refresh(['newKeys', 'del'].includes(what) || !!(data && data.newKeys));
+            },
+            rowAction(key, p) {
+                if (key === 'links') { this.open(p.id); this.tab = 'links'; }
+                if (key === 'edit') this.openForm(p);
+                if (key === 'reset') this.confirm(this.T.resetTraffic + ' · ' + p.name, this.T.resetAsk, this.T.reset, () => this.act(p, 'reset'));
+                if (key === 'del') this.confirm(this.T.del + ' · ' + p.name, this.T.delAsk, this.T.del, () => this.act(p, 'del'));
+            },
+            general(key) {
+                if (key === 'subs') this.copy(this.people.map(p => this.sub.uri + p.subId + '?name=' + encodeURIComponent(p.name)).join('\n'));
+                if (key === 'del') this.confirm(this.T.delDepleted, this.T.delDepletedAsk, this.T.del, async () => { await HttpUtil.post('/xui/clients/delDepleted'); this.sel_ = 0; await this.refresh(true); });
+                if (key === 'csv') {
+                    // a leading = + - @ would run as a formula in a spreadsheet
+                    const cell = v => { v = String(v === undefined || v === null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+                    const rows = [['name', 'enabled', 'used_bytes', 'quota_bytes', 'expires', 'devices', 'last_online', 'configs', 'telegram', 'note']].concat(this.people.map(p => [p.name, p.enable, p.used, p.quota, p.expiry > 0 ? DateUtil.formatMillis(p.expiry) : '', p.devices, p.lastOnline ? this.stamp(p.lastOnline) : '', p.configs.map(c => c.name).join(' | '), p.tgId, p.note]));
+                    this.download('clients.csv', URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })));
+                }
+            },
+            open(id) {
+                if (this.sel_ !== id) { this.sel_ = id; this.info = { devices: [], ips: [], days: [], today: '' }; this.ask = ''; this.day = null; this.linkId = 'sub'; }
+                this.loadInfo();
+            },
+            async loadInfo() {
+                const id = this.sel_;
+                if (!id) return;
+                const msg = await HttpUtil.post(`/xui/clients/${id}/details`, {}, { silent: true });
+                if (msg.success && this.sel_ === id) this.info = { devices: msg.obj.devices || [], ips: msg.obj.ips || [], days: msg.obj.days || [], today: msg.obj.today };
+            },
+            openForm(p) {
+                const f = p ? { id: p.id, name: p.name, inbounds: p.configs.map(c => c.inboundId), gb: p.quota ? +(p.quota / 1073741824).toFixed(2) : 0, quota: p.quota, exp: !p.expiry ? 'never' : p.expiry > 0 ? 'date' : 'use', date: p.expiry > 0 ? moment(p.expiry) : null, days: p.expiry < 0 ? Math.max(1, Math.round(-p.expiry / 86400000)) : 30, deviceLimit: p.deviceLimit, limitIp: p.limitIp, reset: p.reset, tgId: p.tgId, note: p.note, subId: p.subId, uuid: p.uuid, password: p.password, enable: p.enable, shared: p.shared }
+                    : { id: 0, name: '', inbounds: this.inbound ? [this.inbound] : this.usable.filter(i => i.enable).map(i => i.id), gb: 0, exp: 'never', date: null, days: 30, deviceLimit: 0, limitIp: 0, reset: 0, tgId: '', note: '', subId: SmartGen.subId(), uuid: SmartGen.uuid(), password: SmartGen.password(), enable: true, shared: true };
+                this.form = { ...this.form, ...f, count: 1, more: false, busy: false, open: true };
+                if (!p && !this.narrow) setTimeout(() => { const el = document.getElementById('pe-name'); if (el) el.focus(); }, 200);
+            },
+            toggle(id) { const i = this.form.inbounds.indexOf(id); if (i < 0) this.form.inbounds.push(id); else this.form.inbounds.splice(i, 1); },
+            async save() {
+                const f = this.form;
+                if (!f.name) return this.$message.error(this.T.pickName);
+                if (f.exp === 'date' && !f.date) return this.$message.error(this.T.pickDate);
+                f.busy = true;
+                const data = { id: f.id, name: f.name, enable: f.enable, total: f.id && f.gb === +(f.quota / 1073741824).toFixed(2) ? f.quota : Math.round((f.gb || 0) * 1073741824), expiryTime: f.exp === 'date' ? f.date.valueOf() : f.exp === 'use' ? -86400000 * (f.days || 30) : 0, reset: f.reset || 0, limitIp: f.limitIp || 0, deviceLimit: f.deviceLimit || 0, tgId: f.tgId || '', subId: f.subId, note: f.note || '', uuid: f.uuid, password: f.password, inbounds: f.inbounds, count: f.id ? 1 : f.count || 1 };
+                const msg = await HttpUtil.post('/xui/clients/save', { data: JSON.stringify(data) });
+                f.busy = false;
+                if (!msg.success) { await this.refresh(true); return; }
+                f.open = false;
+                await this.refresh(true);
+                if (!f.id && msg.obj && msg.obj.length === 1) { this.filter = ''; this.search = ''; this.tab = 'links'; this.open(msg.obj[0]); }
+            },
+            setInbounds(list) {
+                const names = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', wireguard: 'WireGuard', hysteria: 'Hysteria', masque: 'MASQUE' };
+                this.inbounds = Object.freeze(list.map(i => {
+                    const d = Object.freeze(new DBInbound(i));
+                    let st = {}; try { st = JSON.parse(i.streamSettings) || {}; } catch (e) { }
+                    return { id: i.id, d, protocol: i.protocol, enable: i.enable, name: i.remark || names[i.protocol] + ' ' + i.port, multi: d.isMultiUser(), kind: [names[i.protocol] || i.protocol, i.protocol === 'hysteria' || !st.network ? '' : st.network === 'tcp' ? 'TCP' : st.network, st.security && st.security !== 'none' ? st.security : ''].filter(Boolean).join(' · ') };
+                }));
+            },
+            async refresh(all) {
+                const o = { silent: true };
+                const got = await Promise.all([HttpUtil.post('/xui/clients/list', {}, o), HttpUtil.post('/xui/inbound/onlines', {}, o)].concat(all ? [HttpUtil.post('/xui/inbound/list', {}, o)] : []));
+                if (all && got[2].success) this.setInbounds(got[2].obj || []);
+                if (got[1].success) this.onlines = got[1].obj || [];
+                if (got[0].success) { this.raw = got[0].obj || []; this.failed = false; if (!all || got[2].success) this.loaded = true; } else this.failed = !this.raw.length;
+                if (this.sel_) this.loadInfo();
+                return got.every(g => g.success);
+            },
+            async start() {
+                this.failed = false;
+                HttpUtil.post('/xui/setting/defaultSettings', {}, { silent: true }).then(m => {
+                    if (!m.success) return;
+                    this.sub = { enable: m.obj.subEnable, uri: m.obj.subURI, json: m.obj.subJsonURI };
+                    this.remarkModel = m.obj.remarkModel; this.expireDiff = m.obj.expireDiff * 86400000; this.trafficDiff = m.obj.trafficDiff * 1073741824;
+                });
+                for (let i = 0; i < 3 && !await this.refresh(true); i++) await PromiseUtil.sleep(1500);
+                const q = new URLSearchParams(location.search);
+                if (this.byId[q.get('inbound')]) this.inbound = Number(q.get('inbound'));
+                if (q.get('client')) { const p = this.people.find(x => x.configs.some(c => c.email === q.get('client'))); if (p) this.open(p.id); }
+                if (q.has('new')) this.openForm();
+                if (location.search) history.replaceState(null, '', location.pathname);
+            },
+        },
+        watch: {
+            link: { handler() { this.$nextTick(this.drawQr); } },
+            tab() { this.$nextTick(this.drawQr); },
+            sel_(v) { document.documentElement.classList.toggle('no-scroll', !!v && this.narrow); },
+        },
+        async mounted() {
+            window.addEventListener('resize', debounce(() => { this.narrow = window.innerWidth <= 1180; document.documentElement.classList.toggle('no-scroll', !!this.sel_ && this.narrow); }, 100));
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.sel_ && this.narrow && !this.form.open) this.sel_ = 0; });
+            if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+            await this.start();
+            setInterval(() => { if (!document.hidden && this.loaded && !this.form.open) this.refresh(false); }, 10000);
+        },
+    });
+</script>
+<script src="{{ .base_path }}assets/base64/base64.min.js"></script>
+<script src="{{ .base_path }}assets/qrcode/qrious.min.js"></script>
+<script src="{{ .base_path }}assets/uri/URI.min.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/model/inbound.js?{{ .cur_ver }}"></script>
+<script src="{{ .base_path }}assets/js/model/dbinbound.js?{{ .cur_ver }}"></script>
+</body>
+</html>

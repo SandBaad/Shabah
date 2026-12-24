@@ -73,7 +73,8 @@
                 this.isValid = true;
             }
         },
-        initJsonEditor() {
+        async initJsonEditor() {
+            if (!await loadEditor() || this.activeKey !== 'ob-json') return;
             const textAreaObj = document.getElementById('outboundJson');
             if (!textAreaObj) return;
             this.destroyJsonEditor();

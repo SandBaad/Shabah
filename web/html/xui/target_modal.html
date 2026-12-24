@@ -1,0 +1,93 @@
+{{define "targetModal"}}
+<a-modal id="target-modal" v-model="t.visible" title='{{ i18n "sb.findTarget" }}' :footer="null" width="640px" :class="themeSwitcher.currentTheme" @cancel="t.close()">
+    <div class="tg-head">
+        <span class="sb-seg" role="group"><button type="button" :class="{ 'is-on': mode !== 'popular' && mode !== 'one' }" @click="start('near')">{{ i18n "sb.nearServer" }}</button><button type="button" :class="{ 'is-on': mode === 'popular' }" @click="start('popular')">{{ i18n "sb.popularSites" }}</button><button type="button" :class="{ 'is-on': mode === 'one' }" @click="t.stop(); mode = 'one'">{{ i18n "sb.mySite" }}</button></span>
+        <form v-if="mode === 'one'" class="sb-gen" @submit.prevent="start('one')"><a-input v-model.trim="site" placeholder="www.example.com" aria-label='{{ i18n "sb.mySite" }}'></a-input><button type="submit" class="sb-btn">{{ i18n "sb.check" }}</button></form>
+        <div v-if="needIp" class="sb-field"><span>{{ i18n "sb.serverIp" }}</span><form class="sb-gen" @submit.prevent="start('near')"><a-input v-model.trim="ip" placeholder="203.0.113.10"></a-input><button type="submit" class="sb-btn">{{ i18n "sb.search" }}</button></form></div>
+        <p class="pe-note" v-if="mode === 'near' || mode === 'deep'">[[ T.near.replace('{ip}', st.ip ? '\u2066' + st.ip + '\u2069' : '').replace('{net}', st.net ? '\u2066' + st.net + '\u2069' : '') ]]</p>
+        <p class="pe-note" v-else-if="mode === 'popular'">{{ i18n "sb.popularHint" }}</p>
+        <div v-if="st.phase === 'running'"><div class="sb-kv" style="font-size: 13px"><span>[[ T.found.replace('{n}', good.length) ]]</span><b class="sb-ltr">[[ st.total ? Math.min(99, Math.floor(100 * st.done / st.total)) : 0 ]]%</b></div><span class="sb-bar" style="height: 4px"><i :style="{ width: (st.total ? 100 * st.done / st.total : 0) + '%', transition: 'width .5s' }"></i></span><button type="button" class="sb-btn is-bare" style="min-height: 40px" @click="t.stop()"><svg class="sb-ic"><use href="#i-stop"/></svg>{{ i18n "sb.stop" }}</button></div>
+        <button v-if="good.length" type="button" class="sb-btn is-main" @click="use(good[0])"><svg class="sb-ic"><use href="#i-bolt"/></svg>[[ T.best.replace('{d}', '\u2066' + good[0].domain + '\u2069') ]]</button>
+    </div>
+    <div>
+        <button type="button" v-for="(r, n) in shown" :key="r.domain" class="tg-row" :disabled="!r.ok" @click="use(r)">
+            <span class="tx"><b class="sb-ltr">[[ r.domain ]]</b><span v-if="r.ok"><span v-if="r.near" class="is-ok-t">[[ r.near === 'block' ? T.sameBlock : T.sameNet ]] · </span><span class="sb-ltr">[[ r.rtt ]] ms</span><span v-if="r.pq"> · {{ i18n "sb.pqReady" }}</span><span v-if="r.moved" class="is-warn-t"> · [[ T.moved.replace('{d}', '\u2066' + r.moved + '\u2069') ]]</span></span><span v-else class="is-bad-t">[[ T.why[r.reason] || r.reason ]]</span></span>
+            <span v-if="r.ok" class="tg-score"><b class="sb-ltr">[[ r.score ]]</b><span class="sb-bar"><i :style="{ width: r.score + '%' }"></i></span></span>
+        </button>
+    </div>
+    <div v-if="st.phase === 'done' && mode !== 'one' && !good.length" class="sb-empty" style="padding: 26px 0"><span>[[ st.mode === 'popular' ? T.noneAtAll : T.noneNear ]]</span></div>
+    <div v-if="st.phase === 'done' && (st.mode === 'near')" class="tg-deep"><p class="pe-note"><b style="color: var(--sb-text)">{{ i18n "sb.deepTitle" }}</b><br>{{ i18n "sb.deepHint" }}</p><button type="button" class="sb-btn" @click="start('deep')">{{ i18n "sb.deepStart" }}</button></div>
+    <p class="pe-note" style="padding-top: 14px">{{ i18n "sb.targetNote" }}</p>
+</a-modal>
+<style>
+    .tg-head { display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--sb-line); }
+    .tg-row { width: 100%; display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 400 13px/1.6 var(--tm-font); text-align: start; cursor: pointer; }
+    .tg-row:hover:not([disabled]) .tx b { color: var(--sb-accent); } .tg-row[disabled] { cursor: default; }
+    .tg-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--sb-mute); overflow-wrap: anywhere; } .tg-row .tx b { font-size: 14px; font-weight: 600; color: var(--sb-text); align-self: flex-start; }
+    .tg-score { width: 56px; flex: none; display: flex; flex-direction: column; gap: 5px; } .tg-score b { font-size: 16px; font-weight: 500; }
+    .tg-deep { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--sb-line); }
+</style>
+<script>
+    const targetModal = {
+        visible: false, reality: null,
+        // check: measure the target that is already filled in
+        show(reality, check) { this.reality = reality; this.visible = true; targetModalApp.opened(!!check); },
+        stop() { HttpUtil.post('/server/realityScan/stop', {}, { silent: true }); },
+        close() { this.visible = false; this.stop(); },
+    };
+    const targetModalApp = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#target-modal',
+        data: {
+            t: targetModal, themeSwitcher, mode: 'near', site: '', ip: '', needIp: false, run: 0,
+            st: { phase: 'idle', mode: '', done: 0, total: 0, results: [], ip: '', net: '' },
+            T: {
+                near: '{{ i18n "sb.nearHint" }}', found: '{{ i18n "sb.targetsFound" }}', best: '{{ i18n "sb.useBest" }}', sameBlock: '{{ i18n "sb.sameBlock" }}', sameNet: '{{ i18n "sb.sameNet" }}', moved: '{{ i18n "sb.siteMoved" }}', noneNear: '{{ i18n "sb.noneNear" }}', noneAtAll: '{{ i18n "sb.noneAtAll" }}', filled: '{{ i18n "sb.targetFilled" }}',
+                why: { noAddress: '{{ i18n "sb.whyNoAddress" }}', itself: '{{ i18n "sb.whyItself" }}', noAnswer: '{{ i18n "sb.whyNoAnswer" }}', badCert: '{{ i18n "sb.whyBadCert" }}', noTLS: '{{ i18n "sb.whyNoTls" }}', noTLS13: '{{ i18n "sb.whyNoTls13" }}', noH2: '{{ i18n "sb.whyNoH2" }}', noX25519: '{{ i18n "sb.whyNoX25519" }}', cloudflare: '{{ i18n "sb.whyCloudflare" }}' },
+            },
+        },
+        computed: {
+            good() { return this.st.results.filter(r => r.ok); },
+            shown() { return this.mode === 'one' ? this.st.results : this.good.slice(0, 40); },
+        },
+        methods: {
+            opened(check) {
+                this.needIp = false;
+                this.site = (this.t.reality.dest || '').replace(/:443$/, '');
+                this.start(check ? 'one' : 'near');
+            },
+            async start(mode) {
+                const run = ++this.run;
+                this.mode = mode;
+                this.st = { phase: 'running', mode, done: 0, total: 0, results: [], ip: this.st.ip, net: this.st.net };
+                let msg = await HttpUtil.post('/server/realityScan/start', { mode, target: this.site, ip: this.ip }, { silent: true });
+                if (run !== this.run) return;
+                if (!msg.success) {
+                    this.st.phase = 'idle';
+                    if (mode === 'near') this.needIp = true; else app.$message.error(msg.msg);
+                    return;
+                }
+                this.needIp = false;
+                while (run === this.run && this.t.visible) {
+                    if (msg.success) this.st = msg.obj;
+                    if (msg.success && msg.obj.phase !== 'running') break;
+                    await PromiseUtil.sleep(900);
+                    msg = await HttpUtil.post('/server/realityScan/state', {}, { silent: true });
+                }
+            },
+            // everything that belongs to the target is filled in at once
+            use(r) {
+                const re = this.t.reality;
+                SmartGen.sitePaths = r.paths.filter(p => p.length < 48);
+                re.dest = (r.domain) + ':' + r.port;
+                re.serverNames = r.names.join(',');
+                re.shortIds = SmartGen.shortIds();
+                re.settings.spiderX = SmartGen.spider();
+                if (!re.privateKey) inModalApp.getNewX25519Cert();
+                this.t.close();
+                app.$message.success(this.T.filled);
+            },
+        },
+    });
+</script>
+{{end}}

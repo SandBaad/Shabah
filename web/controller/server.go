@@ -58,6 +58,26 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/installXray/:version", a.installXray)
 	g.POST("/logs/:count", a.getLogs)
 	g.POST("/importDB", a.importDB)
+	g.POST("/realityScan/start", a.realityScanStart)
+	g.POST("/realityScan/state", a.realityScanState)
+	g.POST("/realityScan/stop", a.realityScanStop)
+}
+
+func (a *ServerController) realityScanStart(c *gin.Context) {
+	if err := service.StartRealityScan(c.PostForm("mode"), c.PostForm("target"), c.PostForm("ip")); err != nil {
+		jsonMsg(c, "", err)
+		return
+	}
+	jsonObj(c, service.RealityScanStatus(), nil)
+}
+
+func (a *ServerController) realityScanState(c *gin.Context) {
+	jsonObj(c, service.RealityScanStatus(), nil)
+}
+
+func (a *ServerController) realityScanStop(c *gin.Context) {
+	service.StopRealityScan()
+	jsonObj(c, service.RealityScanStatus(), nil)
 }
 
 func (a *ServerController) refreshStatus() {

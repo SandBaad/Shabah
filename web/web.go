@@ -247,6 +247,7 @@ func (s *Server) startTask() {
 	// Refresh the online-user cache, and enforce per-client IP limits with it
 	// where the platform supports the firewall backend.
 	s.cron.AddJob("@every 2s", job.NewIpLimitJob())
+	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
 
 	// Check if xray needs to be restarted
 	s.cron.AddFunc("@every 10s", func() {

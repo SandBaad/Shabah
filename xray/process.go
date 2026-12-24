@@ -109,6 +109,9 @@ func (p *process) GetVersion() string {
 }
 
 func (p *Process) GetAPIAddr() string {
+	if p == nil {
+		return ""
+	}
 	return p.apiAddr
 }
 

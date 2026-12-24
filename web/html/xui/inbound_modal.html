@@ -40,7 +40,8 @@
                 this.destroyJsonEditor();
             }
         },
-        initJsonEditor() {
+        async initJsonEditor() {
+            if (!await loadEditor() || this.activeKey !== 'in-json') return;
             const textAreaObj = document.getElementById('inboundJson');
             if (!textAreaObj) return;
             this.destroyJsonEditor();
@@ -88,6 +89,7 @@
                 this.inbound = Inbound.fromJson(inbound.toJson());
             } else {
                 this.inbound = new Inbound();
+                this.noClients();
             }
             if (this.inbound.protocol === Protocols.VLESS && this.inbound.settings) {
                 if (!this.inbound.settings.testseed || !Array.isArray(this.inbound.settings.testseed) || this.inbound.settings.testseed.length < 4) {
@@ -102,6 +104,11 @@
             this.confirm = confirm;
             this.visible = true;
             this.isEdit = isEdit;
+        },
+        // people are added on the Clients page and get the inbounds they may use
+        noClients() {
+            const s = this.inbound.settings;
+            ['vmesses', 'vlesses', 'trojans', 'shadowsockses', 'hysterias', 'masques', 'peers'].forEach(k => { if (s && Array.isArray(s[k])) s[k] = []; });
         },
         close() {
             inModal.visible = false;
@@ -135,12 +142,11 @@
         }
     };
 
-    new Vue({
+    const inModalApp = new Vue({
         delimiters: ['[[', ']]'],
         el: '#inbound-modal',
         data: {
             inModal: inModal,
-            delayedStart: false,
             get inbound() {
                 return inModal.inbound;
             },
@@ -149,15 +155,6 @@
             },
             get isEdit() {
                 return inModal.isEdit;
-            },
-            get client() {
-                return inModal.inbound.clients[0];
-            },
-            get delayedExpireDays() {
-                return this.client && this.client.expiryTime < 0 ? this.client.expiryTime / -86400000 : 0;
-            },
-            set delayedExpireDays(days){
-                this.client.expiryTime = -86400000 * days;
             },
             get externalProxy() {
                 return this.inbound.stream.externalProxy.length > 0;
@@ -174,6 +171,21 @@
                     inModal.inbound.stream.externalProxy = [];
                 }
             }
+        },
+        watch: {
+            'inModal.inbound.protocol'() { if (!this.isEdit) inModal.noClients(); },
+            // a new inbound starts with a path nobody can guess
+            'inModal.inbound.stream.network'(n) {
+                if (this.isEdit || !inModal.visible) return;
+                const st = inModal.inbound.stream;
+                if (n === 'ws' && ['', '/'].includes(st.ws.path)) st.ws.path = SmartGen.live();
+                if (n === 'httpupgrade' && ['', '/'].includes(st.httpupgrade.path)) st.httpupgrade.path = SmartGen.live();
+                if (n === 'xhttp' && ['', '/'].includes(st.xhttp.path)) st.xhttp.path = SmartGen.folder();
+                if (n === 'grpc' && !st.grpc.serviceName) st.grpc.serviceName = SmartGen.service();
+            },
+            'inModal.inbound.stream.security'(v) {
+                if (v === 'reality' && inModal.visible && !inModal.inbound.stream.reality.privateKey) this.getNewX25519Cert();
+            },
         },
         methods: {
             streamNetworkChange() {
@@ -194,7 +206,7 @@
             },
             SSMethodChange() {
                 if (this.inModal.inbound.isSSMultiUser) {
-                    if (this.inModal.inbound.settings.shadowsockses.length ==0){
+                    if (this.isEdit && this.inModal.inbound.settings.shadowsockses.length ==0){
                         this.inModal.inbound.settings.shadowsockses = [new Inbound.ShadowsocksSettings.Shadowsocks(
                             '', RandomUtil.randomShadowsocksPassword(this.inModal.inbound.settings.method))];
                     }

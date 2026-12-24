@@ -294,6 +294,7 @@ func (a *InboundController) importInbound(c *gin.Context) {
 
 	for index := range inbound.ClientStats {
 		inbound.ClientStats[index].Id = 0
+		inbound.ClientStats[index].PersonId = 0
 		inbound.ClientStats[index].Enable = true
 	}
 

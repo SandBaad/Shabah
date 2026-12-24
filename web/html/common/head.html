@@ -22,6 +22,11 @@
         [v-cloak] {
             display: none;
         }
+        #boot { position: fixed; inset: 0; z-index: -1; display: grid; place-items: center; }
+        #boot svg { width: 40px; animation: boot 1.2s ease-in-out infinite alternate; }
+        .dark #boot svg { fill: #5f6f83; } .light #boot svg { fill: #98a5b5; }
+        @keyframes boot { from { opacity: .35; } to { opacity: 1; } }
+        html.dark { background: #0a0d14; }
         @font-face {
             font-display: swap; font-family: 'Vazirmatn'; font-weight: 100 900;
             src: url('{{ .base_path }}assets/fonts/vazirmatn.woff2') format('woff2');
@@ -41,6 +46,7 @@
     <meta name="theme-color" content="#0a0e14">
 </head>
 <div id="message"></div>
+<div id="boot" aria-hidden="true"><svg viewBox="14 3 36 56"><path d="M32 5 C 42 5 47 13 47 23 L47 49 C 47 55.5 42.5 58.5 38.5 55 C 36.2 53 34 53 32 55.4 C 30 57.6 27 57.6 25 55.4 C 23 53.2 20.5 53.4 19 55 C 17.6 56.6 17 55 17 52.5 L17 23 C 17 13 22 5 32 5 Z"/></svg></div>
 <script>
     // popups are drawn outside the page element, so the theme sits on the root as well
     document.documentElement.classList.add(localStorage.getItem('dark-mode') !== 'false' ? 'dark' : 'light');

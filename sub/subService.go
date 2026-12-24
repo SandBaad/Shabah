@@ -100,8 +100,30 @@ func (s *SubService) getSubs(subId string) ([]string, string, error) {
 			}
 		}
 	}
+	sharedLimits(subId, &traffic)
 	header = fmt.Sprintf("upload=%d; download=%d; total=%d; expire=%d", traffic.Up, traffic.Down, traffic.Total, traffic.ExpiryTime/1000)
 	return result, header, nil
+}
+
+// sharedLimits puts in the person's own numbers where all configs share one
+// quota: each config alone would count it again.
+func sharedLimits(subId string, t *xray.ClientTraffic) {
+	p, used := sharedPerson(subId)
+	if p == nil {
+		return
+	}
+	t.Up, t.Down, t.Total, t.ExpiryTime = used.Up, used.Down, p.Total, max(p.ExpiryTime, 0)
+}
+
+func sharedPerson(subId string) (*model.Person, xray.ClientTraffic) {
+	var used xray.ClientTraffic
+	db := database.GetDB()
+	var p model.Person
+	if subId == "" || db == nil || db.Where("sub_id = ? AND shared = ?", subId, true).First(&p).Error != nil {
+		return nil, used
+	}
+	db.Model(&xray.ClientTraffic{}).Select("COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").Where("person_id = ?", p.Id).Scan(&used)
+	return &p, used
 }
 
 func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) {
@@ -1250,6 +1272,19 @@ func (s *SubService) genHysteriaLink(inbound *model.Inbound, email string) strin
 	return url.String()
 }
 
+// personOf is the person a config belongs to, if its limits are shared.
+func (s *SubService) personOf(inbound *model.Inbound, email string) (*model.Person, xray.ClientTraffic) {
+	for _, st := range inbound.ClientStats {
+		if st.Email == email && st.PersonId > 0 {
+			var p model.Person
+			if database.GetDB().Select("sub_id").First(&p, st.PersonId).Error == nil {
+				return sharedPerson(p.SubID)
+			}
+		}
+	}
+	return nil, xray.ClientTraffic{}
+}
+
 func (s *SubService) genRemark(inbound *model.Inbound, email string, extra string) string {
 	separationChar := string(s.remarkModel[0])
 	orderChars := s.remarkModel[1:]
@@ -1258,8 +1293,12 @@ func (s *SubService) genRemark(inbound *model.Inbound, email string, extra strin
 		'e': "",
 		'o': "",
 	}
+	person, used := s.personOf(inbound, email)
 	if len(email) > 0 {
 		orders['e'] = email
+		if person != nil {
+			orders['e'] = person.Name
+		}
 	}
 	if len(inbound.Remark) > 0 {
 		orders['i'] = inbound.Remark
@@ -1292,6 +1331,9 @@ func (s *SubService) genRemark(inbound *model.Inbound, email string, extra strin
 		if statsExist {
 			if !stats.Enable {
 				return fmt.Sprintf("⛔️N/A%s%s", separationChar, strings.Join(remark, separationChar))
+			}
+			if person != nil {
+				stats.Total, stats.Up, stats.Down = person.Total, used.Up, used.Down
 			}
 			if vol := stats.Total - (stats.Up + stats.Down); vol > 0 {
 				remark = append(remark, fmt.Sprintf("%s%s", common.FormatTraffic(vol), "📊"))

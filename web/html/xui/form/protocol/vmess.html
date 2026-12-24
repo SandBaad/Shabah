@@ -1,10 +1,6 @@
 {{define "form/vmess"}}
-<a-collapse default-active-key="0" v-for="(client, index) in inbound.settings.vmesses.slice(0,1)" v-if="!isEdit">    
-    <a-collapse-panel header='{{ i18n "pages.inbounds.client" }}'>
-        {{template "form/client"}}
-    </a-collapse-panel>
-</a-collapse>
-<a-collapse v-else>
+    <p v-if="!isEdit" class="sb-gd sb-form-note">{{ i18n "sb.clientsLater" }}</p>
+    <a-collapse v-else>
     <a-collapse-panel :header="'{{ i18n "pages.client.clientCount"}} : ' + inbound.settings.vmesses.length">
         <table width="100%">
             <tr class="client-table-header">

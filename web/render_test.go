@@ -14,7 +14,7 @@ func TestEveryPageRenders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, page := range []string{"login", "index", "inbounds", "outbounds", "routing_rules", "xray", "nodes", "settings", "api_docs"} {
+	for _, page := range []string{"login", "index", "inbounds", "clients", "outbounds", "routing_rules", "xray", "nodes", "settings", "api_docs"} {
 		if err := tpl.ExecuteTemplate(io.Discard, path.Base(page+".html"), map[string]any{
 			"title": "t", "base_path": "/p/", "request_uri": "/p/xui/", "host": "h", "cur_ver": "1", "lang": "en", "iplimitSupported": true,
 		}); err != nil {

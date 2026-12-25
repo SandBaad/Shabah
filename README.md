@@ -2,7 +2,7 @@
   <img src="./media/shabah-banner.png" alt="Shabah" width="100%">
 </p>
 
-<h1 align="center">Shabah · شبح</h1>
+<h1 align="center">Shabah</h1>
 <p align="center"><b>A quiet, modern web panel for Xray. Free, open source, no ads.</b></p>
 
 <p align="center">
@@ -19,33 +19,50 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 ## What's new in Shabah
 
-**Interface** (new in 1.8)
-- A calm, dense design made for daily work, dark or light, on a desktop or a phone. Everything the panel can do is in the same place in English and Persian.
-- The overview draws the path your users' traffic takes: entry servers, the live quality of each tunnel, exit and backup.
-- **See which config a person is using right now.** Open a user on the Inbounds page: every config that shares their subscription is listed, and the one in use is lit.
-- Full Persian support with the Vazirmatn font. IPs, ports and sizes keep their order inside Persian text.
+**Tunnels that change over by themselves** (1.20)
+- A private route between an entry server in Iran and an exit abroad has five ways to get through: GRE, a real website's look (REALITY), QUIC with scrambled packets, mKCP that looks like an internet call, and inside ping.
+- The entry checks all of them. When one is blocked, the next takes over within seconds, and the former comes back once it has been fine for a while. One switch turns this off; then you pick the method yourself.
+- The exit opens no new public port: it calls the entry. Keys and ports differ for every pair of servers.
+
+**A backup of the main server** (1.20)
+- One server abroad holds a live copy: the same configs, clients, keys, rules and subscription links, with one shared quota.
+- *Always on* serves clients along with the main server. *Asleep* serves nobody until the main server dies or its address is blocked in Iran, then wakes by itself.
+- Clients behind an entry server are taken to the backup without doing anything. Others need an app that chooses the best server by itself. If the main server is gone for good, the backup can go on as a full panel.
+
+**A network of servers**
+- Add a server with a one-time code and approve it by its fingerprint. Servers report over mutual TLS.
+- Routes pass clients from an entry server to an inbound abroad. The traffic stays protected end to end by Xray, and routes go on with the last plan while the main panel is away.
+- A server that belongs to a main panel shows a single page: clients, this server, the tunnel with its live ping, and the main panel. An entry server runs no core for clients and holds no configs.
+- One Xray version everywhere: change it on the main panel and the others follow one at a time. A server that cannot start it goes back, and the rollout stops there.
+- After an update of the main panel you are asked whether the other servers get it too. They get it from the main panel, so a server in Iran does not need GitHub.
+
+**Ads, children and lists**
+- Ad blocking on the server for everybody or only for those who want it, with a switch on each client's own page. Clients install nothing. Ads inside YouTube stay.
+- Hide adult content for the clients you choose; Google, Bing and DuckDuckGo then search in safe mode.
+- Ready-made rules: close every connection to Iran, China or Russia, close harmful sites, prevent abuse reports.
+- Every list in one place, with one button that updates all of them and a switch to do it every night. Nobody is cut off, and a damaged list is refused.
+
+**Clients**
+- One place for each person: configs, quota and end date shared by all of them, devices, addresses and usage per day. An old device can be blocked.
+- See which config somebody uses right now, with live speed. Groups, sorting, and changes for many clients at once.
+- A page of their own behind the subscription link: traffic, end date, QR code and apps, in English or Persian. Clash and Mihomo get a ready profile.
+
+**Reach: filtering noticed early**
+- The panel sees when connections of one network open and then freeze, when somebody in Iran knocks on a REALITY inbound without a key, and when Iran's networks vanish from the world's routes. It says why it is worried, and can tell you by Telegram or e-mail.
+- Clients do nothing for it, and what it records stays on your servers for two weeks.
 
 **Security and staying hidden**
 - **Hidden by default:** a fresh install listens only on 127.0.0.1 and is opened through an SSH tunnel. `shabah access` switches to an HTTPS domain with a secret path (everything else gets a 404) or to public access.
-- **Passkeys:** sign in with fingerprint or Face ID on HTTPS or localhost.
-- **Two-step verification (TOTP)** with 10 one-time backup codes.
-- **Login protection:** an IP is locked after repeated wrong passwords or codes; fake `X-Forwarded-For` headers can't get around it.
-- Random panel port, panel path and subscription port for every install; same-origin check on every change; wrong passwords are never logged.
+- Sign in with fingerprint or Face ID (passkeys), two-step verification with 10 backup codes, and an IP is locked after repeated wrong passwords.
+- Random panel port, panel path and subscription address for every install; wrong passwords are never logged.
 
-**Server network** (new)
-- A **Servers** page with a live map: entry servers in Iran on one side, exit and backup servers abroad on the other.
-- **Add a server** with a one-time code; approve it by comparing its fingerprint. Servers then report every 20 seconds over mutual TLS.
-- **Routes:** an entry server passes users on a port to an inbound on an exit server. The traffic stays protected end to end by Xray (REALITY/TLS); the entry only moves the bytes. Routes keep running from the last known setup even when the main panel is unreachable.
-- **One version everywhere (1.8.0):** change the Xray version on the main panel and every connected server follows, one at a time: backup, then exit, then entry, the main panel last. Downloads are checked against their SHA-256 sums, a server that can't start the new version goes back to the old one, and the rollout stops there until you decide.
-- **Panel updates follow the main panel (1.8.0):** when the main panel gets a new Shabah version, it hands the same version to the other servers over the same mutual TLS link, so a server in Iran doesn't need to reach GitHub. It can be turned off on the Servers page. Servers older than 1.8.0 need one last manual update first.
-- **Private tunnels (1.5.0):** a route can run inside a keyed GRE tunnel between the entry and the exit. The exit inbound listens only on its tunnel address, so the exit server opens no new public port. Shabah creates and removes only the interfaces it made itself (`shbN`), never touches tunnels from other tools, refuses a GRE key another tunnel to the same peer already uses, and stops new flows if the tunnel stops answering instead of falling back to a public path. Older routes keep working as "direct". `shabah setting -clusterListen <ip>` limits the server-network port to private addresses.
-- **Smart tunnels (1.20.0):** besides GRE a private route can run over REALITY, QUIC with scrambled packets, mKCP that looks like a call, or inside ping. The entry checks all of them and changes over within seconds when one is blocked. The exit dials the entry, so it still opens no new public port. One switch on the Servers page turns the automatic choice off.
-- **Backup server (1.20.0):** one server abroad can hold a live copy of the main one: same configs, clients, keys and subscription links, with one shared quota. It works along with the main server or sleeps until that one is lost, and can take its place for good.
-
-**Install and run**
+**Look, install and run**
+- Black and white, dark or light, made for a desktop and a phone, in English and Persian (right to left).
 - Runs next to 3x-ui or another x-ui without touching it (own service, folders and ports).
 - Updates are checked before they replace anything, and roll back by themselves if the new version doesn't start.
 - A smart firewall (`shabah firewall`) that never resets ufw and won't block servers that run tunnels or Docker.
+
+All changes, version by version: [CHANGELOG](./CHANGELOG.md).
 
 <p align="center">
   <img src="./media/preview-dashboard.jpg" alt="Overview" width="49%">
@@ -59,6 +76,10 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 | Multi-Protocol                         | :heavy_check_mark: |
 | English and Persian (RTL)              | :heavy_check_mark: |
 | Multi-server network with routes       | :heavy_check_mark: |
+| Smart tunnels (five methods)           | :heavy_check_mark: |
+| Live or sleeping backup server         | :heavy_check_mark: |
+| Ad blocking and adult filter           | :heavy_check_mark: |
+| Early warning of filtering             | :heavy_check_mark: |
 | Passkeys                               | :heavy_check_mark: |
 | Hidden panel (SSH tunnel / domain)     | :heavy_check_mark: |
 | Multi-Client/Inbound                   | :heavy_check_mark: |
@@ -559,27 +580,48 @@ shabah setting -resetTwoFactor
 
 ## فارسی
 
-**شبح** یک پنل رایگان Xray برای کسانی است که سرور خودشان را دارند: یک پنل برای ساختن کاربر، دادن لینک سابسکریپشن و دور نگه داشتن سرورها از دید. بر پایه‌ی [alireza0/x-ui](https://github.com/alireza0/x-ui) ساخته شده و همه‌ی امکانات آن را دارد. بدون تبلیغ، فقط برای لینوکس، با زبان فارسی و انگلیسی.
+**Shabah** یک پنل رایگان Xray برای کسانی است که سرور خودشان را دارند: یک پنل برای ساختن کاربر، دادن لینک سابسکریپشن و دور نگه داشتن سرورها از دید. بر پایه‌ی [alireza0/x-ui](https://github.com/alireza0/x-ui) ساخته شده و همه‌ی امکانات آن را دارد. بدون تبلیغ، فقط برای لینوکس، با زبان فارسی و انگلیسی.
 
-**ظاهر**
-- طراحی تازه، آرام و کاری (نسخه‌ی ۱٫۸)، تیره و روشن، برای کامپیوتر و گوشی
-- نمای کلی، مسیر واقعی ترافیک را نشان می‌دهد: ورودی، کیفیت زنده‌ی تانل، خروجی و بک‌آپ
-- **هر کاربر همین الان روی کدام کانفیگ است:** کانفیگ در حال استفاده روشن می‌شود
-- فارسی کامل و راست‌به‌چپ با فونت وزیرمتن
+**تانل هوشمند** (نسخه‌ی ۱٫۲۰)
+- تانل بین سرور ایران و سرور خارج پنج روش دارد: GRE، شبیه باز کردن یک سایت واقعی (REALITY)، QUIC درهم، شبیه تماس اینترنتی، و داخل پینگ
+- سرور ایران همه را چک می‌کند و اگر یکی بسته شود، ظرف چند ثانیه خودش می‌رود روی بعدی. یک دکمه دارد که خاموشش کنید و روش را خودتان انتخاب کنید
+- سرور خارج هیچ پورت عمومی تازه‌ای باز نمی‌کند. کلیدها و پورت‌ها برای هر دو سروری فرق دارد
+
+**سرور پشتیبان** (نسخه‌ی ۱٫۲۰)
+- یک سرور خارج، کپی زنده‌ی سرور اصلی است: همان کانفیگ‌ها، کاربرها، کلیدها، قانون‌ها و لینک‌ها، با یک حجم مشترک
+- «همیشه فعال» همراه سرور اصلی کار می‌کند. «خواب» به کسی سرویس نمی‌دهد تا سرور اصلی بمیرد یا آی‌پی‌اش در ایران بسته شود، بعد خودش بیدار می‌شود
+- کاربری که از سرور ایران رد می‌شود لازم نیست کاری بکند. بقیه باید برنامه‌ای داشته باشند که بهترین سرور را خودش انتخاب کند
+- اگر سرور اصلی برای همیشه از دست برود، پشتیبان می‌تواند خودش یک پنل کامل شود
+
+**شبکه‌ی سرورها**
+- اضافه کردن سرور با کد یک‌بارمصرف و تأیید با اثر انگشت سرور
+- مسیرها کاربر را از سرور ایران به سرور خارج می‌رسانند. اگر پنل اصلی در دسترس نباشد، با آخرین تنظیمات کار می‌کنند
+- پنل سرورهای زیرمجموعه فقط یک صفحه است. سرور ایران نه کانفیگ نگه می‌دارد نه هسته‌ای برای کاربرها اجرا می‌کند
+- نسخه‌ی Xray را روی پنل اصلی عوض کنید، بقیه یکی‌یکی همان را می‌گیرند. اگر سروری بالا نیاید، به قبلی برمی‌گردد
+- بعد از آپدیت پنل اصلی، می‌پرسد بقیه هم آپدیت شوند یا نه. نسخه را از خود پنل اصلی می‌گیرند و سرور ایران به گیت‌هاب نیازی ندارد
+
+**تبلیغ، کودک و فهرست‌ها**
+- بستن تبلیغ روی سرور، برای همه یا فقط هر کس که بخواهد. کاربر چیزی نصب نمی‌کند. تبلیغ‌های داخل یوتیوب می‌مانند
+- بستن سایت‌های بزرگسال برای کاربرهایی که انتخاب می‌کنید
+- قانون‌های آماده: بستن همه‌ی اتصال‌ها به ایران، چین یا روسیه، و بستن سایت‌های خطرناک
+- همه‌ی فهرست‌ها یک‌جا، با یک دکمه برای به‌روز کردن همه، بدون قطع شدن کسی
+
+**کاربرها**
+- هر نفر یک‌جا: کانفیگ‌ها، حجم و تاریخ مشترک، دستگاه‌ها، آی‌پی‌ها و مصرف هر روز. دستگاه قدیمی را می‌شود بست
+- هر کاربر همین الان روی کدام کانفیگ است، با سرعت زنده. گروه‌بندی، مرتب کردن و تغییر چند کاربر با هم
+- هر کاربر با لینک سابسکریپشن خودش یک صفحه دارد: حجم، تاریخ، QR و برنامه‌ها
+
+**نبض شبکه: زود فهمیدن فیلترینگ**
+- پنل می‌بیند که اتصال‌های یک اپراتور باز می‌شوند ولی یخ می‌زنند، کسی از داخل ایران در می‌زند، یا شبکه‌های ایران از نقشه‌ی اینترنت جهان ناپدید می‌شوند، و می‌گوید چرا نگران است
+- کاربرها هیچ کاری نمی‌کنند و همه‌چیز روی سرور خودتان می‌ماند
 
 **امنیت و مخفی ماندن**
 - پنل از اول مخفی نصب می‌شود (فقط از طریق تانل SSH). با `shabah access` می‌شود دامنه‌ی HTTPS با مسیر مخفی یا حالت عمومی را انتخاب کرد
-- ورود با اثر انگشت یا Face ID (Passkey)، ورود دومرحله‌ای با ۱۰ کد پشتیبان، و قفل شدن IP بعد از چند تلاش اشتباه
-- پورت پنل، مسیر پنل و پورت سابسکریپشن برای هر نصب تصادفی است
+- ورود با اثر انگشت یا Face ID، ورود دومرحله‌ای با ۱۰ کد پشتیبان، و قفل شدن IP بعد از چند تلاش اشتباه
+- پورت پنل، مسیر پنل و آدرس سابسکریپشن برای هر نصب تصادفی است
 
-**شبکه‌ی سرورها** (جدید)
-- صفحه‌ی «سرورها» با نقشه: سرورهای ورودی ایران یک طرف، خروجی‌ها و بک‌آپ‌ها طرف دیگر
-- اضافه کردن سرور با کد یک‌بارمصرف و تأیید با اثر انگشت سرور
-- **یک نسخه روی همه‌ی سرورها (۱٫۸):** نسخه‌ی Xray را روی پنل مادر عوض کنید، بقیه یکی‌یکی همان نسخه را می‌گیرند. اگر سروری با نسخه‌ی تازه بالا نیاید، به قبلی برمی‌گردد و کار همان‌جا می‌ایستد
-- **آپدیت خودکار بقیه‌ی پنل‌ها (۱٫۸):** وقتی پنل مادر آپدیت شود، همان نسخه را از طریق اتصال خودشان به بقیه می‌دهد. سرورهای قدیمی‌تر از ۱٫۸ یک بار باید دستی آپدیت شوند
-- **مسیرها:** سرور ورودی، کاربرها را روی یک پورت به اینباند سرور خروجی می‌رساند. ترافیک با خود Xray رمز شده و سرور ورودی فقط بایت‌ها را رد می‌کند. اگر پنل اصلی در دسترس نباشد، مسیرها با آخرین تنظیمات کار می‌کنند
-
-**نصب و اجرا**
+**ظاهر، نصب و اجرا**
+- سیاه و سفید، تیره و روشن، برای کامپیوتر و گوشی، فارسی کامل و راست‌به‌چپ
 - کنار 3x-ui یا x-ui دیگر نصب می‌شود و به آن‌ها دست نمی‌زند
 - آپدیت قبل از جایگزینی چک می‌شود و اگر بالا نیاید خودکار به نسخه‌ی قبلی برمی‌گردد
 - فایروال هوشمند (`shabah firewall`) که ufw را ریست نمی‌کند
@@ -606,9 +648,10 @@ shabah setting -resetTwoFactor
 
 1. On the main panel open **Servers → Add server**, pick the role (entry, exit or backup) and a name.
 2. Run the shown command on the new server and paste the code when it asks (`shabah node join` if Shabah is already installed there).
-3. Compare the fingerprint on that server with the yellow card in the panel and approve it.
+3. Compare the fingerprint on that server with the one in the panel and approve it.
 4. Under **Routes → Add route** choose the entry server and a port, then the exit server and the port of its inbound.
-5. In that inbound, add the entry server's address under **External Proxy**, so users' links and subscriptions point to the entry server.
+5. The route shows a tunnel address. Set it as the **Listen IP** of that inbound; links and subscriptions then get the address of the entry server by themselves. For a route of the type *Direct*, add the entry server under **External Proxy** in the inbound.
+6. For a backup, tap a server abroad on the same page and choose **Always on** or **Asleep**.
 
 The entry server only passes the bytes on: users, traffic limits and the inbound stay on the exit server. Make sure the route port is open on the entry server's firewall or provider panel.
 

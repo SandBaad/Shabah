@@ -7,7 +7,7 @@
     <div class="sb-login">
         <main class="sb-login-form">
             <div class="sb-login-mid"><div class="sb-login-in">
-                <div class="sb-login-mark" :class="{ 'is-shut': shut, 'is-no': no }">{{ template "ghost" }}{{ template "word" }}</div>
+                <div class="sb-login-mark" :class="{ 'is-no': no }">{{ template "ghost" }}{{ template "word" }}</div>
                 <template v-if="step === 'password'">
                     <h1 class="sb-hear">{{ i18n "login" }}</h1>
                     <template v-if="pkFirst">
@@ -18,7 +18,7 @@
                         <label class="sb-field">{{ i18n "username" }}
                             <a-input v-model.trim="user.username" autocomplete="username" @keydown.enter.native="login" autofocus :disabled="lockLeft > 0"></a-input>
                         </label>
-                        <label class="sb-field" @focusin="shut = true" @focusout="shut = false">{{ i18n "password" }}
+                        <label class="sb-field">{{ i18n "password" }}
                             <password-input v-model.trim="user.password" autocomplete="current-password" @keydown.enter.native="login"></password-input>
                         </label>
                     </template>
@@ -94,7 +94,6 @@
             pk: { usable: false, registered: false, style: 'passkey-first' },
             pkBusy: false,
             showPwd: false,
-            shut: false,
             no: false,
         },
         created() {
@@ -138,7 +137,6 @@
                     this.step = 'code';
                     this.otp = ['', '', '', '', '', ''];
                     this.backupCode = '';
-                    this.shut = false;
                     this.$nextTick(() => this.focusCode(first));
                 }
                 if (!obj.twoFactorRequired || body.twoFactorCode) {

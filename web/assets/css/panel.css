@@ -81,7 +81,6 @@ body, #app, .ant-modal, .ant-dropdown, .ant-popover, .ant-tooltip, .ant-message 
 #tm-topbar.sb-top { position: sticky; top: 0; z-index: 20; padding: 0 28px; background: var(--sb-bg); border-bottom: 1px solid var(--sb-line); display: flex; align-items: center; gap: 0 36px; min-height: 55px; }
 #app .sb-brand { display: flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 600; color: var(--sb-text); flex: none; }
 .sb-ghost { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 4.8; stroke-linecap: round; stroke-linejoin: round; }
-.sb-ghost .lids { fill: currentColor; stroke: none; }
 .sb-word { display: block; flex: none; height: 14px; width: auto; aspect-ratio: 550.4 / 75; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .sb-nav { display: flex; gap: 26px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .sb-nav::-webkit-scrollbar { display: none; }
@@ -339,8 +338,6 @@ html .ant-radio-group .ant-radio-button-wrapper-checked.ant-radio-button-wrapper
 .sb-login-mark { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-bottom: 24px; }
 .sb-login-mark .sb-ghost { width: 78px; height: auto; stroke-width: 4; }
 .sb-login-mark .sb-word { width: 128px; height: auto; }
-.sb-login-mark .lids { transform-box: fill-box; transform-origin: 50% 60%; transition: transform .28s cubic-bezier(.6, 0, .2, 1); }
-.sb-login-mark.is-shut .lids { transform: scaleY(.12); }
 .sb-login-mark.is-no .sb-ghost { animation: login-no .42s; }
 @keyframes login-no { 20% { transform: translateX(-10px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-4px); } }
 .sb-login-in .sb-state-t { align-items: center; text-align: center; }

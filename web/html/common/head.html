@@ -33,7 +33,7 @@
         }
         #boot { position: fixed; inset: 0; z-index: -1; display: grid; place-items: center; }
         #boot svg { width: 40px; animation: boot 1.2s ease-in-out infinite alternate; }
-        #boot svg { fill: none; stroke: #8e8e94; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } #boot g { fill: #8e8e94; stroke: none; }
+        #boot svg { fill: none; stroke: #8e8e94; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
         @keyframes boot { from { opacity: .35; } to { opacity: 1; } }
         html.dark { background: #2f3135; }
         @font-face {
@@ -51,11 +51,11 @@
         }
     </style>
     <title>{{ i18n .title}}{{ if ne .title "pages.login.title" }} · Shabah{{ end }}</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111113'/%3E%3Cg transform='translate(9.300 7.500) scale(.71)' fill='%23fff'%3E%3Cpath d='M53 47V28a21 21 0 0 0-42 0V62L20.5 54L30 62.5L39.5 54L46 60' fill='none' stroke='%23fff' stroke-width='5.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cellipse cx='24.5' cy='30' rx='4' ry='6.800' transform='rotate(-24 24.5 30)'/%3E%3Cellipse cx='39.5' cy='30' rx='4' ry='6.800' transform='rotate(24 39.5 30)'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111113'/%3E%3Cg transform='translate(9.300 7.500) scale(.71)'%3E%3Cpath d='M53 47V28a21 21 0 0 0-42 0V62L20.5 54L30 62.5L39.5 54L46 60' fill='none' stroke='%23fff' stroke-width='5.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
     <meta name="theme-color" content="#2f3135">
 </head>
 <div id="message"></div>
-<div id="boot" aria-hidden="true"><svg viewBox="8 4 48 62"><path d="M53 47V28a21 21 0 0 0-42 0V62L20.5 54L30 62.5L39.5 54L46 60"/><g><ellipse cx="24.5" cy="30" rx="3.6" ry="6.5" transform="rotate(-24 24.5 30)"/><ellipse cx="39.5" cy="30" rx="3.6" ry="6.5" transform="rotate(24 39.5 30)"/></g></svg></div>
+<div id="boot" aria-hidden="true"><svg viewBox="8 4 48 62"><path d="M53 47V28a21 21 0 0 0-42 0V62L20.5 54L30 62.5L39.5 54L46 60"/></svg></div>
 <script>
     // popups are drawn outside the page element, so the theme sits on the root as well
     document.documentElement.classList.add(localStorage.getItem('dark-mode') !== 'false' ? 'dark' : 'light');

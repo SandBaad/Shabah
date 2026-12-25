@@ -3,6 +3,10 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.16.1
+
+- The ghost in the mark has no eyes any more: in the header, on the login page, in the browser tab and while a page loads.
+
 ## 1.16.0
 
 - A new mark: a ghost drawn with one open line, next to the name SHABAH. It is in the header, on the login page and in the browser tab.

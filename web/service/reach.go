@@ -63,10 +63,9 @@ type reachKey struct {
 
 type reachCell struct {
 	ok, long, frozen, mute int
-	ips, badIPs            map[string]bool
+	ips                    map[string]bool
+	badIPs                 map[string]int // and how many of their connections stopped
 	packs, kb              []int
-	known                  bool
-	names                  map[string]int
 }
 
 // reachNodeCell is one minute of one /24 (or /48), as servers tell each other.
@@ -92,9 +91,8 @@ type ReachReport struct {
 type reachWaiting struct {
 	node  int
 	cell  reachNodeCell
-	known bool
-	names map[string]int
-	bad   []string
+	ips   []string // only of connections to this server itself
+	bad   map[string]int
 	since time.Time
 }
 
@@ -164,6 +162,9 @@ type connTrack struct {
 	old     bool      // was there before us, its beginning is unknown
 	settled bool
 	last    connLook
+	// when it was last spoken of, and how far it had got then
+	toldAt time.Time
+	toldAs int
 }
 
 const (
@@ -172,6 +173,7 @@ const (
 	youngFor     = 2 * time.Minute // a connection that dies later was not filtered at its start
 	silentAfter  = 3 * time.Second // a client speaks at once
 	sampleEvery  = 4 * time.Second
+	againAfter   = 5 * time.Minute // apps keep one connection for hours; it still gets through
 )
 
 // connWatch follows every connection from its beginning to a verdict.
@@ -218,13 +220,18 @@ func (w *connWatch) look(now time.Time, all []connLook, tell func(connLook, verd
 			if !c.alive {
 				continue
 			}
-			t = &connTrack{first: now, old: !w.warm}
+			t = &connTrack{first: now, old: !w.warm, toldAt: now, toldAs: c.packets}
 			w.seen[c.id] = t
 		}
 		t.last = c
 		if t.settled || t.old {
+			if c.alive && c.backoff == 0 && now.Sub(t.toldAt) >= againAfter && c.packets-t.toldAs >= longAfter {
+				t.toldAt, t.toldAs = now, c.packets
+				tell(c, arrived)
+			}
 			continue
 		}
+		t.toldAt, t.toldAs = now, c.packets
 		age := now.Sub(t.first)
 		switch {
 		case c.packets >= arrivedAfter:
@@ -269,7 +276,7 @@ func (r *reachWatcher) count(now time.Time, c connLook, v verdict) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ip := c.from.Unmap().String()
-	names, known := r.known[ip]
+	_, known := r.known[ip]
 	if v == mute && !known && r.good[ip] == 0 {
 		return // opened and silent: that is also what port scanners do
 	}
@@ -288,11 +295,10 @@ func (r *reachWatcher) count(now time.Time, c connLook, v verdict) {
 		if len(r.cells) > 20000 {
 			return
 		}
-		x = &reachCell{ips: map[string]bool{}, badIPs: map[string]bool{}, names: map[string]int{}}
+		x = &reachCell{ips: map[string]bool{}, badIPs: map[string]int{}}
 		r.cells[k] = x
 	}
 	x.ips[ip] = true
-	x.known = x.known || known
 	if v == arrived {
 		x.ok++
 		if c.packets >= longAfter {
@@ -300,10 +306,7 @@ func (r *reachWatcher) count(now time.Time, c connLook, v verdict) {
 		}
 		return
 	}
-	x.badIPs[ip] = true
-	if len(names) == 1 { // a shared address would accuse somebody else
-		x.names[names[0]]++
-	}
+	x.badIPs[ip]++
 	if v == mute {
 		x.mute++
 		return
@@ -332,7 +335,7 @@ func (r *reachWatcher) close(now time.Time) {
 		x := r.cells[k]
 		delete(r.cells, k)
 		c := reachNodeCell{At: k.at, Prefix: k.pfx, OK: x.ok, Long: x.long, Frozen: x.frozen, Mute: x.mute, People: len(x.ips), Bad: len(x.badIPs), Packs: x.packs, KB: x.kb}
-		r.waiting = append(r.waiting, reachWaiting{cell: c, known: x.known, names: x.names, bad: slices.Collect(maps.Keys(x.badIPs)), since: now})
+		r.waiting = append(r.waiting, reachWaiting{cell: c, ips: slices.Collect(maps.Keys(x.ips)), bad: x.badIPs, since: now})
 		if r.wanted {
 			r.outbox = append(r.outbox, c)
 		}
@@ -400,9 +403,9 @@ func (r *reachWatcher) fromNode(node int, rep *ReachReport) {
 		if _, err := netip.ParseAddr(c.Prefix); err != nil {
 			continue
 		}
-		w := reachWaiting{node: node, cell: c, since: now}
+		w := reachWaiting{node: node, cell: c, bad: map[string]int{}, since: now}
 		for n := range min(c.Bad, 50) {
-			w.bad = append(w.bad, c.Prefix+"#"+strconv.Itoa(n))
+			w.bad[c.Prefix+"#"+strconv.Itoa(n)] = 1
 		}
 		r.waiting = append(r.waiting, w)
 		newest = max(newest, c.At)
@@ -463,7 +466,7 @@ func netOfPrefix(ctx context.Context, pfx string) (netInfo, bool) {
 // learn refreshes who is known here: the addresses clients use and the
 // countries our servers stand in.
 func (r *reachWatcher) learn(ctx context.Context, now time.Time) {
-	if now.Sub(r.knownAt) < time.Minute {
+	if now.Sub(r.knownAt) < 30*time.Second {
 		return
 	}
 	db := database.GetDB()
@@ -559,12 +562,18 @@ func (r *reachWatcher) file(ctx context.Context, now time.Time) {
 			}
 			continue
 		}
-		if w.node == 0 && w.known {
+		known := slices.ContainsFunc(w.ips, func(ip string) bool { return len(r.known[ip]) > 0 })
+		if known {
 			r.usual[n.asn] = true
 		}
 		// neither a client nor from where clients are: somebody passing by. A
 		// server that only passes traffic on does not know the clients.
-		if !w.known && !r.usual[n.asn] && !(w.node > 0 && n.country == "IR") {
+		if !known && !r.usual[n.asn] && !(w.node > 0 && n.country == "IR") {
+			// or a client on a new address: who it was is known only a while
+			// after the connection began
+			if w.node == 0 && now.Sub(w.since) < 5*time.Minute {
+				r.waiting = append(r.waiting, w)
+			}
 			continue
 		}
 		k := rowKey{w.cell.At, w.node, n.asn}
@@ -577,17 +586,17 @@ func (r *reachWatcher) file(ctx context.Context, now time.Time) {
 		packs[k], kbs[k] = append(packs[k], w.cell.Packs...), append(kbs[k], w.cell.KB...)
 		nets[n.asn] = n
 		lane := laneKey(w.node, n.asn)
-		for _, b := range w.bad {
+		for b, times := range w.bad {
 			if r.bad[lane] == nil {
 				r.bad[lane] = map[string]int64{}
 			}
 			r.bad[lane][b] = w.cell.At
-		}
-		for name, c := range w.names {
-			if r.names[lane] == nil {
-				r.names[lane] = map[string]int{}
+			if names := r.known[b]; len(names) == 1 { // a shared address would accuse somebody else
+				if r.names[lane] == nil {
+					r.names[lane] = map[string]int{}
+				}
+				r.names[lane][names[0]] += times
 			}
-			r.names[lane][name] += c
 		}
 	}
 	r.mu.Unlock()
@@ -672,6 +681,9 @@ var (
 func HearStrangers() {
 	xray.OnStranger = func(addr, reason string) {
 		a, err := netip.ParseAddrPort(addr)
+		if err == nil && doorTest.heard(a.Port()) {
+			return
+		}
 		if err != nil || a.Addr().IsLoopback() {
 			return
 		}

@@ -1757,3 +1757,4 @@
 "rcNoReport" = "no report since {t}"
 "rcClients1" = "1 address"
 "rcOf1" = "of 1 network"
+"rcChecked" = "Checked by itself at {t}: the panel knocked without a key, and it was heard."

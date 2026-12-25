@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.15.1
+
+- Reach: a client who connects from an address the panel has not seen before is counted. Before, a single long connection from a new address was left out, so the line "Direct" could be missing.
+- Reach: apps that keep one connection open for hours keep counting.
+- Reach: fetching the subscription through another server no longer counts as a client's connection through that server.
+- Reach, At the door: once an hour the panel knocks on its own REALITY inbound without a key, and says whether it was heard. So "Nobody at the door" can be trusted.
+- Fixed: the Group field showed two frames, one inside the other.
+
 ## 1.15.0
 
 - New page, Reach: it notices filtering early and says why it thinks so. Nothing has to be set up, and clients do not have to do anything.

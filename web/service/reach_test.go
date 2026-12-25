@@ -199,6 +199,69 @@ func TestServersTellEachMinuteOnce(t *testing.T) {
 	}
 }
 
+// A client on an address that was never seen: the panel learns whose it is a
+// little after the connection began, and must not have forgotten it by then.
+func TestANewAddressIsNotForgotten(t *testing.T) {
+	r := reachForTest(t)
+	now := time.Now()
+	r.count(now.Add(-2*time.Minute), connLook{from: netip.MustParseAddr("5.116.9.9"), packets: 60}, arrived)
+	r.round(context.Background(), now)
+	if v := ReachView("en-US"); len(v.Nets) != 0 {
+		t.Fatal("whose is it?")
+	}
+	p := model.Person{Name: "sara", SubID: "sara"}
+	database.GetDB().Create(&p)
+	database.GetDB().Create(&model.PersonIP{PersonId: p.Id, IP: "5.116.9.9", LastSeen: now.Unix()})
+	r.round(context.Background(), now.Add(40*time.Second))
+	if v := ReachView("en-US"); len(v.Nets) != 1 || v.Nets[0].Lanes[0].Node != 0 || v.Nets[0].Lanes[0].OK != 1 {
+		t.Fatalf("%+v", v.Nets)
+	}
+	// nobody ever claims this one
+	r.count(now.Add(-2*time.Minute), connLook{from: netip.MustParseAddr("9.9.9.9"), packets: 60}, arrived)
+	r.round(context.Background(), now)
+	r.round(context.Background(), now.Add(6*time.Minute))
+	if len(r.waiting) != 0 {
+		t.Fatal("waits for ever")
+	}
+}
+
+func TestLongConnectionsKeepCounting(t *testing.T) {
+	w, n, now := &connWatch{told: true}, 0, time.Now()
+	for i := range 200 { // over thirteen minutes, there before the watching began
+		w.look(now.Add(time.Duration(i)*sampleEvery), []connLook{{id: 1, alive: true, received: 9, packets: 100 + 10*i}}, func(_ connLook, v verdict) {
+			if v == arrived {
+				n++
+			}
+		})
+	}
+	if n != 2 {
+		t.Fatal(n)
+	}
+	for i := 200; i < 400; i++ { // idle
+		w.look(now.Add(time.Duration(i)*sampleEvery), []connLook{{id: 1, alive: true, received: 9, packets: 2090}}, func(connLook, verdict) { n++ })
+	}
+	if n > 3 {
+		t.Fatal("an idle connection says nothing")
+	}
+}
+
+func TestOnlyRoutesToInboundsCount(t *testing.T) {
+	newTestDB(t)
+	db := database.GetDB()
+	db.Create(&model.Inbound{Port: 443, Enable: true, Tag: "a"})
+	db.Create(&model.Node{Id: 3, Name: "n", Status: "active"})
+	for i, port := range []int{443, 2096} {
+		db.Create(&model.Relay{EntryNode: 3, ListenPort: 1000 + i, TargetHost: "", TargetPort: port, Mode: "direct", Enable: true})
+	}
+	if err := (&ClusterService{}).SetHost("198.51.100.7"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := (&RelayService{}).SpecsFor(3)
+	if err != nil || len(l) != 2 || l[0].Aux || !l[1].Aux {
+		t.Fatalf("%+v %v", l, err)
+	}
+}
+
 func TestOnlyRealStrangersAlarm(t *testing.T) {
 	now := time.Now()
 	nets := map[string]model.ReachNet{"1": {Country: "IR"}, "2": {Country: "IR"}, "3": {Country: "US"}}

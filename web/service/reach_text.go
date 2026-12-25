@@ -26,6 +26,7 @@ var reachWords = map[string][2][2]string{
 	"doorAway": {{"Many strangers from abroad", "{n} addresses knew the name the server hides behind. Usually research scanners."}, {"غریبه‌های زیادی از خارج", "{n} آدرس اسم پشت سرور را می‌دانستند. معمولاً اسکنرهای تحقیقاتی‌اند."}},
 	"doorOK":   {{"Only the usual scanners at the door", "{n} addresses in 24 hours, none of them from Iran with the right name."}, {"فقط اسکنرهای معمولی در زده‌اند", "{n} آدرس در ۲۴ ساعت، هیچ‌کدام از ایران با اسم درست نبوده."}},
 	"doorNone": {{"Nobody at the door", "No connection without a valid key in 24 hours."}, {"کسی پشت در نیست", "در ۲۴ ساعت گذشته هیچ اتصالی بدون کلید درست نبوده."}},
+	"doorDeaf": {{"Knocks are not heard", "The panel knocked itself, but Xray did not report it. Restart Xray, and it tries again."}, {"صدای در شنیده نمی‌شود", "پنل خودش در زد ولی Xray خبر نداد. Xray را یک بار ری‌استارت کنید تا دوباره امتحان شود."}},
 	"doorOff":  {{"Nobody watches the door", "This works with REALITY inbounds, when Xray writes its log for the panel."}, {"کسی پشت در را نمی‌پاید", "این بخش با اینباند REALITY کار می‌کند، وقتی لاگ Xray در اختیار پنل باشد."}},
 
 	"v6Gone":     {{"Iran's IPv6 routes are disappearing", "{n} of {m} address blocks are gone. In January 2026 this happened hours before the cut."}, {"مسیرهای IPv6 ایران دارند ناپدید می‌شوند", "{n} بلوک از {m} تا رفته. در دی ۱۴۰۴ این اتفاق چند ساعت قبل از قطعی افتاد."}},

@@ -204,7 +204,7 @@ func reachPorts() map[uint16]bool {
 	if (&XrayService{}).IsXrayRunning() {
 		ports = corePorts(p.GetConfig())
 	}
-	for _, l := range relays.Ports() {
+	for _, l := range relays.clientPorts() {
 		ports[uint16(l)] = true
 	}
 	return ports
@@ -294,6 +294,7 @@ func StartReach(ctx context.Context) {
 			} else {
 				wayOut.stop()
 			}
+			go doorTest.round(time.Now())
 			if LoadNodeIdentity() == nil && reach.minds() {
 				go worldOnce(c, cancel)
 				continue
@@ -565,6 +566,8 @@ type ReachSense struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
 	Since int64  `json:"since"`
+	// at the door: when the panel last knocked itself, and was heard
+	Checked int64 `json:"checked,omitempty"`
 }
 
 type ReachLane struct {
@@ -685,8 +688,11 @@ func ReachView(lang string) *ReachNow {
 	if seen == 0 {
 		quiet["conns"] = "connsNone"
 	}
+	doorAt, doorWell := doorTest.state()
 	if !hearsStrangers() {
 		quiet["door"] = "doorOff"
+	} else if !doorAt.IsZero() && !doorWell {
+		quiet["door"] = "doorDeaf"
 	}
 	if answered.IsZero() || now.Sub(answered) > time.Hour {
 		quiet["routes"] = "routesNone"
@@ -737,6 +743,9 @@ func ReachView(lang string) *ReachNow {
 				f, s.Level, s.Since = x, x.Level, x.Since
 				break
 			}
+		}
+		if id == "door" && doorWell && s.Level > LevelNone {
+			s.Checked = doorAt.Unix()
 		}
 		s.Title, s.Text = reachText(lang, f, nets)
 		v.Senses = append(v.Senses, s)

@@ -223,6 +223,10 @@ html.is-rtl .sb-wires { transform: scaleX(-1); }
 .ant-input:focus, .ant-input-number-focused, .ant-select-open .ant-select-selection, .ant-select-focused .ant-select-selection { border-color: var(--sb-accent) !important; box-shadow: 0 0 0 1px var(--sb-accent) !important; }
 .ant-input::placeholder { color: var(--sb-mute) !important; opacity: 1; }
 .ant-input:not(textarea):not(.ant-input-sm), .ant-input-number:not(.ant-input-number-sm), .ant-select:not(.ant-select-sm) .ant-select-selection--single { height: 40px; }
+/* a field with suggestions is a select around an input: one frame, not two */
+.ant-select-auto-complete .ant-select-selection .ant-input, .dark .ant-select-auto-complete .ant-select-selection .ant-input { height: 38px !important; margin: 0; padding: 0 11px; border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important; line-height: 1.5; }
+.ant-select-auto-complete .ant-select-selection .ant-select-selection__rendered { margin: 0 !important; line-height: 38px; }
+.ant-select-auto-complete .ant-select-search--inline { float: none; }
 .ant-input-number:not(.ant-input-number-sm) .ant-input-number-input { height: 38px; background: transparent !important; color: inherit !important; }
 .ant-select:not(.ant-select-sm) .ant-select-selection--single .ant-select-selection__rendered { line-height: 38px; }
 .ant-select-selection--multiple { min-height: 40px; padding: 4px 4px 1px !important; }

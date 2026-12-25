@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +41,9 @@ type RelaySpec struct {
 	Pair   int    `json:"pair,omitempty"`
 	Local  string `json:"local,omitempty"`
 	Device string `json:"device,omitempty"`
+	// leads to something else than an inbound, such as the subscription: its
+	// connections say nothing about how clients' configs do
+	Aux bool `json:"aux,omitempty"`
 }
 
 // RelayStatus is reported back by the server that runs the relay.
@@ -265,8 +269,13 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 	if err := database.GetDB().Where("entry_node = ? AND enable = ?", node, true).Order("id").Find(&rs).Error; err != nil {
 		return nil, err
 	}
+	var ports []int
+	if err := database.GetDB().Model(&model.Inbound{}).Where("enable = ?", true).Pluck("port", &ports).Error; err != nil {
+		return nil, err
+	}
 	out := []RelaySpec{}
 	for _, r := range rs {
+		aux := r.ExitNode == 0 && r.TargetHost == "" && !slices.Contains(ports, r.TargetPort)
 		if r.Mode != "direct" {
 			// private: only through the pair's tunnel; never the exit's public address
 			var p model.TunnelPair
@@ -290,7 +299,7 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 				continue
 			}
 			out = append(out, RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(xa, strconv.Itoa(r.TargetPort)),
-				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id)})
+				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id), Aux: aux})
 			continue
 		}
 		host, err := s.exitAddress(r)
@@ -300,7 +309,7 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 		if host == "" {
 			continue // not publishable yet; shown as such on the servers page
 		}
-		out = append(out, RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(host, strconv.Itoa(r.TargetPort))})
+		out = append(out, RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(host, strconv.Itoa(r.TargetPort)), Aux: aux})
 	}
 	return out, nil
 }
@@ -433,6 +442,19 @@ func (m *relayManager) Ports() []int {
 		}
 	}
 	sort.Ints(out)
+	return out
+}
+
+// clientPorts are those of them that lead to inbounds.
+func (m *relayManager) clientPorts() []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []int{}
+	for _, r := range m.runs {
+		if sp, ok := r.target.Load().(RelaySpec); ok && !sp.Aux && r.listening.Load() {
+			out = append(out, r.listen)
+		}
+	}
 	return out
 }
 

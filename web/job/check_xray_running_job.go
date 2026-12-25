@@ -14,7 +14,7 @@ func NewCheckXrayRunningJob() *CheckXrayRunningJob {
 
 func (j *CheckXrayRunningJob) Run() {
 	service.LookSlim()
-	if j.xrayService.IsXrayRunning() || service.Slim() {
+	if j.xrayService.IsXrayRunning() || service.Slim() || service.MirrorAsleep() {
 		j.checkTime = 0
 		return
 	}

@@ -130,6 +130,15 @@ func OnlineNow() []xray.OnlineUserInfo {
 	if l == nil {
 		l = []xray.OnlineUserInfo{}
 	}
+	here := map[string]bool{}
+	for _, u := range l {
+		here[u.Email] = true
+	}
+	for _, email := range mirrorOnline.get() { // on the backup
+		if !here[email] {
+			l = append(l, xray.OnlineUserInfo{Email: email, IPs: map[string]int64{}})
+		}
+	}
 	sort.Slice(l, func(i, j int) bool { return l[i].Email < l[j].Email })
 	return l
 }

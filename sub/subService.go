@@ -67,6 +67,7 @@ func (s *SubService) getSubs(subId string) ([]string, string, error) {
 				inbound.StreamSettings = streamSettings
 			}
 		}
+		withBackup(inbound, s.address)
 		for _, client := range clients {
 			if client.Enable && client.SubID == subId {
 				// MASQUE has no share link format; it only reaches JSON subscriptions.

@@ -1,18 +1,31 @@
 {{define "commonSider"}}
 {{- $uri := .request_uri }}{{ $b := .base_path }}{{ $v := .pages_ver }}
 {{ template "icons" }}
+{{ if .slim }}
+<header id="tm-topbar" class="sb-top is-one">
+    <a class="sb-brand" aria-label="Shabah" href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ template "ghost" }}{{ template "word" }}</a>
+    <span class="sb-what" id="sb-what">{{ i18n "sb.svEntryBar" }}</span>
+    <nav class="sb-one" aria-label='{{ i18n "sb.mainMenu" }}'>
+        <a class="is-logs" href="{{ $b }}xui/#logs" aria-label='{{ i18n "pages.index.logs" }}' onclick="if (document.querySelector('.sv')) { event.preventDefault(); window.dispatchEvent(new Event('open-logs')); }"><svg class="sb-ic"><use href="#i-log"/></svg><span>{{ i18n "pages.index.logs" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} aria-label='{{ i18n "menu.settings" }}' href="{{ $b }}xui/settings{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-set"/></svg><span>{{ i18n "menu.settings" }}</span></a>
+        <theme-switch></theme-switch>
+        <a href="{{ $b }}logout" aria-label='{{ i18n "menu.logout" }}'><svg class="sb-ic flip"><use href="#i-exit"/></svg><span>{{ i18n "menu.logout" }}</span></a>
+    </nav>
+</header>
+<update-bar></update-bar>
+{{ else }}
 <header id="tm-topbar" class="sb-top">
     <a class="sb-brand" aria-label="Shabah" href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ template "ghost" }}{{ template "word" }}</a>
     <nav class="sb-nav" aria-label='{{ i18n "sb.mainMenu" }}'>
         <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.dashboard" }}</a>
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.clientsTitle" }}</a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.inbounds" }}</a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.outbounds" }}</a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.routing" }}</a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.xray" }}</a>{{ end }}
+        <a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.clientsTitle" }}</a>
+        <a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.inbounds" }}</a>
+        <a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.outbounds" }}</a>
+        <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.routing" }}</a>
+        <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.xray" }}</a>
         <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.nodes" }}</a>
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.reach" }}</a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.apiDocs" }}</a>{{ end }}
+        <a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.reach" }}</a>
+        <a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.apiDocs" }}</a>
         <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.settings" }}</a>
     </nav>
     <div class="sb-acts">
@@ -23,23 +36,23 @@
 <update-bar></update-bar>
 <nav class="sb-tabs" aria-label='{{ i18n "sb.mainMenu" }}'>
     <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-home"/></svg><span>{{ i18n "menu.dashboard" }}</span></a>
-    {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-users"/></svg><span>{{ i18n "sb.clientsTitle" }}</span></a>{{ end }}
-    {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-in"/></svg><span>{{ i18n "menu.inbounds" }}</span></a>{{ end }}
+    <a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-users"/></svg><span>{{ i18n "sb.clientsTitle" }}</span></a>
+    <a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-in"/></svg><span>{{ i18n "menu.inbounds" }}</span></a>
     <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-nodes"/></svg><span>{{ i18n "menu.nodes" }}</span></a>
-{{ if .slim }}    <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-set"/></svg><span>{{ i18n "menu.settings" }}</span></a>
-{{ else }}    <button type="button" class="{{ if or (eq $uri (print $b "xui/reach")) (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/outbounds")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/settings")) }}is-active{{ end }}"
+    <button type="button" class="{{ if or (eq $uri (print $b "xui/reach")) (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/outbounds")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/settings")) }}is-active{{ end }}"
             @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'"><svg class="sb-ic"><use href="#i-dots"/></svg><span>{{ i18n "menu.more" }}</span></button>
-{{ end }}</nav>
+</nav>
 <a-drawer id="sider-drawer" placement="bottom" height="auto" :closable="false" @close="siderDrawer.close()" :visible="siderDrawer.visible" :wrap-style="{ padding: 0 }">
     <nav class="sb-more">
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-pulse"/></svg><span>{{ i18n "sb.reach" }}</span></a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-route"/></svg><span>{{ i18n "menu.routing" }}</span></a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-out"/></svg><span>{{ i18n "menu.outbounds" }}</span></a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-xray"/></svg><span>{{ i18n "menu.xray" }}</span></a>{{ end }}
-        {{ if not $.slim }}<a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-api"/></svg><span>{{ i18n "menu.apiDocs" }}</span></a>{{ end }}
+        <a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-pulse"/></svg><span>{{ i18n "sb.reach" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-route"/></svg><span>{{ i18n "menu.routing" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-out"/></svg><span>{{ i18n "menu.outbounds" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-xray"/></svg><span>{{ i18n "menu.xray" }}</span></a>
+        <a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-api"/></svg><span>{{ i18n "menu.apiDocs" }}</span></a>
         <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-set"/></svg><span>{{ i18n "menu.settings" }}</span></a>
     </nav>
 </a-drawer>
+{{ end }}
 <script>
     const siderDrawer = {
         visible: false,
@@ -47,6 +60,9 @@
         close() { this.visible = false; },
         change() { this.visible = !this.visible; },
     };
+    // the bar of a server with one page says what kind of server it is
+    const sbWhat = t => { const e = document.getElementById('sb-what'); if (t) sessionStorage.setItem('sb-what', t); else t = sessionStorage.getItem('sb-what'); if (e && t) e.textContent = t; };
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => sbWhat(''), 0));
     // keep the current page visible in the menu when it scrolls
     document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
         const a = document.querySelector('.sb-nav .is-active');

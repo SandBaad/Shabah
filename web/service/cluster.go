@@ -913,6 +913,9 @@ type ClusterView struct {
 	Member *NodeMember `json:"member,omitempty"`
 	Join   JoinState   `json:"join"`
 	Now    int64       `json:"now"`
+	Smart  bool        `json:"smart"`
+	// set when this panel is the backup of its main panel
+	Mirror *MirrorReport `json:"mirror,omitempty"`
 }
 
 type NodeMember struct {
@@ -935,6 +938,7 @@ type TunnelView struct {
 	ExitNode  int    `json:"exitNode"`
 	EntryIP   string `json:"entryIp"`
 	ExitIP    string `json:"exitIp"`
+	Fixed     string `json:"fixed"` // the way picked by hand, empty: GRE
 }
 
 func (s *ClusterService) View() (*ClusterView, error) {
@@ -947,7 +951,13 @@ func (s *ClusterService) View() (*ClusterView, error) {
 	if err != nil {
 		return nil, err
 	}
+	var backup *MirrorReport
+	if MirrorOn() {
+		backup = mirrorAgent.report()
+	}
 	return &ClusterView{
+		Smart:       SmartTunnels(),
+		Mirror:      backup,
 		Enabled:     s.Enabled(),
 		Port:        s.Port(),
 		Host:        s.Host(),
@@ -1004,7 +1014,7 @@ func tunnelViews() []TunnelView {
 		if err != nil {
 			continue
 		}
-		out = append(out, TunnelView{Id: p.Id, EntryNode: p.EntryNode, ExitNode: p.ExitNode, EntryIP: e, ExitIP: x})
+		out = append(out, TunnelView{Id: p.Id, EntryNode: p.EntryNode, ExitNode: p.ExitNode, EntryIP: e, ExitIP: x, Fixed: p.Fixed})
 	}
 	return out
 }

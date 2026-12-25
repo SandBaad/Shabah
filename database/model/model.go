@@ -221,6 +221,11 @@ type Node struct {
 	LastSeen    int64  `json:"lastSeen"`
 	CreatedAt   int64  `json:"createdAt"`
 	Own         bool   `json:"own"` // an entry server that may have configs of its own
+	// a backup of this panel's own server: "live" serves its users all the
+	// time, "sleep" only while the main server is lost
+	Mirror     string `json:"mirror"`
+	MirrorWake bool   `json:"mirrorWake"` // woken by hand
+	MirrorSeq  int64  `json:"-"`          // the last usage report counted
 }
 
 // NodeInvite is a single-use join code (only its hash is stored).
@@ -262,6 +267,16 @@ type TunnelPair struct {
 	Key       uint32 `json:"key"`
 	MTU       int    `json:"mtu"`
 	CreatedAt int64  `json:"createdAt"`
+	Ways      string `json:"-"`     // keys and ports of the other ways to carry it, JSON
+	Fixed     string `json:"fixed"` // the way it uses while the choice is not left to the servers; empty: GRE
+}
+
+// MirrorUsage is traffic a backup counted and the main panel does not know of
+// yet. Key is "c:" and a client's email or "i:" and an inbound's tag.
+type MirrorUsage struct {
+	Key  string `gorm:"primaryKey"`
+	Up   int64
+	Down int64
 }
 
 // CtlLink is a GRE link that carries only the server-network traffic of one

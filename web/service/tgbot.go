@@ -596,7 +596,7 @@ func (t *Tgbot) clientInfoMsg(traffic *xray.ClientTraffic) string {
 
 	status := "🔴 " + t.I18nBot("offline")
 	if p.IsRunning() {
-		for _, online := range GetOnlineUsersCache() {
+		for _, online := range OnlineNow() {
 			if online.Email == traffic.Email {
 				status = "🟢 " + t.I18nBot("online")
 				break
@@ -806,7 +806,7 @@ func (t *Tgbot) onlineClients(chatId int64) {
 		return
 	}
 
-	onlines := GetOnlineUsersCache()
+	onlines := OnlineNow()
 	output := t.I18nBot("tgbot.messages.onlinesCount", "Count=="+fmt.Sprint(len(onlines)))
 	if len(onlines) > 0 {
 		keyboard := models.InlineKeyboardMarkup{}

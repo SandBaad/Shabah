@@ -68,6 +68,11 @@ type TunnelStatus struct {
 	RTTms   int    `json:"rtt"` // last echo through the tunnel, -1 if none
 	Healthy bool   `json:"healthy"`
 	Error   string `json:"error,omitempty"`
+	// at the entry: the way in use, how all of them do, and the last changes
+	Way      string      `json:"way,omitempty"`
+	Smart    bool        `json:"smart,omitempty"`
+	Ways     []WayState  `json:"ways,omitempty"`
+	Switches []WaySwitch `json:"switches,omitempty"`
 }
 
 type TunnelService struct {
@@ -182,13 +187,17 @@ func pairAddrs(cidr string) (string, string, error) {
 	return e.String(), x.String(), nil
 }
 
+// pairLeads joins a pair with the routes that need it: those to its exit, and
+// where the exit is the backup, also those to the main server.
+const pairLeads = "(r.exit_node = tunnel_pairs.exit_node OR (tunnel_pairs.exit_node = ? AND r.exit_node = 0 AND r.target_host = ''))"
+
 // Prune deletes pairs no enabled private route uses any more.
 func (s *TunnelService) Prune() error {
 	// a switched-off route keeps its pair, so switching it on again brings
 	// back the same addresses (the exit inbound listens on one of them)
 	return database.GetDB().Exec(`DELETE FROM tunnel_pairs WHERE NOT EXISTS (
-		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND r.exit_node = tunnel_pairs.exit_node
-		AND (r.mode = 'private' OR r.mode = '' OR r.mode IS NULL))`).Error
+		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND `+pairLeads+`
+		AND (r.mode = 'private' OR r.mode = '' OR r.mode IS NULL))`, mirrorID()).Error
 }
 
 // SpecsFor returns the tunnels one server must have (node 0 = this server).
@@ -198,8 +207,8 @@ func (s *TunnelService) SpecsFor(node int) ([]TunnelSpec, error) {
 	var pairs []model.TunnelPair
 	// only pairs with a switched-on private route get an interface
 	if err := database.GetDB().Where(`(entry_node = ? OR exit_node = ?) AND EXISTS (
-		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND r.exit_node = tunnel_pairs.exit_node
-		AND r.enable = 1 AND r.mode <> 'direct')`, node, node).Order("id").Find(&pairs).Error; err != nil {
+		SELECT 1 FROM relays r WHERE r.entry_node = tunnel_pairs.entry_node AND `+pairLeads+`
+		AND r.enable = 1 AND r.mode <> 'direct')`, node, node, mirrorID()).Order("id").Find(&pairs).Error; err != nil {
 		return nil, err
 	}
 	out := []TunnelSpec{}
@@ -241,6 +250,11 @@ func (s *TunnelService) ApplySelf() {
 		return
 	}
 	tunnels.Apply(specs)
+	if car, err := s.CarriesFor(0); err != nil {
+		logger.Warning("tunnels: keeping their current methods, cannot read them: ", err)
+	} else {
+		carries.Apply(car)
+	}
 }
 
 // localPublicIPv4 is the source address this server uses towards the internet.
@@ -517,7 +531,19 @@ func (m *tunnelManager) Status() []TunnelStatus {
 	defer m.mu.Unlock()
 	out := []TunnelStatus{}
 	for _, st := range m.status {
-		out = append(out, *st)
+		one := *st
+		if c := carries.of(st.Pair); m == tunnels && c != nil && c.entry() {
+			one.Way, one.Ways, one.Switches, one.Smart = c.states()
+			if one.Way != wayGRE {
+				one.RTTms, one.Healthy = -1, c.use() != ""
+				for _, w := range one.Ways {
+					if w.Kind == one.Way {
+						one.RTTms = w.RTT
+					}
+				}
+			}
+		}
+		out = append(out, one)
 	}
 	return out
 }

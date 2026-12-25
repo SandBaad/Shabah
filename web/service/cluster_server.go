@@ -111,6 +111,7 @@ func StartClusterServer() error {
 	mux.HandleFunc("/v1/join/poll", h.poll)
 	mux.HandleFunc("/v1/heartbeat", h.heartbeat)
 	mux.HandleFunc("/v1/leave", h.leave)
+	mux.HandleFunc("/v1/mirror", h.mirror)
 	mux.HandleFunc("/v1/file/", h.serveFile)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	srv := &http.Server{
@@ -162,6 +163,7 @@ func StartClusterServer() error {
 				(&RelayService{}).ApplySelf()
 				(&TunnelService{}).ApplyCtlLinks()
 				SyncShareAddresses()
+				ensureMirrorPairs()
 				(&RolloutService{}).Tick()
 			}
 		}
@@ -324,6 +326,7 @@ type heartbeatResponse struct {
 	// routes this server must run; nil from older main panels means "no change"
 	Relays  *[]RelaySpec  `json:"relays,omitempty"`
 	Tunnels *[]TunnelSpec `json:"tunnels,omitempty"`
+	Carries []CarrySpec   `json:"carries,omitempty"`
 	// what this server must install now, if anything
 	Update *UpdateFile `json:"update,omitempty"`
 	// this server stands in a country with filtering: test the way out from it
@@ -334,6 +337,9 @@ type heartbeatResponse struct {
 	Own *bool `json:"own,omitempty"`
 	// when the main panel last updated every list
 	Lists int64 `json:"lists,omitempty"`
+	// whether this server is the main server's backup, "" if not; nil from
+	// older main panels
+	Mirror *string `json:"mirror,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -370,6 +376,7 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reach.fromNode(ref.Id, req.Reach)
+	pairReports.take(req.Info)
 	specs, err := (&RelayService{}).SpecsFor(ref.Id)
 	if err != nil {
 		unavailable(w, err) // the node keeps its last routes
@@ -380,13 +387,18 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
+	car, err := (&TunnelService{}).CarriesFor(ref.Id)
+	if err != nil {
+		unavailable(w, err)
+		return
+	}
 	ros := &RolloutService{}
 	var own *bool
 	if ref.Role == "entry" {
 		own = &ref.Own
 	}
-	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun,
-		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn(), Own: own, Lists: listsAsked()})
+	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun, Carries: car,
+		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn(), Own: own, Lists: listsAsked(), Mirror: &ref.Mirror})
 	go ros.Tick()
 }
 

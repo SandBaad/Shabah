@@ -44,6 +44,11 @@ func Slim() bool {
 	return database.GetDB().Model(&model.Inbound{}).Count(&n).Error == nil && n == 0
 }
 
+// PanelSlim reports whether this panel shows one page instead of all: there is
+// nothing to manage on a server that passes connections on, nor on a backup,
+// which holds what the main panel gives it.
+func PanelSlim() bool { return MirrorOn() || Slim() }
+
 // OnSlimChange is called whenever this server becomes slim or stops being it.
 func OnSlimChange(f func()) { onSlim.Store(&f) }
 

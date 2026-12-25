@@ -22,7 +22,7 @@ const slimMark = "slim "
 
 // pagesFor is the set of pages this panel shows now.
 func pagesFor(c *gin.Context) string {
-	if service.Slim() {
+	if service.PanelSlim() {
 		return slimMark + c.GetString("lang")
 	}
 	return c.GetString("lang")
@@ -73,8 +73,13 @@ func NewPageSet(langs []string, basePath string, values gin.H, render func(lang 
 		if slim {
 			list = slices.DeleteFunc(slices.Clone(PageList), func(p PageInfo) bool {
 				sub, ok := strings.CutPrefix(p.Path, "xui/")
-				return ok && (service.SlimHides(sub) || sub == "api")
+				return ok && (service.SlimHides(sub) || sub == "api" || sub == "nodes")
 			})
+			for i := range list {
+				if list[i].Path == "xui/" {
+					list[i].File = "server.html"
+				}
+			}
 		}
 		done := make([][]byte, len(list))
 		all := sha256.New()

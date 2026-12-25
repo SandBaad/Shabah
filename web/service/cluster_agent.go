@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alireza0/x-ui/config"
@@ -419,7 +420,11 @@ func LeaveCluster(wait, total time.Duration) (confirmed bool, err error) {
 		}
 		client = clusterClient(pinnedTLS(id.Pin, pool, &pair))
 	}
+	if err := endMirror(true); err != nil {
+		return false, err // its own configs come back first
+	}
 	relays.Apply(nil)
+	carries.Apply(nil)
 	tunnels.Apply(nil)
 	if client == nil {
 		applyNodeCtl(nil)
@@ -550,16 +555,30 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
 	client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
+	// while the main panel cannot be reached at its address, every other try
+	// goes over a tunnel that leads to it
+	var through atomic.Bool
+	client.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if through.Load() {
+			if c, err := carries.dialMain(ctx); err == nil {
+				return c, nil
+			}
+		}
+		return (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
+	}
 	url := "https://" + id.Addr + "/v1/heartbeat"
 	// the plan from last time starts right away, even if the main panel is
 	// unreachable, but only until its saved deadline (a restart never extends it)
 	ctl := loadNodeCtl() // the link to the main panel comes first
 	applyNodeCtl(ctl)
-	lastRelays, lastTunnels, deadline := loadNodeRelays(id)
+	lastRelays, lastTunnels, lastCarries, deadline := loadNodeRelays(id)
 	tunnels.Apply(lastTunnels)
+	carries.Apply(lastCarries)
 	relays.Apply(lastRelays)
 	lastSaved := time.Time{}
 	saveDue := false
+	mirrorAgent.start(client, "https://"+id.Addr)
+	defer mirrorAgent.stop()
 	start := time.Now()
 	fail := 0
 	logger.Infof("server network: reporting to the main panel as %q", id.Name)
@@ -585,6 +604,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"ports":    ownPorts(),
 			"slim":     slim,
 			"lists":    lists,
+			"cover":    coverReport(id, lastTunnels),
+			"mirror":   mirrorAgent.report(),
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -604,24 +625,27 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			reach.delivered(seen, resp.Reach, resp.Watch)
 			updater.obey(resp.Update, client, "https://"+id.Addr)
 			followOwn(resp.Own)
+			mirrorAgent.follow(resp.Mirror, client, "https://"+id.Addr)
 			if !Slim() {
 				followLists(resp.Lists)
 			}
 			// only a complete plan (routes and tunnels) counts; anything else changes nothing
 			if resp.Relays != nil && resp.Tunnels != nil {
-				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) {
-					lastRelays, lastTunnels = *resp.Relays, *resp.Tunnels
+				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) || !carriesEqual(resp.Carries, lastCarries) {
+					lastRelays, lastTunnels, lastCarries = *resp.Relays, *resp.Tunnels, resp.Carries
 					tunnels.Apply(lastTunnels) // tunnels first, then the routes that use them
+					carries.Apply(lastCarries)
 					relays.Apply(lastRelays)
 					saveDue = true
 					logger.Infof("server network: %d route(s), %d tunnel(s) from the main panel", len(lastRelays), len(lastTunnels))
 				} else {
 					tunnels.Apply(lastTunnels) // rebuild anything that disappeared
+					carries.Apply(lastCarries)
 				}
 				deadline = time.Now().Add(relayCacheTTL)
 				// save changes at once, and renew the offline allowance now and then
 				if saveDue || time.Since(lastSaved) > 10*time.Minute {
-					if err := saveNodeRelays(id, lastRelays, lastTunnels); err != nil {
+					if err := saveNodeRelays(id, lastRelays, lastTunnels, lastCarries); err != nil {
 						logger.Warning("server network: cannot save routes, will retry: ", err)
 						saveDue = true
 					} else {
@@ -632,16 +656,25 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		case err == nil && st == http.StatusForbidden && resp.Status == "revoked":
 			logger.Warning("server network: the main panel removed this server; heartbeats stopped")
 			relays.Apply(nil)
+			carries.Apply(nil)
 			tunnels.Apply(nil)
 			applyNodeCtl(nil)
 			_ = saveNodeCtl(nil)
+			mirrorAgent.stop()
+			if err := endMirror(true); err != nil {
+				logger.Warning("backup: ", err)
+			}
 			forgetOwn()
-			if err := saveNodeRelays(id, nil, nil); err != nil {
+			if err := saveNodeRelays(id, nil, nil, nil); err != nil {
 				logger.Warning("server network: cannot clear saved routes: ", err)
 			}
 			return
 		default:
 			fail++
+			if err != nil {
+				through.Store(!through.Load())
+				client.CloseIdleConnections()
+			}
 			msg := fmt.Sprintf("HTTP %d", st)
 			if err != nil {
 				msg = err.Error()
@@ -653,13 +686,14 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		}
 		if (len(lastRelays) > 0 || len(lastTunnels) > 0) && time.Now().After(deadline) {
 			logger.Warning("server network: no plan from the main panel for too long; routes and tunnels stopped until it answers")
-			lastRelays, lastTunnels = nil, nil
+			lastRelays, lastTunnels, lastCarries = nil, nil, nil
 			relays.Apply(nil)
+			carries.Apply(nil)
 			tunnels.Apply(nil)
 		}
 		wait := 20 * time.Second
 		if fail > 0 {
-			wait = time.Duration(min(fail*10, 120)) * time.Second
+			wait = time.Duration(min(fail*10, 40)) * time.Second
 		}
 		wait += time.Duration(mrand.Int63n(int64(5 * time.Second))) // jitter
 		select {

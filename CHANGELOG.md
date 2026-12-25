@@ -3,6 +3,17 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.20.0
+
+- Smart tunnels: a private route has five ways to get through now, and changes over by itself when one is blocked. Besides GRE these are Website cover (looks like opening a real site, REALITY), QUIC with scrambled packets, Call lookalike (looks like the sound of an internet call) and Inside ping. The entry server checks them all the time, takes the next one within seconds, and goes back once the former has been fine for a while. It also notices when small things pass and longer ones are held back.
+- The exit server still opens no new port to the world: it calls the entry, and connections come back over that call. Keys and ports differ for every pair of servers. The new ways run apart from the core that serves clients, which is never restarted for them.
+- Servers, Smart tunnels: one switch turns this on or off. Off, you pick the method yourself in the route's window. It is on after the update, and GRE stays the first choice, so nothing changes for users until it is blocked.
+- Backup of the main server: open a server abroad under Servers and choose Always on or Asleep. It gets the same configs, clients, keys, rules and subscription links, and a change is there within seconds without cutting anybody off. "Always on" serves users along with the main server. "Asleep" serves nobody until the main server dies or its address is blocked in Iran, then wakes by itself.
+- One subscription link holds both servers. Users of a route need nothing at all: the entry server takes them to the backup within seconds. Others get there if their app chooses the best server by itself. A quota counts what is used on both together.
+- If the main server is gone for good, the backup can be made independent and goes on as a full panel. Switched off as a backup, it gets back the configs it had before.
+- A server that belongs to a main panel has one page now: users, this server, the tunnel with its method and ping, and the main panel.
+- The other servers have to be updated too before they can do these things. A WARP outbound cannot be used on both servers at the same time.
+
 ## 1.19.0
 
 - Settings, Lists: every list that rules and filters go by in one place, with its age, one button that updates everything, and a switch to do it every night. New lists are taken over while everybody stays connected, and a damaged or half-empty list is refused. The other servers of the network update along.

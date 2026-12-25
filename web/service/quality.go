@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"net"
@@ -34,9 +35,10 @@ type LinkQuality struct {
 	Avg     float64 `json:"avg"`     // ms
 	Min     float64 `json:"min"`
 	Max     float64 `json:"max"`
-	Jitter  float64 `json:"jitter"` // ms
-	Last    float64 `json:"last"`   // ms, -1 = lost
-	Grade   string  `json:"grade"`  // good, fair, poor, down, unknown
+	Jitter  float64 `json:"jitter"`        // ms
+	Last    float64 `json:"last"`          // ms, -1 = lost
+	Grade   string  `json:"grade"`         // good, fair, poor, down, unknown
+	Way     string  `json:"way,omitempty"` // what carries it now, if that is not the GRE link measured here
 	Error   string  `json:"error,omitempty"`
 }
 
@@ -293,6 +295,11 @@ func Links() ([]LinkQuality, string) {
 			out = append(out, summarize(l, nil))
 		}
 	}
+	for i := range out {
+		if out[i].Kind == "route" {
+			out[i] = overWay(out[i])
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, quality.err
 }
@@ -339,4 +346,75 @@ func TestLink(name string) (*LinkQuality, error) {
 	}
 	r := summarize(*l, samples)
 	return &r, nil
+}
+
+// overWay replaces the echoes of a GRE link that is not in use with how the
+// way in use does. The entry measures it; the other end goes by its report.
+func overWay(q LinkQuality) LinkQuality {
+	if q.Side == "entry" {
+		c := carries.of(q.Pair)
+		if c == nil {
+			return q
+		}
+		way, samples := c.samples()
+		if way == wayGRE {
+			return q
+		}
+		q = summarize(q, samples)
+		q.Way = way
+		return q
+	}
+	st, ok := pairReports.get(q.Pair)
+	if !ok || st.Way == "" || st.Way == wayGRE {
+		return q
+	}
+	for _, w := range st.Ways {
+		if w.Kind != st.Way {
+			continue
+		}
+		n := LinkQuality{Name: q.Name, Kind: q.Kind, Pair: q.Pair, Side: q.Side, Peer: q.Peer, Remote: q.Remote, Up: q.Up, Way: st.Way, Samples: []int{}}
+		n.Loss, n.Last, n.Avg, n.Min, n.Max = math.Round(w.Loss*1000)/10, float64(w.RTT), float64(w.RTT), float64(w.RTT), float64(w.RTT)
+		n.Grade = "good"
+		switch {
+		case !w.OK:
+			n.Grade = "down"
+		case w.Loss > .1:
+			n.Grade = "poor"
+		case w.Loss > .02 || w.RTT > 400:
+			n.Grade = "fair"
+		}
+		return n
+	}
+	return q
+}
+
+// pairReports are what the entries last said about their tunnels.
+type pairNews struct {
+	mu   sync.Mutex
+	last map[int]TunnelStatus
+	at   map[int]time.Time
+}
+
+var pairReports = &pairNews{last: map[int]TunnelStatus{}, at: map[int]time.Time{}}
+
+func (p *pairNews) take(info []byte) {
+	var in struct {
+		Tunnels []TunnelStatus `json:"tunnels"`
+	}
+	if json.Unmarshal(info, &in) != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, t := range in.Tunnels {
+		if t.Way != "" { // only the entry's side has one
+			p.last[t.Pair], p.at[t.Pair] = t, time.Now()
+		}
+	}
+}
+
+func (p *pairNews) get(pair int) (TunnelStatus, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.last[pair], time.Since(p.at[pair]) < 90*time.Second
 }

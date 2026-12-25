@@ -29,6 +29,11 @@
     .nr-c { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding-inline-start: 10px; }
     .nr-note { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--sb-mute); } .nr-note:empty { display: none; } .nr-note b { font-weight: 500; color: var(--sb-text); }
     .nr-ok { color: var(--sb-ok); }
+    .nr-smart { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 500; cursor: pointer; }
+    .nw { display: grid; margin-top: 4px; } .nw button, .nw div { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; } .nw button { cursor: pointer; }
+    .nw i.r { width: 16px; height: 16px; flex: none; box-sizing: border-box; border: 1px solid var(--sb-field); border-radius: 50%; } .nw [aria-checked=true] i.r { border: 5px solid var(--sb-accent); }
+    .nw b { flex: 1; font-weight: 500; min-width: 0; } .is-rtl .nw :is(b, b small) { unicode-bidi: normal; direction: rtl; text-align: right; } .nw b small { font-weight: 400; } .nw small { font-size: 13px; color: var(--sb-mute); }
+    .nm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .nm .nd-role { min-height: 44px; text-align: center; }
     .nc { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--sb-line); }
     .nc > span:nth-child(2) { flex: 1; }
     .np { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
@@ -82,7 +87,7 @@
                         <div class="ns-row is-head"><span>{{ i18n "sb.server" }}</span><span>{{ i18n "pages.nodes.role" }}</span><span>{{ i18n "pages.nodes.address" }}</span><span>{{ i18n "pages.nodes.version" }}</span><span>{{ i18n "pages.nodes.status" }}</span><span></span></div>
                         <button v-for="n in all.filter(n => n.status !== 'pending')" :key="n.key" type="button" class="ns-row" @click="openNode(n)">
                             <span class="ns-name"><i class="sb-dot" :class="isOnline(n) ? 'is-ok' : n.status === 'left' ? '' : 'is-bad'"></i><span class="sb-cut">[[ n.name ]]</span></span>
-                            <span class="sb-cut">[[ roleName(n.role) ]]</span>
+                            <span class="sb-cut">[[ n.mirror ? { live: '{{ i18n "sb.mirRowLive" }}', sleep: '{{ i18n "sb.mirRowSleep" }}' }[n.mirror] : roleName(n.role) ]]</span>
                             <span class="sb-cut">[[ (n.self ? view.host : (n.endpoint || n.publicIp || n.address)) || '—' ]]</span>
                             <span class="sb-ltr sb-num">[[ n.self ? '{{ .cur_ver }}' : (n.version || '—') ]]</span>
                             <span class="sb-cut" :class="{ 'is-bad-t': !isOnline(n) }">[[ n.self ? statusText(n) : isOnline(n) ? "{{ i18n "sb.agoS" }}".replace('{n}', Math.max(0, Math.round(serverNow - n.lastSeen))) : statusText(n) ]]</span>
@@ -90,7 +95,7 @@
                         </button>
                     </div>
                     <section v-if="view.member || others.length" class="nr-sec">
-                        <div class="nr-hd"><h2 class="sb-h2">{{ i18n "pages.nodes.routes" }}</h2><span class="sb-mute" style="font-size: 13px">{{ i18n "sb.routesWindow" }}</span><button v-if="!view.member" type="button" class="sb-btn" style="margin-inline-start: auto" @click="openRoute(null)"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.addRoute" }}</button></div>
+                        <div class="nr-hd"><h2 class="sb-h2">{{ i18n "pages.nodes.routes" }}</h2><span class="sb-mute" style="font-size: 13px">{{ i18n "sb.routesWindow" }}</span><label v-if="!view.member && view.relays.some(r => r.mode !== 'direct')" class="nr-smart" title='{{ i18n "sb.smartHint" }}'>{{ i18n "sb.smart" }}<a-switch :checked="view.smart" :loading="smartBusy" @change="setSmart"></a-switch></label><button v-if="!view.member" type="button" class="sb-btn" @click="openRoute(null)"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.addRoute" }}</button></div>
                         <p v-if="!routeRows.length" class="sb-mute" style="margin: 0">{{ i18n "pages.nodes.noRoutes" }}</p>
                         <div v-for="x in routeRows" :key="x.key" class="nr" :class="{ 'is-off': x.off }">
                                 <div class="sb-node nr-a"><b class="sb-cut">[[ x.from ]]</b><span v-if="x.fromPort">{{ i18n "sb.port" }} [[ x.fromPort ]]</span></div>
@@ -101,7 +106,7 @@
                                         <span class="sb-m" v-if="x.active !== null">{{ i18n "sb.connections" }} <b>[[ x.active ]]</b></span>
                                     </span><b class="sb-cap" :class="x.gcls">[[ x.grade ]]</b></div>
                                     <div v-if="x.link" class="sb-trace" :class="{ 'is-idle': x.idle }"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="5" y2="5"/><line x1="0" x2="100" y1="20" y2="20"/><line x1="0" x2="100" y1="35" y2="35"/><path :d="x.trace.d"/><line v-for="(l, i) in x.trace.lost" :key="i" class="lost" :x1="l" :x2="l" y1="2" y2="38"/></svg></div>
-                                    <div class="nr-note"><span v-if="x.problem" class="is-bad-t">[[ x.problem ]]</span><template v-else><span v-if="x.give">{{ i18n "pages.nodes.giveUsers" }} <b class="sb-ltr">[[ x.give ]]</b></span><span v-if="x.listen">{{ i18n "pages.nodes.tunnelListen" }} <b class="sb-ltr">[[ x.listen ]]</b></span></template></div>
+                                    <div class="nr-note"><span v-if="x.problem" class="is-bad-t">[[ x.problem ]]</span><template v-else><span v-if="x.way">{{ i18n "sb.wayNow" }} <b>[[ x.way ]]</b></span><span v-if="x.spare" :class="{ 'is-warn-t': x.moved }">[[ x.spare ]]</span><span v-if="x.give">{{ i18n "pages.nodes.giveUsers" }} <b class="sb-ltr">[[ x.give ]]</b></span><span v-if="x.listen">{{ i18n "pages.nodes.tunnelListen" }} <b class="sb-ltr">[[ x.listen ]]</b></span></template></div>
                                 </div>
                                 <i class="nr-w" :class="x.wire"></i>
                                 <div class="sb-node nr-b"><b class="sb-cut">[[ x.to ]]</b><span v-if="x.toPort">{{ i18n "sb.port" }} [[ x.toPort ]]</span></div>
@@ -272,7 +277,20 @@
             <a-input v-model="route.form.targetHost" dir="ltr" :placeholder="exitHostHint"></a-input>
             <div class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.routeHelp" }}</div>
         </template>
-        <div v-else class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.privateHelp" }}</div>
+        <template v-else>
+            <div class="nd-muted" style="margin-top:12px">{{ i18n "pages.nodes.privateHelp" }}</div>
+            <template v-if="pick && pick.pair">
+                <div class="nd-lbl">{{ i18n "sb.svWays" }}</div>
+                <div class="nd-muted">[[ view.smart ? '{{ i18n "sb.waySmartOn" }}' : '{{ i18n "sb.waySmartOff" }}' ]]</div>
+                <div class="nw" :role="view.smart ? null : 'radiogroup'">
+                    <component :is="view.smart ? 'div' : 'button'" type="button" v-for="k in ['gre', 'cover', 'quic', 'call', 'ping']" :key="k" :role="view.smart ? null : 'radio'" :aria-checked="view.smart ? null : (pick.pair.fixed || 'gre') === k ? 'true' : 'false'" @click="view.smart || setWay(k)">
+                        <i v-if="view.smart" class="sb-dot" :class="wayState(k) && !wayState(k).error && !wayState(k).wait ? wayState(k).ok ? 'is-ok' : 'is-bad' : ''"></i><i v-else class="r"></i>
+                        <b>[[ WAY[k] ]] <small v-if="pick.st.way === k">({{ i18n "sb.svInUse" }})</small><br><small>[[ wayState(k) && wayState(k).error ? WAYE[wayState(k).error] || wayState(k).error : WAYH[k] ]]</small></b>
+                        <small class="sb-ltr">[[ wayState(k) && wayState(k).rtt >= 0 ? wayState(k).rtt + ' ms' : '' ]]</small>
+                    </component>
+                </div>
+            </template>
+        </template>
         <div class="nd-actions" style="justify-content:space-between">
             <a-button v-if="route.form.id" type="danger" ghost @click="deleteRoute">{{ i18n "delete" }}</a-button>
             <span v-else></span>
@@ -305,6 +323,18 @@
             <template v-if="!detail.node.self && detail.node.role === 'entry'">
                 <label class="nd-own"><b>{{ i18n "sb.ownConfigs" }}</b><a-switch :checked="detail.node.own" @change="setOwn"></a-switch></label>
                 <div class="nd-muted">[[ detail.node.own ? '{{ i18n "sb.ownOn" }}' : detail.node.lastSeen && !ownSeen(detail.node) ? '{{ i18n "sb.ownStill" }}' : '{{ i18n "sb.ownOff" }}' ]]</div>
+            </template>
+            <template v-if="!detail.node.self && detail.node.role !== 'entry' && detail.node.status === 'active'">
+                <div class="nd-lbl">{{ i18n "sb.mirT" }}</div>
+                <div v-if="!mirrorInfo(detail.node)" class="nd-muted">{{ i18n "sb.mirOld" }}</div>
+                <div v-else-if="!detail.node.mirror && view.nodes.some(n => n.mirror)" class="nd-muted">[[ '{{ i18n "sb.mirOther" }}'.replace('{name}', '\u2068' + view.nodes.find(n => n.mirror).name + '\u2069') ]]</div>
+                <template v-else>
+                    <div class="nm" role="group" aria-label='{{ i18n "sb.mirT" }}'><button v-for="m in [{ k: '', t: '{{ i18n "sb.mirOff" }}' }, { k: 'live', t: '{{ i18n "sb.mirLive" }}' }, { k: 'sleep', t: '{{ i18n "sb.mirSleep" }}' }]" :key="m.k" type="button" class="nd-role" :class="{ on: (detail.node.mirror || '') === m.k }" :aria-pressed="(detail.node.mirror || '') === m.k ? 'true' : 'false'" @click="setMirror(m.k)"><b>[[ m.t ]]</b></button></div>
+                    <div class="nd-muted" style="margin-top:8px">[[ { live: '{{ i18n "sb.mirLiveS" }}', sleep: '{{ i18n "sb.mirSleepS" }}' }[detail.node.mirror] || '{{ i18n "sb.mirOffS2" }}' ]]</div>
+                    <div v-if="detail.node.mirror" style="margin-top:8px;font-size:13px" dir="auto">[[ mirrorText(view.nodes.find(n => n.id === detail.node.id) || detail.node) ]]</div>
+                    <div v-if="mirrorLeft(view.nodes.find(n => n.id === detail.node.id) || detail.node)" class="is-warn-t" style="font-size:13px">[[ mirrorLeft(view.nodes.find(n => n.id === detail.node.id) || detail.node) ]]</div>
+                    <label v-if="detail.node.mirror === 'sleep'" class="nd-own"><b>{{ i18n "sb.mirWake" }}</b><a-switch :checked="detail.node.mirrorWake" @change="wakeMirror"></a-switch></label>
+                </template>
             </template>
             <template v-if="!detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.publicIpManual" }}</div>
@@ -346,6 +376,10 @@
             lqTest: {},
             roll: null,
             lqBusy: '',
+            smartBusy: false,
+            WAY: { gre: 'GRE', cover: '{{ i18n "sb.wayCover" }}', quic: 'QUIC', call: '{{ i18n "sb.wayCall" }}', ping: '{{ i18n "sb.wayPing" }}' },
+            WAYH: { gre: '{{ i18n "sb.wayGreH" }}', cover: '{{ i18n "sb.wayCoverH" }}', quic: '{{ i18n "sb.wayQuicH" }}', call: '{{ i18n "sb.wayCallH" }}', ping: '{{ i18n "sb.wayPingH" }}' },
+            WAYE: { busy: '{{ i18n "sb.wayBusy" }}', noICMP: '{{ i18n "sb.wayNoICMP" }}' },
             leaving: false,
             memberInfo: false,
             detail: { visible: false, node: null, name: '', role: 'exit', host: '' },
@@ -367,6 +401,8 @@
                 return this.loadedAt > 0 && (performance.now() - this.loadedAt) > 30000;
             },
             silent() { return this.others.filter(n => !this.isOnline(n)); },
+            // the tunnel a route goes through and how its methods do
+            pick() { const f = this.route.form; return f && f.id && f.mode !== 'direct' ? { pair: this.tunnelOf(f), st: this.tunnelState(f) } : null; },
             // routes of either kind of panel in one shape
             routeRows() {
                 const G = { good: 'is-ok-t', fair: 'is-warn-t', poor: 'is-bad-t', down: 'is-bad-t' };
@@ -375,7 +411,7 @@
                 return this.view.relays.map(r => {
                     const g = this.routeGrade(r), exit = this.view.nodes.find(n => n.id === r.exitNode), idle = !!exit && exit.role === 'backup', off = !r.enable, t = r.mode !== 'direct' && this.tunnelOf(r);
                     return make({ key: 'r' + r.id, route: r, from: this.nodeName(r.entryNode), fromPort: r.listenPort, to: this.nodeName(r.exitNode), toPort: r.targetPort, link: off ? null : this.routeLink(r), idle, off,
-                        active: off ? null : this.routeStatus(r).active || 0, problem: off ? '' : this.routeProblem(r), give: off ? '' : this.entryAddress(r), listen: !off && t ? t.exitIp : '',
+                        active: off ? null : this.routeStatus(r).active || 0, problem: off ? '' : this.routeProblem(r), way: off || !t ? '' : this.WAY[this.tunnelState(r).way || t.fixed || 'gre'], ...(off ? {} : this.spareOf(r)), give: off ? '' : this.entryAddress(r), listen: !off && t ? t.exitIp : '',
                         grade: off ? '{{ i18n "pages.nodes.routeOff" }}' : idle && g === 'good' ? '{{ i18n "sb.standby" }}' : this.gradeText(g) }, g);
                 });
             },
@@ -477,6 +513,49 @@
             },
         },
         methods: {
+            // the backup behind a route: only worth a word where there is one
+            spareOf(r) {
+                const st = this.routeStatus(r), b = st.hasBackup && this.view.nodes.find(n => n.mirror);
+                if (!b) return {};
+                return st.mainOk || !st.backupOk ? { spare: '{{ i18n "sb.withBackup" }}'.replace('{name}', '\u2068' + b.name + '\u2069') } : { spare: '{{ i18n "sb.onBackup" }}'.replace('{name}', '\u2068' + b.name + '\u2069'), moved: true };
+            },
+            async setSmart(on) {
+                this.smartBusy = true;
+                const msg = await HttpUtil.post('/xui/nodes/smart', { on });
+                this.smartBusy = false;
+                if (msg.success) { this.view.smart = on; this.load(true); }
+            },
+            async setWay(k) {
+                const p = this.pick.pair;
+                if (!p || (p.fixed || 'gre') === k) return;
+                const msg = await HttpUtil.post('/xui/nodes/way', { pair: p.id, way: k });
+                if (msg.success) this.load(true);
+            },
+            wayState(k) { return ((this.pick && this.pick.st.ways) || []).find(w => w.kind === k) || null; },
+            mirrorInfo(n) { try { return JSON.parse(n.info || '{}').mirror || null; } catch (e) { return null; } },
+            ago(at) { const s = Math.max(0, Math.round(this.serverNow - at)); return s < 60 ? '{{ i18n "sb.agoS" }}'.replace('{n}', s) : s < 3600 ? '{{ i18n "sb.agoM" }}'.replace('{n}', Math.floor(s / 60)) : '{{ i18n "sb.agoH" }}'.replace('{n}', Math.floor(s / 3600)); },
+            mirrorText(n) {
+                const m = this.mirrorInfo(n);
+                if (!n.mirror) return '';
+                if (!m || m.mode !== n.mirror || !m.at && !m.problem) return '{{ i18n "sb.mirCopying" }}';
+                if (m.problem) return m.problem === 'hasNodes' ? '{{ i18n "sb.mirHasNodes" }}' : m.problem;
+                const t = '{{ i18n "sb.mirOk" }}'.replace('{n}', m.people).replace('{t}', this.ago(m.at));
+                return n.mirror === 'sleep' ? t + ' ' + (m.awake ? '{{ i18n "sb.mirAwake" }}' : '{{ i18n "sb.mirAsleep" }}') : t;
+            },
+            mirrorLeft(n) { const m = this.mirrorInfo(n), l = (m && m.left) || []; return n.mirror && l.length ? '{{ i18n "sb.svLeft" }}'.replace('{list}', l.map(x => '\u2068' + x.split(' ')[0] + '\u2069').join(', ')) : ''; },
+            setMirror(mode) {
+                const n = this.detail.node, send = async () => {
+                    const msg = await HttpUtil.post('/xui/nodes/mirror', { id: n.id, mode });
+                    if (msg.success) { this.detail.node = { ...n, mirror: mode, mirrorWake: false }; this.load(true); }
+                };
+                if (mode === n.mirror) return;
+                if (mode && n.mirror) return send();
+                this.$confirm({ title: mode ? '{{ i18n "sb.mirOnQ" }}' : '{{ i18n "sb.mirOffQ" }}', content: mode ? '{{ i18n "sb.mirOnS" }}' : '{{ i18n "sb.mirOffS" }}', okText: '{{ i18n "confirm" }}', cancelText: '{{ i18n "cancel" }}', class: themeSwitcher.currentTheme, onOk: send });
+            },
+            async wakeMirror(on) {
+                const n = this.detail.node, msg = await HttpUtil.post('/xui/nodes/mirror/wake', { id: n.id, on });
+                if (msg.success) { this.detail.node = { ...n, mirrorWake: on }; this.load(true); }
+            },
             ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
             stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}', behind: '{{ i18n "sb.stBehind" }}' }[k] || k; },
             async loadVersions() {
@@ -634,7 +713,7 @@
             routeProblem(r) {
                 if (!r.enable) return '';
                 if (r.mode !== 'direct' && !this.tunnelOf(r)) return '{{ i18n "pages.nodes.tunnelNoEndpoint" }}';
-                if (r.mode !== 'direct' && this.tunnelState(r).error) return '{{ i18n "pages.nodes.tunnelDown" }}: ' + this.tunnelState(r).error;
+                if (r.mode !== 'direct' && this.tunnelState(r).error && !((this.tunnelState(r).way || 'gre') !== 'gre' && this.tunnelState(r).healthy)) return '{{ i18n "pages.nodes.tunnelDown" }}: ' + this.tunnelState(r).error;
                 if (r.mode === 'direct' && !r.targetHost && !this.serverAddress(r.exitNode)) return '{{ i18n "pages.nodes.exitUnknown" }}';
                 const where = { noInbound: "{{ i18n "sb.routeNoInbound" }}", inboundOff: "{{ i18n "sb.routeInboundOff" }}", wrongListen: "{{ i18n "sb.routeWrongListen" }}" }[r.issue];
                 if (where) return where.replace('{port}', r.targetPort).replace('{ip}', '\u2066' + ((this.tunnelOf(r) || {}).exitIp || '') + '\u2069');

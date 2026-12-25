@@ -62,6 +62,16 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 	for _, p := range relays.Ports() {
 		want[strconv.Itoa(p)+"/tcp"] = true // routes to exit servers
 	}
+	tcp, udp := carries.Ports() // the ways tunnels stand by with
+	for _, p := range tcp {
+		want[strconv.Itoa(p)+"/tcp"] = true
+	}
+	for _, p := range udp {
+		want[strconv.Itoa(p)+"/udp"] = true
+	}
+	for dev, p := range carries.checksAt() {
+		want[strconv.Itoa(p)+" on "+dev] = true
+	}
 	for _, in := range inbounds {
 		if !in.Enable || in.Port <= 0 {
 			continue

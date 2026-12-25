@@ -185,6 +185,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	closeCountries(xrayConfig.OutboundConfigs)
 	xrayConfig.RouterConfig = clientRules(xrayConfig, mergedRouting)
 	hearStrangers(xrayConfig)
+	s.leaveOut(xrayConfig)
 
 	return xrayConfig, nil
 }
@@ -275,14 +276,14 @@ func (s *XrayService) RefreshOnlineUsersCache() error {
 }
 
 func (s *XrayService) GetOnlineUsers() []xray.OnlineUserInfo {
-	return GetOnlineUsersCache()
+	return OnlineNow()
 }
 
 func (s *XrayService) RestartXray(isForce bool) error {
 	lock.Lock()
 	defer lock.Unlock()
 	logger.Debug("restart xray, force:", isForce)
-	if Slim() { // nothing here for it to do
+	if Slim() || MirrorAsleep() { // nothing here for it to do
 		ClearOnlineUsersCache()
 		if p != nil && p.IsRunning() {
 			return p.Stop()

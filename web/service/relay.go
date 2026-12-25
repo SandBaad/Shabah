@@ -44,6 +44,9 @@ type RelaySpec struct {
 	// leads to something else than an inbound, such as the subscription: its
 	// connections say nothing about how clients' configs do
 	Aux bool `json:"aux,omitempty"`
+	// the server that holds the same users, and whether both are used at once
+	Backup RelayEnd `json:"backup,omitzero"`
+	Spread bool     `json:"spread,omitempty"`
 }
 
 // RelayStatus is reported back by the server that runs the relay.
@@ -61,6 +64,11 @@ type RelayStatus struct {
 	LastErrorAt int64  `json:"lastErrorAt,omitempty"`
 	Pair        int    `json:"pair,omitempty"`   // private tunnel it uses
 	Target      string `json:"target,omitempty"` // where it sends users
+	// a route with a backup: who answers right now
+	HasBackup bool `json:"hasBackup,omitempty"`
+	MainOK    bool `json:"mainOk,omitempty"`
+	BackupOK  bool `json:"backupOk,omitempty"`
+	BackupUp  bool `json:"backupUp,omitempty"` // it is there, maybe asleep
 }
 
 var (
@@ -175,6 +183,7 @@ func (s *RelayService) Save(r *model.Relay) error {
 	})
 	if err == nil && r.Enable && r.Mode == "private" {
 		_, err = ts.EnsurePair(r.EntryNode, r.ExitNode)
+		ensureMirrorPairs()
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -274,6 +283,7 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 		return nil, err
 	}
 	out := []RelaySpec{}
+	backup := mirrorNode()
 	for _, r := range rs {
 		aux := r.ExitNode == 0 && r.TargetHost == "" && !slices.Contains(ports, r.TargetPort)
 		if r.Mode != "direct" {
@@ -298,8 +308,8 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 			if err != nil {
 				continue
 			}
-			out = append(out, RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(xa, strconv.Itoa(r.TargetPort)),
-				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id), Aux: aux})
+			out = append(out, withBackup(RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(xa, strconv.Itoa(r.TargetPort)),
+				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id), Aux: aux}, r, backup))
 			continue
 		}
 		host, err := s.exitAddress(r)
@@ -309,7 +319,7 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 		if host == "" {
 			continue // not publishable yet; shown as such on the servers page
 		}
-		out = append(out, RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(host, strconv.Itoa(r.TargetPort)), Aux: aux})
+		out = append(out, withBackup(RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(host, strconv.Itoa(r.TargetPort)), Aux: aux}, r, backup))
 	}
 	return out, nil
 }
@@ -395,6 +405,12 @@ func newRelayManager() *relayManager {
 func (m *relayManager) Apply(specs []RelaySpec) {
 	if m == relays {
 		startTunnelProbes()
+		relayEnds.apply(specs)
+		for _, sp := range specs {
+			if c := carries.of(sp.Pair); sp.Pair > 0 && c != nil && !sp.Aux {
+				c.setTarget(sp.Target)
+			}
+		}
 	}
 	m.mu.Lock()
 	want := map[int]RelaySpec{}
@@ -470,6 +486,13 @@ func (m *relayManager) Status() []RelayStatus {
 		}
 		if sp, ok := r.target.Load().(RelaySpec); ok {
 			st.Pair, st.Target = sp.Pair, sp.Target
+			if sp.Backup.Target != "" {
+				st.HasBackup = true
+				st.MainOK, st.BackupOK = relayEnds.state(sp)
+				if c := carries.of(sp.Backup.Pair); c != nil {
+					st.BackupUp = c.use() != ""
+				}
+			}
 		}
 		// a private route whose tunnel is healthy again stops showing an
 		// error that is older than two checks
@@ -625,28 +648,24 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 	defer in.Close()
 
 	sp := r.target.Load().(RelaySpec)
-	target := sp.Target
-	d := net.Dialer{Timeout: relayDialTimeout, KeepAlive: 30 * time.Second}
-	network := "tcp"
-	if sp.Pair > 0 {
-		// fail closed: no healthy tunnel, no flow; never fall back to a public path
-		if !tunnels.Healthy(sp.Pair) {
-			r.failed.Add(1)
-			if _, up := tunnels.Spec(sp.Pair); up {
-				r.setErr(errNoAnswer)
-			} else {
-				r.setErr("private tunnel is not ready")
-			}
-			return
+	var (
+		out net.Conn
+		end RelayEnd
+		way string
+		err error
+	)
+	for _, end = range relayEnds.order(sp, ip) {
+		if out, way, err = end.dial(ctx); err == nil {
+			break
 		}
-		network = "tcp4"
-		d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(sp.Local)}
-		d.Control = bindToDevice(sp.Device)
 	}
-	out, err := d.DialContext(ctx, network, target)
 	if err != nil {
 		r.failed.Add(1)
-		r.setErr("cannot reach " + target)
+		if msg := err.Error(); msg == errNoAnswer || errors.Is(err, errNoTunnel) {
+			r.setErr(msg)
+		} else {
+			r.setErr("cannot reach " + end.Target)
+		}
 		return
 	}
 	defer out.Close()
@@ -665,17 +684,27 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 		_ = t.SetNoDelay(true)
 	}
 
+	if sp.Backup.Target != "" {
+		defer relayEnds.hold(end, out)()
+	}
+	var up, down atomic.Int64
+	if c := carries.of(end.Pair); end.Pair > 0 && c != nil {
+		start := time.Now()
+		defer c.hold(way, out)()
+		defer func() { c.flow(way, up.Load(), down.Load(), time.Since(start)) }()
+	}
 	done := make(chan error, 2)
-	pipe := func(dst, src net.Conn) {
+	pipe := func(dst, src net.Conn, count *atomic.Int64) {
 		n, err := io.Copy(dst, src) // uses splice on Linux: no copy through user space
 		r.bytes.Add(n)
+		count.Add(n)
 		if t, ok := dst.(*net.TCPConn); ok {
 			_ = t.CloseWrite()
 		}
 		done <- err
 	}
-	go pipe(out, in)
-	go pipe(in, out)
+	go pipe(out, in, &up)
+	go pipe(in, out, &down)
 
 	select {
 	case err := <-done:
@@ -717,10 +746,11 @@ type relayCache struct {
 	Expires int64        `json:"expires"`
 	Relays  []RelaySpec  `json:"relays"`
 	Tunnels []TunnelSpec `json:"tunnels"`
+	Carries []CarrySpec  `json:"carries"`
 }
 
-func saveNodeRelays(id *NodeIdentity, specs []RelaySpec, tun []TunnelSpec) error {
-	c := relayCache{Relays: specs, Tunnels: tun, Expires: time.Now().Add(relayCacheTTL).Unix()}
+func saveNodeRelays(id *NodeIdentity, specs []RelaySpec, tun []TunnelSpec, car []CarrySpec) error {
+	c := relayCache{Relays: specs, Tunnels: tun, Carries: car, Expires: time.Now().Add(relayCacheTTL).Unix()}
 	if id != nil {
 		c.Cluster, c.Node = id.Cluster, id.NodeID
 	}
@@ -736,19 +766,19 @@ func saveNodeRelays(id *NodeIdentity, specs []RelaySpec, tun []TunnelSpec) error
 
 // loadNodeRelays returns the saved plan if it belongs to this node and has
 // not expired, with its absolute deadline (a restart never extends it).
-func loadNodeRelays(id *NodeIdentity) ([]RelaySpec, []TunnelSpec, time.Time) {
+func loadNodeRelays(id *NodeIdentity) ([]RelaySpec, []TunnelSpec, []CarrySpec, time.Time) {
 	b, err := os.ReadFile(filepath.Join(nodeDir(), "relays.json"))
 	if err != nil {
-		return nil, nil, time.Time{}
+		return nil, nil, nil, time.Time{}
 	}
 	var c relayCache
 	if json.Unmarshal(b, &c) != nil {
-		return nil, nil, time.Time{}
+		return nil, nil, nil, time.Time{}
 	}
 	if id == nil || c.Cluster != id.Cluster || c.Node != id.NodeID || time.Now().Unix() > c.Expires {
-		return nil, nil, time.Time{}
+		return nil, nil, nil, time.Time{}
 	}
-	return c.Relays, c.Tunnels, time.Unix(c.Expires, 0)
+	return c.Relays, c.Tunnels, c.Carries, time.Unix(c.Expires, 0)
 }
 
 func relaysEqual(a, b []RelaySpec) bool {

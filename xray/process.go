@@ -169,6 +169,9 @@ func (p *process) refreshVersion() {
 	}
 }
 
+// SetConfig notes what the running core has been changed to.
+func (p *process) SetConfig(c *Config) { p.config = c }
+
 func (p *process) Start() (err error) {
 	if p.IsRunning() {
 		return errors.New("xray is already running")

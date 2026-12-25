@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="{{ .lang }}">
+{{template "head" .}}
+<style>
+    .sv { flex: 1 0 auto; display: flex; flex-direction: column; gap: 40px; padding: 40px 40px 36px; font-size: 14px; line-height: 1.7; }
+    .sv-hd { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+    .sv-hd > div:first-child { min-width: 0; flex: 1 1 420px; }
+    #app .sv h1 { margin: 0; font-size: 34px; line-height: 1.35; font-weight: 600; color: var(--sb-text); overflow-wrap: anywhere; }
+    #app .sv h1.is-bad-t { color: var(--sb-bad); }
+    .sv-hd p { margin: 4px 0 0; color: var(--sb-mute); }
+    .sv-hd .sb-btn { min-height: 44px; padding: 0 20px; }
+    .sv-path { display: flex; align-items: stretch; }
+    .sv-box { box-sizing: border-box; flex: 1 1 0; min-width: 0; min-height: 138px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: var(--sb-panel); padding: 18px 24px; display: flex; flex-direction: column; justify-content: center; }
+    .sv-box > span { color: var(--sb-mute); }
+    .sv-box > b { font-size: 20px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+    .sv-box > b.n { font-size: 44px; font-weight: 500; line-height: 1.2; }
+    .sv-box.is-self { border: 2px solid var(--sb-text); background: var(--sb-bg); }
+    .sv-wire { flex: 0 0 56px; display: flex; align-items: center; } .sv-wire::before { content: ''; flex: 1; border-top: 2px solid var(--sb-text); }
+    .sv-mid { flex: 2.6 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+    .sv-cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; padding: 0 20px; color: var(--sb-mute); }
+    .sv-cap b { color: var(--sb-text); font-weight: 600; } .sv-cap small { font-size: 13px; }
+    .sv-tr { position: relative; height: 84px; direction: ltr; }
+    .sv-tr svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .sv-tr path { fill: none; stroke: var(--sb-text); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .sv-tr line { stroke: var(--sb-bad); stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .sv-tr.is-none::before { content: ''; position: absolute; inset-inline: 0; top: 50%; border-top: 2px dashed var(--sb-mute); } .sv-tr.is-plain::before { border-top: 2px solid var(--sb-text); }
+    .sv-ends { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .sv-ends .sv-box { flex: 1 1 auto; } .sv-ends .sv-box + .sv-box { min-height: 0; padding: 10px 24px; } .sv-ends .sv-box + .sv-box b { font-size: 15px; }
+    .sv-low { display: flex; flex-wrap: wrap; gap: 28px 56px; align-items: flex-end; }
+    .sv-chart { flex: 3 1 460px; min-width: 0; }
+    .sv-chart > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; }
+    .sv-chart svg { display: block; width: 100%; height: 236px; margin-top: 12px; border-bottom: 1px solid var(--sb-line); direction: ltr; }
+    .sv-chart path { fill: none; stroke: var(--sb-text); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .sv-chart .up { stroke: var(--sb-up); } .sv-chart .a { fill: var(--sb-text); fill-opacity: .07; stroke: none; }
+    .sv-key { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--sb-mute); } .sv-key i { display: inline-block; width: 14px; border-top: 2px solid var(--sb-text); vertical-align: middle; margin-inline-end: 8px; } .sv-key i.up { border-color: var(--sb-up); }
+    .sv-facts { flex: 1 1 270px; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+    .sv-facts dt { color: var(--sb-mute); font-weight: 400; } .sv-facts dd { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.5; }
+    .sv-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--sb-line); font-size: 14px; } .sv-row span:first-child { color: var(--sb-mute); flex: none; } .sv-row b { font-weight: 500; text-align: end; min-width: 0; overflow-wrap: anywhere; }
+    .sv-ways { display: grid; } .sv-ways > div { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--sb-line); } .sv-ways span:nth-child(2) { flex: 1; } .sv-ways small { color: var(--sb-mute); font-size: 13px; }
+    div.sv-t { margin: 20px 0 4px; font-size: 14px; font-weight: 600; } .sv-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .sv-foot { display: none; }
+    @media (max-width: 1000px) and (min-width: 769px) { .sv-wire { flex-basis: 24px; } .sv-box { padding: 16px; } .sv-mid { flex-grow: 1.7; } .sv-cap { padding: 0 12px; } }
+    @media (max-width: 768px) {
+        #app { padding-bottom: 0; }
+        .sv { gap: 22px; padding: 24px 20px 20px; }
+        #app .sv h1 { font-size: 24px; line-height: 1.5; }
+        .sv-hd .sb-btns { display: none; } .sv-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; } .sv-foot .sb-btn { min-height: 48px; }
+        .sv-path { flex-direction: column; }
+        .sv-box, .sv-ends .sv-box, .sv-ends .sv-box + .sv-box { flex: none; min-height: 58px; padding: 10px 18px; flex-direction: row; align-items: center; justify-content: space-between; gap: 2px 14px; flex-wrap: wrap; }
+        .sv-box > b { font-size: 17px; } .sv-box > b.n { font-size: 26px; order: 2; margin-inline-start: auto; } .sv-box > b.n + span { order: 3; } .sv-box .d { display: none; }
+        .sv-wire { flex: none; width: 2px; height: 24px; background: var(--sb-text); margin-inline-start: 28px; } .sv-wire::before { display: none; }
+        .sv-mid { flex: none; margin-inline-start: 28px; border-inline-start: 2px solid var(--sb-text); padding: 12px 0; } .sv-mid.is-lost { border-inline-start: 2px dashed var(--sb-bad); }
+        .sv-cap { padding: 0; padding-inline-start: 18px; } .sv-tr { height: 52px; margin-inline-start: 18px; }
+        .sv-ends { flex: none; } .sv-tr.is-plain { display: none; }
+        .sv-chart { flex-basis: 100%; } .sv-chart svg { height: 130px; }
+        .sv-facts { flex-basis: 100%; gap: 12px 20px; } .sv-facts dd { font-size: 19px; }
+    }
+</style>
+<body>
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <main class="sb-page sv" style="display: flex" :class="{ 'is-wait': !ready }">
+                <div class="sv-hd">
+                    <div><h1 :class="{ 'is-bad-t': head.bad }">[[ head.t ]]</h1><p>[[ head.s ]]</p>
+                        <p v-if="left" class="is-warn-t">[[ left ]]</p></div>
+                    <div class="sb-btns"><button type="button" class="sb-btn" @click="info = true">{{ i18n "pages.nodes.connDetails" }}</button><button type="button" class="sb-btn" style="border-color: var(--sb-text)" :disabled="testing" @click="test"><a-icon v-if="testing" type="loading"></a-icon>{{ i18n "pages.nodes.testConn" }}</button></div>
+                </div>
+                <section class="sv-path" aria-label='{{ i18n "sb.path" }}'>
+                    <div class="sv-box"><span>{{ i18n "sb.users" }}</span><b class="n sb-num">[[ mirror ? mirror.online : passing ]]</b><span>[[ mirror ? '{{ i18n "sb.svOnline" }}' : '{{ i18n "sb.svOpen" }}' ]]</span></div>
+                    <div class="sv-wire" aria-hidden="true"></div>
+                    <div class="sv-box is-self"><b>[[ name ]]</b><span class="d">{{ i18n "sb.svThis" }}</span><span v-if="ports">{{ i18n "sb.port" }} <bdi dir="ltr">[[ ports ]]</bdi></span></div>
+                    <div class="sv-mid" :class="{ 'is-lost': !up }">
+                        <template v-if="link">
+                            <div class="sv-cap"><span>[[ wayName ]]</span><span>{{ i18n "pages.nodes.ping" }} <b><bdi dir="ltr">[[ link.last < 0 ? '—' : ms(link.last) + ' ms' ]]</bdi></b></span><span>{{ i18n "sb.loss" }} <b :class="{ 'is-bad-t': link.loss > 0 }"><bdi dir="ltr">[[ link.loss ]]%</bdi></b></span></div>
+                            <div class="sv-tr" :class="{ 'is-none': !trace.d }" role="img" :aria-label="'{{ i18n "pages.nodes.ping" }}'"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path :d="trace.d"/><line v-for="(x, i) in trace.lost" :key="i" :x1="x" :x2="x" y1="4" y2="36"/></svg></div>
+                            <div class="sv-cap"><small>[[ link.way ? '{{ i18n "sb.svLastN" }}'.replace('{n}', link.samples.length) : '{{ i18n "sb.svLast60" }}' ]]</small><small v-if="lastSwitch">[[ lastSwitch ]]</small></div>
+                        </template>
+                        <template v-else>
+                            <div class="sv-cap"><span>[[ mirror ? '{{ i18n "sb.svCopies" }}' : '{{ i18n "pages.nodes.direct" }}' ]]</span></div>
+                            <div class="sv-tr is-none" :class="{ 'is-plain': up }"></div>
+                            <div class="sv-cap"><small>[[ news ]]</small></div>
+                        </template>
+                    </div>
+                    <div class="sv-ends">
+                        <div class="sv-box"><b>{{ i18n "pages.nodes.mainPanel" }}</b><span :class="up ? 'is-ok-t' : 'is-bad-t'" style="font-weight: 500">[[ up ? '{{ i18n "sb.svMainOn" }}' : '{{ i18n "sb.svMainOff" }}' ]]</span></div>
+                        <div v-if="spare" class="sv-box"><b>{{ i18n "sb.svBackup" }}</b><span :class="spare.cls">[[ spare.t ]]</span></div>
+                    </div>
+                </section>
+                <section class="sv-low">
+                    <div class="sv-chart">
+                        <div><h2 class="sb-h2" style="font-size: 15px">{{ i18n "sb.throughput" }}</h2><span class="sv-key"><span><i></i>{{ i18n "sb.download" }} <bdi dir="ltr">[[ speed(status.netIO.down) ]]</bdi></span><span><i class="up"></i>{{ i18n "sb.upload" }} <bdi dir="ltr">[[ speed(status.netIO.up) ]]</bdi></span></span></div>
+                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label='{{ i18n "sb.throughput" }}'><path class="a" :d="net.area"/><path class="up" :d="net.up"/><path :d="net.down"/></svg>
+                    </div>
+                    <dl class="sv-facts">
+                        <div><dt>{{ i18n "sb.svCpu" }}</dt><dd><bdi dir="ltr">[[ Math.round(status.cpu) ]]%</bdi></dd></div>
+                        <div><dt>{{ i18n "sb.svMem" }}</dt><dd><bdi dir="ltr">[[ mem ]]%</bdi></dd></div>
+                        <div><dt>{{ i18n "sb.uptime" }}</dt><dd>[[ age(status.uptime) ]]</dd></div>
+                        <div><dt>{{ i18n "sb.panelVersion" }}</dt><dd><bdi dir="ltr">{{ .cur_ver }}</bdi></dd></div>
+                    </dl>
+                </section>
+                <div class="sv-foot"><button type="button" class="sb-btn" @click="info = true">{{ i18n "pages.nodes.connDetails" }}</button><button type="button" class="sb-btn" style="border-color: var(--sb-text)" :disabled="testing" @click="test"><a-icon v-if="testing" type="loading"></a-icon>{{ i18n "pages.nodes.testConn" }}</button></div>
+            </main>
+        </a-layout-content>
+    </a-layout>
+
+    <a-modal v-model="info" :title='`{{ i18n "pages.nodes.connDetails" }}`' :footer="null" :class="themeSwitcher.currentTheme" width="460px">
+        <template v-if="view.member">
+            <div class="sv-row"><span>{{ i18n "pages.nodes.mainPanel" }}</span><b dir="ltr">[[ view.member.main ]]</b></div>
+            <div class="sv-row"><span>{{ i18n "pages.nodes.connection" }}</span><b>[[ view.member.link ? '{{ i18n "pages.nodes.viaGre" }}' : '{{ i18n "pages.nodes.direct" }}' ]]</b></div>
+            <div class="sv-row" v-if="agent.error && !up"><span>{{ i18n "pages.nodes.lastError" }}</span><b dir="auto">[[ agent.error ]]</b></div>
+            <div class="sv-row"><span>{{ i18n "pages.nodes.reportedIp" }}</span><b dir="ltr">[[ view.host || '—' ]]</b></div>
+            <div class="sv-row"><span>{{ i18n "pages.nodes.fingerprint" }}</span><b dir="ltr" style="font-family: var(--sb-mono)">[[ view.member.fingerprint || '—' ]]</b></div>
+            <template v-if="tun && tun.ways">
+                <div class="sv-t" role="heading" aria-level="3">{{ i18n "sb.svWays" }}</div>
+                <div class="sv-ways"><div v-for="w in tun.ways" :key="w.kind"><i class="sb-dot" :class="w.ok ? 'is-ok' : w.error || w.wait ? '' : 'is-bad'"></i><span>[[ WAY[w.kind] ]] <small v-if="w.kind === tun.way">({{ i18n "sb.svInUse" }})</small></span><small>[[ w.error ? WHY[w.error] || w.error : w.ok ? '{{ i18n "sb.svReady" }}' : w.wait ? '{{ i18n "sb.svTrying" }}' : '{{ i18n "sb.svNoAnswer" }}' ]]</small><small class="sb-ltr">[[ w.rtt >= 0 ? w.rtt + ' ms' : '—' ]]</small></div></div>
+            </template>
+            <template v-if="mirror">
+                <div class="sv-t" role="heading" aria-level="3">{{ i18n "sb.svKeepT" }}</div>
+                <p class="sb-mute" style="margin: 0; font-size: 13px">{{ i18n "sb.svKeepS" }}</p>
+            </template>
+            <div class="sv-act"><button v-if="mirror" type="button" class="sb-btn" :disabled="busy" @click="keep">{{ i18n "sb.svKeep" }}</button><button type="button" class="sb-btn is-bad" :disabled="busy" @click="leave">{{ i18n "pages.nodes.disconnect" }}</button></div>
+        </template>
+    </a-modal>
+
+    <a-modal id="log-modal" v-model="logs.visible" title='{{ i18n "pages.index.logs" }}' :class="themeSwitcher.currentTheme" footer="">
+        <div class="sb-btns" style="margin-bottom: 14px"><span class="sb-seg" role="group"><button type="button" v-for="l in ['debug', 'info', 'warning', 'err']" :key="l" :class="{ 'is-on': logs.level === l }" @click="logs.level = l; openLogs()">[[ { debug: 'Debug', info: 'Info', warning: 'Warning', err: 'Error' }[l] ]]</button></span>
+            <button type="button" class="sb-ib" style="margin-inline-start: auto" aria-label="{{ i18n "sb.refresh" }}" @click="openLogs()"><svg class="sb-ic"><use href="#i-re"/></svg></button></div>
+        <pre v-if="logs.list.length" dir="ltr" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.8 var(--sb-mono); color: var(--sb-text)">[[ logs.list.join('\n') ]]</pre>
+        <p v-else class="sb-mute">{{ i18n "sb.noLogs" }}</p>
+    </a-modal>
+</a-layout>
+{{template "js" .}}
+{{template "component/themeSwitcher" .}}
+<script>
+    const app = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#app',
+        data: {
+            siderDrawer, themeSwitcher, ready: false, info: false, testing: false, busy: false,
+            WAY: { gre: 'GRE', cover: '{{ i18n "sb.wayCover" }}', quic: 'QUIC', call: '{{ i18n "sb.wayCall" }}', ping: '{{ i18n "sb.wayPing" }}' },
+            WHY: { busy: '{{ i18n "sb.wayBusy" }}', noICMP: '{{ i18n "sb.wayNoICMP" }}', dead: '{{ i18n "sb.whyDead" }}', stalled: '{{ i18n "sb.whyStalled" }}', worse: '{{ i18n "sb.whyWorse" }}', back: '{{ i18n "sb.whyBack" }}', set: '{{ i18n "sb.whySet" }}' },
+            status: { cpu: 0, mem: { current: 0, total: 1 }, netIO: { up: 0, down: 0 }, uptime: 0 },
+            view: { member: null, mirror: null, selfRelays: [], selfTunnels: [], host: '' },
+            links: [], agent: {}, now: 0, history: [], seq: 0,
+            logs: { visible: false, level: 'info', list: [] },
+        },
+        computed: {
+            name() { return (this.view.member || {}).name || 'Shabah'; },
+            mirror() { return this.view.mirror || null; },
+            up() { return !!this.agent.lastOk && this.now - this.agent.lastOk < 75 && !(this.mirror && this.mirror.lost); },
+            routes() { return this.view.selfRelays || []; },
+            passing() { return this.routes.reduce((n, r) => n + (r.active || 0), 0); },
+            ports() { const p = this.routes.map(r => r.listen); return p.slice(0, 3).join(', ') + (p.length > 3 ? ' +' + (p.length - 3) : ''); },
+            // the route people use most stands for all of them
+            route() { return this.routes.slice().sort((a, b) => (b.active || 0) - (a.active || 0) || a.id - b.id)[0]; },
+            link() { return this.route && this.route.pair ? this.links.find(l => l.kind === 'route' && l.pair === this.route.pair) || null : null; },
+            tun() { return this.route && this.route.pair ? (this.view.selfTunnels || []).find(t => t.pair === this.route.pair) || null : null; },
+            trace() { return SbDraw.trace(this.link ? this.link.samples : []); },
+            wayName() { return '{{ i18n "sb.svWay" }}'.replace('{way}', this.WAY[(this.tun || {}).way || 'gre']) + (this.tun && this.tun.smart ? ' ({{ i18n "sb.svAuto" }})' : ''); },
+            lastSwitch() {
+                const s = ((this.tun || {}).switches || []).slice(-1)[0];
+                return s && this.now - s.at < 86400 ? '{{ i18n "sb.svSwitched" }}'.replace('{t}', this.ago(this.now - s.at)).replace('{a}', this.WAY[s.from]).replace('{b}', this.WAY[s.to]).replace('{why}', this.WHY[s.why] || '') : '';
+            },
+            news() { return this.agent.lastOk ? '{{ i18n "sb.svNews" }}'.replace('{t}', this.ago(this.now - this.agent.lastOk)) : ''; },
+            spare() {
+                const r = this.route;
+                if (!r || !r.hasBackup) return null;
+                if (r.backupOk) return r.mainOk ? { t: '{{ i18n "sb.svReady" }}', cls: 'is-ok-t' } : { t: '{{ i18n "sb.svHasUsers" }}', cls: 'is-warn-t' };
+                return r.backupUp ? { t: '{{ i18n "sb.svAsleep" }}', cls: '' } : { t: '{{ i18n "sb.svNoAnswer" }}', cls: 'is-bad-t' };
+            },
+            left() {
+                const l = (this.mirror || {}).left || [];
+                if (this.mirror && this.mirror.problem) return this.mirror.problem;
+                return l.length ? '{{ i18n "sb.svLeft" }}'.replace('{list}', l.map(x => '\u2068' + x.split(' ')[0] + '\u2069').join(', ')) : '';
+            },
+            head() {
+                const f = t => t.replace('{name}', '\u2068' + this.name + '\u2069'), m = this.mirror;
+                if (m) {
+                    const s = m.at ? '{{ i18n "sb.bkSub" }}'.replace('{t}', this.ago(this.now - m.at)) : '{{ i18n "sb.bkWait" }}';
+                    if (m.awake && (m.mode === 'sleep' || m.lost)) return { t: f('{{ i18n "sb.bkAwake" }}'), s };
+                    return { t: f(m.mode === 'live' ? '{{ i18n "sb.bkLive" }}' : '{{ i18n "sb.bkSleep" }}'), s };
+                }
+                if (!this.now) return { t: this.name, s: '' };
+                if (!this.up) return { t: f('{{ i18n "sb.svDown" }}'), s: (this.news ? this.news + '. ' : '') + '{{ i18n "sb.svPlan" }}', bad: true };
+                return { t: f('{{ i18n "sb.svUp" }}'), s: this.news + '. ' + (this.routes.length ? '{{ i18n "sb.svWhere" }}' : '{{ i18n "sb.slimNoRoutes" }}') };
+            },
+            mem() { return Math.round(this.status.mem.current / (this.status.mem.total || 1) * 100); },
+            net() {
+                const p = this.history, top = Math.max(1, ...p.map(x => Math.max(x.down, x.up))) * 1.08;
+                const line = k => p.map((v, i) => (i ? 'L' : 'M') + (100 * (150 - p.length + i) / 149).toFixed(2) + ' ' + (100 - v[k] / top * 100).toFixed(2)).join(' ');
+                const down = line('down');
+                return { down, up: line('up'), area: p.length > 1 ? down + ' L100 100 L' + (100 * (150 - p.length) / 149).toFixed(2) + ' 100 Z' : '' };
+            },
+        },
+        methods: {
+            openUpdates() { window.dispatchEvent(new Event('open-updates')); },
+            ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
+            speed: v => sizeFormat(v || 0) + '/s',
+            ago(s) {
+                s = Math.max(0, Math.round(s));
+                const [n, t] = s < 60 ? [s, '{{ i18n "sb.agoS" }}'] : s < 3600 ? [s / 60, '{{ i18n "sb.agoM" }}'] : s < 86400 ? [s / 3600, '{{ i18n "sb.agoH" }}'] : [s / 86400, '{{ i18n "sb.agoD" }}'];
+                return t.replace('{n}', Math.floor(n));
+            },
+            age(s) { return (s < 3600 ? '{{ i18n "sb.forM" }}' : s < 86400 ? '{{ i18n "sb.forH" }}' : '{{ i18n "sb.forD" }}').replace('{n}', Math.max(1, Math.floor(s < 3600 ? s / 60 : s < 86400 ? s / 3600 : s / 86400))); },
+            async loadNetwork() {
+                const q = u => HttpUtil.post(u, {}, { silent: true }).catch(() => null);
+                const [v, l] = await Promise.all([q('/xui/nodes/list'), q('/xui/nodes/links')]);
+                if (v && v.success && v.obj) {
+                    if (!v.obj.member) location.reload(); // it left the network: all pages are back
+                    this.view = v.obj;
+                    sbWhat(v.obj.mirror ? '{{ i18n "sb.svBackupBar" }}' : v.obj.member && v.obj.member.role === 'entry' ? '{{ i18n "sb.svEntryBar" }}' : '');
+                }
+                if (l && l.success && l.obj) { this.links = l.obj.links || []; this.agent = l.obj.agent || {}; this.now = l.obj.now || 0; }
+            },
+            async loadStatus() {
+                const [s, h] = await Promise.all([HttpUtil.get('/server/status', { timeout: 8000 }, { silent: true }), HttpUtil.get('/server/netHistory?since=' + this.seq, { timeout: 8000 }, { silent: true })]);
+                if (s.success) this.status = s.obj;
+                if (h.success) { this.history = (h.obj.full ? h.obj.points : this.history.concat(h.obj.points)).slice(-150); this.seq = h.obj.seq; }
+            },
+            async test() {
+                this.testing = true;
+                const l = this.link || this.links.find(x => x.kind === 'control');
+                const msg = await HttpUtil.post('/xui/nodes/try', { name: l ? l.name : '' });
+                this.testing = false;
+                if (!msg.success || !msg.obj) return;
+                const o = msg.obj;
+                if (o.ok) this.$message.success('{{ i18n "sb.svTestOk" }}'.replace('{ms}', '\u2066' + o.ms + ' ms\u2069'), 5);
+                else this.$message.error('{{ i18n "sb.svTestBad" }}', 6);
+            },
+            ask(title, content, okText, url) {
+                this.$confirm({ title, content, okText, okType: 'danger', cancelText: '{{ i18n "cancel" }}', class: themeSwitcher.currentTheme,
+                    onOk: async () => {
+                        this.busy = true;
+                        const msg = await HttpUtil.post(url, {}, { timeout: 90000 });
+                        this.busy = false;
+                        if (msg.success) location.reload();
+                    } });
+            },
+            leave() { this.ask('{{ i18n "pages.nodes.disconnectTitle" }}', '{{ i18n "pages.nodes.disconnectBody" }}', '{{ i18n "pages.nodes.disconnect" }}', '/xui/nodes/leave'); },
+            keep() { this.ask('{{ i18n "sb.svKeepQ" }}', '{{ i18n "sb.svKeepS" }}', '{{ i18n "sb.svKeep" }}', '/xui/nodes/mirror/keep'); },
+            async openLogs() {
+                const msg = await HttpUtil.post('server/logs/100', { level: this.logs.level, syslog: false });
+                if (msg.success) { this.logs.list = msg.obj || []; this.logs.visible = true; }
+            },
+        },
+        mounted() {
+            window.addEventListener('open-logs', () => this.openLogs());
+            if (location.hash === '#logs') this.openLogs();
+            firstPaint(this, this.loadStatus(), this.loadNetwork());
+            setInterval(() => { if (!document.hidden) { this.loadStatus(); this.loadNetwork(); } }, 2500);
+        },
+    });
+</script>
+</body>
+</html>

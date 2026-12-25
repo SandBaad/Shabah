@@ -942,6 +942,9 @@ func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraff
 	if err != nil {
 		return err, false
 	}
+	if err = keepUsage(tx, inboundTraffics, clientTraffics); err != nil {
+		return err, false
+	}
 
 	needRestart0, count, err := s.autoRenewClients(tx)
 	if err != nil {

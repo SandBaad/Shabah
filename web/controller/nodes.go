@@ -29,6 +29,12 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/update", a.update)
 	n.POST("/self", a.self)
 	n.POST("/own", a.own)
+	n.POST("/mirror", a.mirror)
+	n.POST("/mirror/wake", a.mirrorWake)
+	n.POST("/mirror/keep", a.mirrorKeep)
+	n.POST("/smart", a.smart)
+	n.POST("/try", a.try)
+	n.POST("/way", a.way)
 	n.POST("/relay/save", a.relaySave)
 	n.POST("/relay/del", a.relayDel)
 	n.POST("/reinvite", a.reinvite)
@@ -271,3 +277,58 @@ func (a *NodesController) versionsAction(c *gin.Context) {
 	}
 	a.versions(c)
 }
+
+// mirror makes a server the backup of this one, live or asleep, or ends that.
+func (a *NodesController) mirror(c *gin.Context) {
+	var f struct {
+		ID   int    `form:"id"`
+		Mode string `form:"mode"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.clusterService.SetMirror(f.ID, f.Mode))
+}
+
+func (a *NodesController) mirrorWake(c *gin.Context) {
+	var f struct {
+		ID int  `form:"id"`
+		On bool `form:"on"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.clusterService.WakeMirror(f.ID, f.On))
+}
+
+// mirrorKeep is called on the backup: the main server is gone for good.
+func (a *NodesController) mirrorKeep(c *gin.Context) {
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), service.KeepMirror())
+}
+
+func (a *NodesController) smart(c *gin.Context) {
+	var f struct {
+		On bool `form:"on"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), (&service.TunnelService{}).SetSmart(f.On))
+}
+
+func (a *NodesController) way(c *gin.Context) {
+	var f struct {
+		Pair int    `form:"pair"`
+		Way  string `form:"way"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), (&service.TunnelService{}).SetFixed(f.Pair, f.Way))
+}
+
+func (a *NodesController) try(c *gin.Context) { jsonObj(c, service.TryLink(c.PostForm("name")), nil) }

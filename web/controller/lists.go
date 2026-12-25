@@ -36,7 +36,7 @@ func NewListsController(g *gin.RouterGroup) {
 func entryOnly(c *gin.Context) {
 	path := strings.TrimPrefix(c.Request.URL.Path, c.GetString("base_path")+"xui/")
 	hides, makes := service.SlimHides(path), service.MakesInbound(path)
-	if !(hides && service.Slim() || makes && service.NoOwnConfigs()) {
+	if !(hides && service.PanelSlim() || makes && service.NoOwnConfigs()) {
 		c.Next()
 		return
 	}

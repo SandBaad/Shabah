@@ -83,6 +83,7 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 				inbound.StreamSettings = streamSettings
 			}
 		}
+		withBackup(inbound, host)
 
 		for _, client := range clients {
 			if client.Enable && client.SubID == subId {

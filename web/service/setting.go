@@ -76,6 +76,7 @@ var defaultValueMap = map[string]string{
 	"tgEvents":              "",
 	"notifyCpu":             "90",
 	"notifyMemory":          "90",
+	"reachEnable":           "true",
 	"subTitle":              "",
 	"subSupport":            "",
 	"subAnnounce":           "",

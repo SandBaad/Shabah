@@ -182,6 +182,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		return nil, err
 	}
 	xrayConfig.RouterConfig = blockedIPRules(xrayConfig, mergedRouting)
+	hearStrangers(xrayConfig)
 
 	return xrayConfig, nil
 }

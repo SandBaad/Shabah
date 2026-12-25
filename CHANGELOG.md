@@ -3,6 +3,16 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.15.0
+
+- New page, Reach: it notices filtering early and says why it thinks so. Nothing has to be set up, and clients do not have to do anything.
+- Connections: it sees when connections of a mobile or home network open and then stop at the same point, on this server and on the servers that pass traffic on to it. One phone with bad reception does not count, and neither does how much people use.
+- At the door: it notes who connects to a REALITY inbound without a valid key, and stands out when somebody inside Iran already knows the name the server hides behind.
+- Routes of the world: it asks RIPE whether the large networks of Iran can still be found. In June 2025 and January 2026 their IPv6 routes were gone before the country was cut off.
+- From inside Iran: a joined server there tries a few public addresses abroad every minute. Your own servers are never among them.
+- One of these alone means "watch out", several at once mean danger. It can tell you by Telegram or e-mail; that is off until you turn it on in Settings, Notifications.
+- What it records stays on your servers for two weeks. It can be turned off at the bottom of the page.
+
 ## 1.14.3
 
 - Fixed: Inbounds, and to a lesser degree Outbounds, froze for many seconds on phones that run scripts without acceleration, such as an iPhone in Lockdown Mode. Large forms are now read about 150 times faster there, and every page opens in about half a second.

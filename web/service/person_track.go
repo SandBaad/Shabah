@@ -564,11 +564,19 @@ var (
 // networkOf asks Team Cymru's DNS which network announces an address. Only the
 // first three numbers are sent, never the whole address.
 func networkOf(ctx context.Context, ip string) (asn, name, country, prefix string) {
-	v4 := net.ParseIP(ip).To4()
-	if v4 == nil || v4.IsPrivate() || v4.IsLoopback() {
+	addr := net.ParseIP(ip)
+	if addr == nil || addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() {
 		return
 	}
-	q := strings.Join([]string{"0", itoa(v4[2]), itoa(v4[1]), itoa(v4[0])}, ".") + ".origin.asn.cymru.com"
+	q := ""
+	if v4 := addr.To4(); v4 != nil {
+		q = strings.Join([]string{"0", itoa(v4[2]), itoa(v4[1]), itoa(v4[0])}, ".") + ".origin.asn.cymru.com"
+	} else {
+		for i := 5; i >= 0; i-- { // the first three groups
+			q += strconv.FormatInt(int64(addr[i]&15), 16) + "." + strconv.FormatInt(int64(addr[i]>>4), 16) + "."
+		}
+		q += "origin6.asn.cymru.com"
+	}
 	txt, err := lookupTXT(ctx, q)
 	if err != nil || len(txt) == 0 {
 		return
@@ -608,7 +616,7 @@ func splitBar(v string) []string {
 var operatorNames = map[string]string{
 	"197207": "MCI (Hamrah-e Aval)", "44244": "Irancell", "57218": "RighTel", "58224": "TCI (Mokhaberat)", "12880": "TCI (Mokhaberat)",
 	"31549": "Shatel", "43754": "Asiatech", "16322": "Pars Online", "50810": "MobinNet", "42337": "Respina", "56402": "HiWEB",
-	"49100": "Pishgaman", "39501": "Sabanet", "25124": "DATAK", "24940": "Hetzner", "213230": "Hetzner", "16276": "OVH", "13335": "Cloudflare",
+	"49666": "TIC (Zirsakht)", "48159": "TIC (Zirsakht)", "49100": "Pishgaman", "39501": "Sabanet", "25124": "DATAK", "24940": "Hetzner", "213230": "Hetzner", "16276": "OVH", "13335": "Cloudflare",
 }
 
 func lookupNets(ips []model.PersonIP, own func(string) string) {

@@ -342,3 +342,50 @@ type PersonDay struct {
 	Up       int64  `json:"up"`
 	Down     int64  `json:"down"`
 }
+
+// ReachMinute is what one server saw of one network during one minute:
+// connections that got through, that froze on the way, and that never said a
+// word after they were opened.
+type ReachMinute struct {
+	At      int64  `gorm:"primaryKey;autoIncrement:false"` // unix time of the minute
+	Node    int    `gorm:"primaryKey;autoIncrement:false"` // 0 is this server
+	Net     string `gorm:"primaryKey"`                     // AS number
+	OK      int
+	Long    int // those of them that got further than filters let any
+	Frozen  int
+	Mute    int
+	People  int // addresses seen
+	Packets int // packets a frozen connection got through, the middle value
+	KB      int
+}
+
+// ReachNet names a network.
+type ReachNet struct {
+	ASN     string `gorm:"primaryKey"`
+	Name    string
+	Country string
+	Usual   bool // clients were seen on it
+}
+
+// ReachVisit is somebody who knocked on a REALITY inbound without a valid key.
+type ReachVisit struct {
+	IP     string `json:"ip" gorm:"primaryKey"`
+	Reason string `json:"reason" gorm:"primaryKey"` // knew, name, junk
+	First  int64  `json:"first"`
+	Last   int64  `json:"last" gorm:"index"`
+	Count  int    `json:"count"`
+	ASN    string `json:"-"`
+	Asked  string `json:"asked"` // the server name it asked for
+}
+
+// ReachEvent is one finding, from when it was noticed until it was over.
+type ReachEvent struct {
+	Id    int    `gorm:"primaryKey;autoIncrement"`
+	Key   string `gorm:"index"`
+	Sense string
+	Level int
+	Code  string
+	Args  string // JSON
+	At    int64  `gorm:"index"`
+	Until int64  // 0 while it lasts
+}

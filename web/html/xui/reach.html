@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="{{ .lang }}">
+{{template "head" .}}
+<style>
+    .sb-page.has-side { grid-template-columns: minmax(0, 1fr) 360px; }
+    html.is-rtl .rc-page { font-variant-numeric: normal; }
+    .rc-senses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--sb-line); }
+    .rc-sense { display: flex; flex-direction: column; gap: 3px; min-height: 92px; padding: 14px 20px; border: 0; border-inline-end: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; min-width: 0; }
+    .rc-sense:first-child { padding-inline-start: 28px; } .rc-sense:last-child { border-inline-end: 0; }
+    .rc-sense:hover, .rc-sense.is-sel { background: var(--sb-panel); }
+    .rc-sense.is-sel { box-shadow: inset 0 -2px 0 var(--sb-accent); }
+    .rc-sense > span { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sb-mute); }
+    .rc-sense > b { font-weight: 600; }
+    .rc-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--sb-field); } .rc-dot.l1 { background: var(--sb-ok); } .rc-dot.l2 { background: var(--sb-warn); } .rc-dot.l3 { background: var(--sb-bad); border-radius: 1px; }
+    .l3-t { color: var(--sb-bad) !important; } .l2-t { color: var(--sb-warn) !important; } .l1-t { color: var(--sb-ok) !important; }
+    .rc-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 20px; width: 100%; padding: 14px 28px; border: 0; border-bottom: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; }
+    .rc-row.is-head { padding-block: 12px 10px; font-size: 13px; color: var(--sb-mute); cursor: default; }
+    button.rc-row:hover, .rc-row.is-sel { background: var(--sb-panel); }
+    .rc-row.is-sel { box-shadow: inset 2px 0 0 var(--sb-accent); } html.is-rtl .rc-row.is-sel { box-shadow: inset -2px 0 0 var(--sb-accent); }
+    .rc-who { display: flex; flex-direction: column; min-width: 0; } .rc-who b { font-size: 15px; font-weight: 600; } .rc-who small { font-size: 13px; color: var(--sb-mute); }
+    .rc-lanes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .rc-lane { display: grid; grid-template-columns: 92px minmax(0, 1fr) 82px; gap: 0 12px; align-items: center; min-height: 26px; } .rc-lane > span:first-child { font-size: 13px; color: var(--sb-mute); } .rc-lane > b { font-weight: 600; text-align: end; white-space: nowrap; }
+    .rc-line { display: flex; align-items: center; gap: 12px; min-width: 0; height: 26px; } .rc-line > strong { flex: 0 1 auto; font-size: 13px; font-weight: 600; } .rc-line > u { flex: 1; min-width: 0; height: 0; border-top: 1px solid var(--sb-line); } .rc-line > u.is-none { border-top: 1px dashed var(--sb-field); }
+    .rc-ticks { height: 14px; flex: none; width: 100%; --c: var(--sb-accent); background: repeating-linear-gradient(90deg, var(--c) 0 2.5px, transparent 2.5px 14px); } html.is-rtl .rc-ticks { background: repeating-linear-gradient(-90deg, var(--c) 0 2.5px, transparent 2.5px 14px); }
+    .rc-ticks.is-bad { --c: var(--sb-bad); } .rc-ticks.is-doubt { --c: var(--sb-warn); }
+    .rc-end { width: 5px; height: 26px; flex: none; margin-inline-start: -12px; background: var(--sb-bad); } .rc-end.is-only { margin: 0; }
+    .rc-note { margin: 0; padding: 14px 28px 18px; font-size: 13px; line-height: 1.7; color: var(--sb-mute); }
+    .rc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 28px 10px; border-top: 1px solid var(--sb-line); }
+    .rc-ev { display: grid; grid-template-columns: 116px 8px minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; padding: 10px 28px; border-top: 1px solid var(--sb-line); } .rc-ev small { color: var(--sb-mute); font-size: 13px; }
+    .rc-on { display: flex; align-items: flex-start; gap: 14px; margin-top: auto; padding: 18px 28px; border-top: 1px solid var(--sb-line); } .rc-on p { margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--sb-mute); } .rc-on b { font-weight: 600; }
+    .rc-big { font-size: 34px; font-weight: 500; letter-spacing: -.02em; line-height: 1.15; } .rc-big small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.5; letter-spacing: 0; color: var(--sb-mute); }
+    .rc-day { display: flex; flex-direction: column; gap: 5px; } .rc-day > span { display: flex; justify-content: space-between; font-size: 13px; color: var(--sb-mute); }
+    .rc-day svg { display: block; width: 100%; height: 22px; } .rc-day rect.s-ok { fill: var(--sb-accent); } .rc-day rect.s-bad { fill: var(--sb-bad); } .rc-day rect.s-doubt { fill: var(--sb-warn); } .rc-day rect.s-none { fill: var(--sb-line); }
+    .rc-hrs { display: flex; justify-content: space-between; direction: ltr; font-size: 12px; color: var(--sb-mute); }
+    .rc-it { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--sb-line); font-size: 13px; line-height: 1.55; } .rc-it:last-child { border-bottom: 0; }
+    .rc-it > span:first-child { display: flex; flex-direction: column; min-width: 0; color: var(--sb-mute); } .rc-it > span:first-child b { font-size: 14px; font-weight: 600; color: var(--sb-text); overflow-wrap: anywhere; } .rc-it > :last-child:not(:first-child) { flex: none; text-align: end; }
+    .rc-side { position: sticky; top: 55px; align-self: start; height: calc(100vh - 55px); overflow: auto; box-sizing: border-box; }
+    html.no-scroll, html.no-scroll body { overflow: hidden; }
+    @media (max-width: 1180px) {
+        .sb-page.has-side { grid-template-columns: minmax(0, 1fr); }
+        .rc-side { position: fixed; z-index: 1000; inset-block: 0; inset-inline-end: 0; height: auto; align-self: stretch; width: min(100vw, 420px); padding-top: max(20px, env(safe-area-inset-top)); overscroll-behavior: contain; }
+        .rc-veil { position: fixed; z-index: 999; inset: 0; background: rgba(4, 8, 14, .5); }
+        .rc-senses { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rc-sense:nth-child(2) { border-inline-end: 0; } .rc-sense:nth-child(-n+2) { border-bottom: 1px solid var(--sb-line); } .rc-sense:nth-child(3) { padding-inline-start: 28px; }
+    }
+    @media (max-width: 860px) {
+        .rc-page .sb-state { padding-inline: 18px; } .rc-sense, .rc-sense:first-child, .rc-sense:nth-child(3) { padding: 12px 18px; } .rc-sense > b { font-size: 13px; }
+        .rc-row { grid-template-columns: minmax(0, 1fr); padding: 12px 18px; } .rc-row.is-head { display: none; }
+        .rc-who { flex-direction: row; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+        .rc-lane { grid-template-columns: 58px minmax(0, 1fr) auto; min-height: 24px; } .rc-lane > b { min-width: 52px; font-size: 13px; }
+        .rc-line { gap: 8px; } .rc-end { margin-inline-start: -8px; } .rc-end.is-only { margin: 0; } .rc-line > u { display: none; } .rc-line > u.is-none { display: block; }
+        .rc-note, .rc-h, .rc-on { padding-inline: 18px; } .rc-ev { grid-template-columns: 8px minmax(0, 1fr) auto; padding-inline: 18px; } .rc-ev > :first-child { grid-row: 2; grid-column: 2 / 4; }
+        .rc-side { padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); }
+    }
+</style>
+<body>
+<a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
+    {{ template "commonSider" . }}
+    <a-layout id="content-layout">
+        <a-layout-content>
+            <div class="sb-page rc-page" :class="{ 'has-side': sel, 'is-wait': !ready }">
+                <main class="sb-main">
+                    <template v-if="now && now.on">
+                    <div class="sb-state">
+                        <div class="sb-state-t"><h1 class="sb-h1">[[ now.title ]]</h1><p>[[ now.text ]][[ now.since ? ' ' + T.since.replace('{t}', when(now.since)) : '' ]]</p></div>
+                        <div class="sb-reads" v-if="reads.length"><div class="sb-read" v-for="r in reads" :key="r.node"><span>[[ T.gets.replace('{name}', r.name) ]]</span><b>[[ num(r.ok) ]]<small dir="auto">[[ T.of.replace('{n}', num(r.all)) ]]</small></b></div></div>
+                    </div>
+                    <div class="rc-senses">
+                        <button type="button" v-for="s in now.senses" :key="s.id" class="rc-sense" :class="{ 'is-sel': sel === s.id }" :aria-pressed="sel === s.id ? 'true' : 'false'" @click="pick(s.id)"><span><i class="rc-dot" :class="'l' + s.level"></i>[[ names[s.id] ]]</span><b :class="s.level > 1 ? 'l' + s.level + '-t' : ''">[[ s.title ]]</b></button>
+                    </div>
+                    <p v-if="now.member" class="rc-note sb-bar-note">[[ T.member ]]</p>
+
+                    <template v-if="now.nets.length">
+                        <div class="rc-row is-head"><span>[[ T.network ]]</span><span style="display: flex; justify-content: space-between"><span>[[ T.hour ]]</span><span>[[ T.conns ]]</span></span></div>
+                        <button type="button" class="rc-row" v-for="n in now.nets" :key="n.id" :class="{ 'is-sel': sel === 'n' + n.id }" @click="pick('n' + n.id)">
+                            <span class="rc-who"><b class="sb-cut" dir="auto" :title="n.name">[[ n.name ]]</b><small v-if="n.clients">[[ T.clients.replace('{n}', num(n.clients)) ]]</small></span>
+                            <span class="rc-lanes">
+                                <span class="rc-lane" v-for="l in n.lanes" :key="l.node"><span class="sb-cut" :title="l.name || T.direct">[[ l.name || T.direct ]]</span>
+                                    <span class="rc-line" v-if="l.state === 'open'"><i class="rc-ticks" role="img" :aria-label="T.arrived"></i></span>
+                                    <span class="rc-line" v-else-if="l.state === 'frozen' && l.packets"><i class="rc-ticks is-bad" aria-hidden="true" :style="{ width: Math.min(l.packets, phone ? 7 : 24) * 14 + 'px' }"></i><i class="rc-end" aria-hidden="true"></i><strong class="l3-t sb-cut">[[ (phone ? T.stopsShort : T.stops).replace('{n}', num(l.packets)) ]]</strong><u></u></span>
+                                    <span class="rc-line" v-else-if="l.state === 'mute' || l.state === 'frozen'"><i class="rc-end is-only" aria-hidden="true"></i><strong class="l3-t sb-cut">[[ T.mute ]]</strong><u></u></span>
+                                    <span class="rc-line" v-else-if="l.state === 'doubt'"><i class="rc-ticks is-doubt" aria-hidden="true" :style="{ width: phone ? '56px' : '140px' }"></i><strong class="l2-t sb-cut">[[ T.doubt ]]</strong><u></u></span>
+                                    <span class="rc-line" v-else><strong class="sb-cut" style="font-weight: 400; color: var(--sb-mute)">[[ T.nobody ]]</strong><u class="is-none"></u></span>
+                                    <b :class="l.state === 'frozen' || l.state === 'mute' ? 'l3-t' : ''">[[ l.bad ? T.ofN.replace('{n}', num(l.state === 'open' ? l.ok : l.bad)).replace('{m}', num(l.ok + l.bad)) : l.ok ? num(l.ok) : '—' ]]</b>
+                                </span>
+                            </span>
+                        </button>
+                    </template>
+                    <div v-else class="sb-empty">[[ T.noNets ]]</div>
+                    <p class="rc-note">[[ T.note ]]</p>
+
+                    <div class="rc-h"><h2 class="sb-h2">[[ T.happened ]]</h2></div>
+                    <div v-for="(e, i) in events.slice(0, shown)" :key="i" class="rc-ev"><small>[[ when(e.at) ]]</small><i class="rc-dot" :class="'l' + e.level"></i><span>[[ e.title ]]</span><small>[[ e.until ? span(e.until - e.at) : T.lasts ]]</small></div>
+                    <p v-if="!events.length" class="rc-note" style="padding-top: 0">[[ T.nothing ]]</p>
+                    <div v-if="events.length > shown" style="padding: 12px 28px 20px"><button type="button" class="sb-btn" style="width: 100%" @click="shown += 20">[[ T.more ]]</button></div>
+                    <label class="rc-on"><a-switch checked :loading="busy" :aria-label="T.on" @change="turn"></a-switch><span><b>[[ T.on ]]</b><p>[[ T.onHint ]]</p></span></label>
+                    </template>
+                    <div v-else-if="now" class="sb-empty"><h1 class="sb-h1">[[ T.off ]]</h1><span style="max-width: 560px">[[ T.offHint ]]</span><button type="button" class="sb-btn is-main" :disabled="busy" @click="turn(true)">[[ T.on ]]</button><span style="max-width: 560px; font-size: 13px">[[ T.onHint ]]</span></div>
+                    <div v-else-if="failed" class="sb-empty"><span>[[ T.loadFailed ]]</span><button type="button" class="sb-btn is-main" @click="refresh">[[ T.retry ]]</button></div>
+                    <div v-else class="sb-empty"><a-spin></a-spin></div>
+                </main>
+
+                <div v-if="sel" class="rc-veil" v-show="narrow" @click="pick('')"></div>
+                <aside v-if="sel && now" class="sb-side rc-side" :aria-label="net ? net.name : names[sel]">
+                    <div style="display: flex; justify-content: space-between; gap: 12px"><div class="sb-state-t"><h2 class="sb-h1">[[ net ? net.name : names[sel] ]]</h2><p v-if="sense">[[ sense.title ]]</p><p v-else-if="worst" :class="stateOf(worst).cls">[[ stateOf(worst).text ]]</p></div><button type="button" class="sb-ib" :aria-label="T.close" @click="pick('')"><svg class="sb-ic"><use href="#i-x"/></svg></button></div>
+
+                    <template v-if="net">
+                        <div v-if="worst && worst.bad" class="sb-sec"><div class="rc-big" :class="worst.state === 'open' ? '' : stateOf(worst).cls">[[ T.ofN.replace('{n}', num(worst.bad)).replace('{m}', num(worst.ok + worst.bad)) ]] <small>[[ T.stopped ]]</small></div>
+                            <div v-if="worst.packets"><div class="sb-kv"><span>[[ T.stopsAfter ]]</span><b>[[ T.packets.replace('{n}', num(worst.packets)).replace('{k}', num(worst.kb)) ]]</b></div><div v-if="worst.since" class="sb-kv"><span>[[ T.first ]]</span><b>[[ when(worst.since) ]]</b></div></div>
+                        </div>
+                        <div class="sb-sec"><h2 class="sb-h2">[[ T.day ]]</h2>
+                            <div v-for="t in day.tracks" :key="t.node" class="rc-day"><span><span>[[ t.name || T.direct ]]</span><b :class="laneOf(t.node).cls" style="font-weight: 600">[[ laneOf(t.node).text ]]</b></span>
+                                <svg viewBox="0 0 288 22" preserveAspectRatio="none" role="img" :aria-label="(t.name || T.direct) + ', ' + T.day"><rect v-for="b in bars(t)" :key="b.x" :class="'s-' + b.s" :x="b.x" :width="b.w" :y="b.s === 'none' ? 10.5 : b.s === 'ok' ? 7 : 0" :height="b.s === 'none' ? 1 : b.s === 'ok' ? 8 : 22"><title>[[ b.t ]]</title></rect></svg></div>
+                            <div class="rc-hrs"><span v-for="h in hours">[[ h ]]</span></div>
+                        </div>
+                        <div class="sb-sec is-tight" v-if="day.people.length"><h2 class="sb-h2" style="margin-bottom: 6px">[[ T.who ]]</h2><div v-for="p in day.people" :key="p.name" class="sb-kv"><b dir="auto" style="font-weight: 600; color: var(--sb-text)">[[ p.name ]]</b><span>[[ T.times.replace('{n}', num(p.n)) ]]</span></div></div>
+                    </template>
+
+                    <template v-else-if="sense">
+                        <p v-if="sense.text" style="margin: -6px 0 0">[[ sense.text ]][[ sense.since ? ' ' + T.since.replace('{t}', when(sense.since)) : '' ]]</p>
+                        <p class="sb-mute" style="margin: 0; font-size: 13px; line-height: 1.7">[[ hints[sel] ]]</p>
+                        <div v-if="sel === 'conns'" class="sb-sec is-tight"><div v-for="n in now.nets" :key="n.id" class="rc-it"><span><b dir="auto">[[ n.name ]]</b></span><span><span v-for="l in n.lanes" :key="l.node" style="display: block"><span class="sb-mute">[[ l.name || T.direct ]]</span> <b :class="stateOf(l).cls" style="font-weight: 600">[[ stateOf(l).text ]]</b></span></span></div></div>
+                        <div v-if="sel === 'door'" class="sb-sec is-tight"><div v-for="v in list" :key="v.ip + v.reason" class="rc-it"><span><b class="sb-ltr">[[ v.ip ]]</b><span>[[ [v.net, v.country].filter(Boolean).join(' · ') ]]</span><span :class="v.reason === 'knew' ? (v.country === 'IR' ? 'l3-t' : 'l2-t') : ''">[[ reasons[v.reason] ]]<template v-if="v.asked">: <bdi>[[ v.asked ]]</bdi></template></span></span><span class="sb-mute"><span style="display: block">[[ when(v.last) ]]</span><span v-if="v.count > 1">[[ T.visits.replace('{n}', num(v.count)) ]]</span></span></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.doorEmpty ]]</p></div>
+                        <div v-if="sel === 'routes'" class="sb-sec is-tight"><div v-for="r in list" :key="r.prefix" class="rc-it"><span><b>[[ r.net ]]</b><span class="sb-ltr">[[ r.prefix ]]</span></span><span><b v-if="r.gone" class="l3-t" style="font-weight: 600">[[ T.gone ]]</b><span v-else>[[ T.routers.replace('{n}', num(r.seen)) ]]</span><span class="sb-mute" style="display: block">[[ when(r.gone || r.at) ]]</span></span></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.routesEmpty ]]</p></div>
+                        <template v-if="sel === 'way'"><div v-for="w in list" :key="w.server" class="sb-sec is-tight"><h2 v-if="w.server" class="sb-h2" style="display: flex; justify-content: space-between; gap: 12px"><span class="sb-cut">[[ w.server ]]</span><span v-if="w.silent" class="l3-t" style="flex: none; font-size: 13px; font-weight: 400">[[ T.noReport.replace('{t}', when(w.at)) ]]</span></h2><div v-for="t in w.targets" :key="t.name" class="rc-it"><span><b><bdi>[[ t.name ]]</bdi></b><span v-if="t.home">[[ T.home ]]</span></span><span :class="wayState(t).cls">[[ wayState(t).text ]]</span></div></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.wayEmpty ]]</p></template>
+                    </template>
+                </aside>
+            </div>
+        </a-layout-content>
+    </a-layout>
+</a-layout>
+{{template "js" .}}
+{{template "component/themeSwitcher" .}}
+<script>
+    const app = new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#app',
+        data: {
+            themeSwitcher, siderDrawer,
+            ready: false, failed: false, busy: false, narrow: window.innerWidth <= 1180, phone: window.innerWidth <= 860, now: null, events: [], shown: 8, sel: '', day: { from: 0, step: 600, tracks: [], people: [] }, list: [],
+            T: {
+                gets: '{{ i18n "sb.rcGets" }}', direct: '{{ i18n "sb.rcDirect" }}', servers: '{{ i18n "sb.rcServers" }}', noReport: '{{ i18n "sb.rcNoReport" }}', of: '{{ i18n "sb.rcOf" }}', network: '{{ i18n "sb.rcNetwork" }}', hour: '{{ i18n "sb.rcHour" }}', arrived: '{{ i18n "sb.rcArrived" }}', conns: '{{ i18n "sb.rcConns" }}',
+                stops: '{{ i18n "sb.rcStops" }}', stopsShort: '{{ i18n "sb.rcStopsShort" }}', mute: '{{ i18n "sb.rcMute" }}', doubt: '{{ i18n "sb.rcDoubt" }}', nobody: '{{ i18n "sb.rcNobody" }}', clients: '{{ i18n "sb.rcClients" }}', ofN: '{{ i18n "sb.rcOfN" }}', since: '{{ i18n "sb.rcSince" }}',
+                noNets: '{{ i18n "sb.rcNoNets" }}', note: '{{ i18n "sb.rcNote" }}', day: '{{ i18n "sb.rcDay" }}', now: '{{ i18n "sb.rcNow" }}', stopped: '{{ i18n "sb.rcStopped" }}', stopsAfter: '{{ i18n "sb.rcStopsAfter" }}', packets: '{{ i18n "sb.rcPackets" }}', first: '{{ i18n "sb.rcFirst" }}',
+                who: '{{ i18n "sb.rcWho" }}', times: '{{ i18n "sb.rcTimes" }}', frozen: '{{ i18n "sb.rcFrozen" }}', open: '{{ i18n "sb.rcOpen" }}', unsure: '{{ i18n "sb.rcUnsure" }}', quiet: '{{ i18n "sb.rcQuiet" }}', happened: '{{ i18n "sb.rcHappened" }}', nothing: '{{ i18n "sb.rcNothing" }}', lasts: '{{ i18n "sb.rcLasts" }}',
+                min: '{{ i18n "sb.rcMin" }}', hours: '{{ i18n "sb.rcHours" }}', days: '{{ i18n "sb.rcDays" }}', visits: '{{ i18n "sb.rcVisits" }}', doorEmpty: '{{ i18n "sb.rcDoorEmpty" }}', routesEmpty: '{{ i18n "sb.rcRoutesEmpty" }}', routers: '{{ i18n "sb.rcRouters" }}', gone: '{{ i18n "sb.rcGone" }}', wayEmpty: '{{ i18n "sb.rcWayEmpty" }}',
+                answers: '{{ i18n "sb.rcAnswers" }}', noAnswer: '{{ i18n "sb.rcNoAnswer" }}', froze: '{{ i18n "sb.rcFroze" }}', never: '{{ i18n "sb.rcNever" }}', home: '{{ i18n "sb.rcHome" }}', on: '{{ i18n "sb.rcOn" }}', onHint: '{{ i18n "sb.rcOnHint" }}', off: '{{ i18n "sb.rcOff" }}', offHint: '{{ i18n "sb.rcOffHint" }}', member: '{{ i18n "sb.rcMember" }}',
+                close: '{{ i18n "close" }}', more: '{{ i18n "menu.more" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}',
+            },
+            names: { conns: '{{ i18n "sb.rcConnsName" }}', door: '{{ i18n "sb.rcDoorName" }}', routes: '{{ i18n "sb.rcRoutesName" }}', way: '{{ i18n "sb.rcWayName" }}' },
+            hints: { conns: '{{ i18n "sb.rcConnsHint" }}', door: '{{ i18n "sb.rcDoorHint" }}', routes: '{{ i18n "sb.rcRoutesHint" }}', way: '{{ i18n "sb.rcWayHint" }}' },
+            reasons: { knew: '{{ i18n "sb.rcKnew" }}', name: '{{ i18n "sb.rcName" }}', junk: '{{ i18n "sb.rcJunk" }}' },
+        },
+        computed: {
+            net() { return this.sel[0] === 'n' && this.now.nets.find(n => 'n' + n.id === this.sel) || null; },
+            sense() { return this.now.senses.find(s => s.id === this.sel) || null; },
+            worst() { const w = { frozen: 4, mute: 4, doubt: 3, open: 2, none: 1 }; return this.net && this.net.lanes.slice().sort((a, b) => w[b.state] - w[a.state] || b.bad - a.bad)[0]; },
+            // how many networks get through, for each way in
+            reads() {
+                const count = (id, name, lanes) => { const l = this.now.nets.map(lanes).filter(l => l.length); return { node: id, name, ok: l.filter(x => x.every(y => y.state === 'open')).length, all: l.length }; };
+                const seen = n => n.lanes.filter(l => l.state !== 'none'), servers = {};
+                this.now.nets.forEach(n => seen(n).forEach(l => { servers[l.node] = l.name || this.T.direct; }));
+                const ids = Object.keys(servers).map(Number).sort((a, b) => a - b), far = ids.filter(i => i);
+                // one number for each server, or for all of them when they would not fit
+                if (far.length < 4) return ids.map(i => count(i, servers[i], n => seen(n).filter(l => l.node === i)));
+                return (servers[0] ? [count(0, servers[0], n => seen(n).filter(l => !l.node))] : []).concat(count(-1, this.T.servers.replace('{n}', this.num(far.length)), n => seen(n).filter(l => l.node)));
+            },
+            hours() { const l = []; for (let i = 0; i < 4; i++) l.push(this.clock(this.day.from + i * 48 * this.day.step)); l[3] = this.T.now; return this.day.from ? l : []; },
+        },
+        methods: {
+            num(v) { return document.documentElement.lang.startsWith('fa') ? String(v).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]) : String(v); },
+            clock(s) { const d = new Date(s * 1000); return this.num(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); },
+            when(s) { const d = new Date(s * 1000), day = d.toDateString() === new Date().toDateString(); return '\u2066' + (day ? '' : this.num(String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0')) + ' ') + this.clock(s) + '\u2069'; },
+            span(s) { const T = this.T, m = Math.max(1, Math.round(s / 60)); return m < 90 ? T.min.replace('{n}', this.num(m)) : m < 2880 ? T.hours.replace('{n}', this.num(Math.round(m / 60))) : T.days.replace('{n}', this.num(Math.round(m / 1440))); },
+            stateOf(l) { const T = this.T; return { frozen: { text: T.frozen, cls: 'l3-t' }, mute: { text: T.frozen, cls: 'l3-t' }, doubt: { text: T.unsure, cls: 'l2-t' }, open: { text: T.open, cls: 'l1-t' } }[l.state] || { text: T.quiet, cls: 'sb-mute' }; },
+            laneOf(node) { return this.stateOf(this.net.lanes.find(l => l.node === node) || {}); },
+            wayState(t) { const T = this.T; return !t.up ? t.worked ? { text: T.noAnswer, cls: 'l3-t' } : { text: T.never, cls: 'sb-mute' } : t.froze ? { text: T.froze, cls: 'l3-t' } : { text: T.answers, cls: 'l1-t' }; },
+            // neighbours of the same state become one bar
+            bars(t) {
+                const out = [];
+                t.spans.forEach((p, i) => { const l = out[out.length - 1]; if (l && l.s === p.s) { l.w += 2; l.n++; l.ok += p.ok; l.bad += p.bad; } else out.push({ s: p.s, x: i * 2, w: 2, i, n: 1, ok: p.ok, bad: p.bad }); });
+                out.forEach(b => { b.t = this.clock(this.day.from + b.i * this.day.step) + ' – ' + this.clock(this.day.from + (b.i + b.n) * this.day.step) + (b.s === 'none' ? '' : ' · ' + this.T.ofN.replace('{n}', this.num(b.ok)).replace('{m}', this.num(b.ok + b.bad))); });
+                return out;
+            },
+            pick(id) { if (id === this.sel) id = this.narrow ? id : ''; this.sel = id; this.list = []; this.day = { from: 0, step: 600, tracks: [], people: [] }; document.documentElement.classList.toggle('no-scroll', !!id && this.narrow); this.loadSide(); },
+            async loadSide() {
+                const id = this.sel;
+                if (!id || id === 'conns') return;
+                const msg = await HttpUtil.post(id[0] === 'n' ? '/xui/reach/net/' + id.slice(1) : '/xui/reach/details/' + id, {}, { silent: true });
+                if (!msg.success || this.sel !== id) return;
+                if (id[0] === 'n') this.day = msg.obj; else this.list = msg.obj || [];
+            },
+            async refresh() {
+                const got = await Promise.all([HttpUtil.post('/xui/reach/now', {}, { silent: true }), HttpUtil.post('/xui/reach/details/events', {}, { silent: true })]);
+                if (got[1].success) this.events = got[1].obj || [];
+                if (!got[0].success) { this.failed = !this.now; return false; }
+                const first = !this.now;
+                this.now = got[0].obj; this.failed = false;
+                if (this.sel[0] === 'n' && !this.net) this.sel = '';
+                // on a wide screen what matters most is open from the start
+                if (first && !this.narrow && this.now.on) { const bad = this.now.senses.find(s => s.level === 3 && s.id !== 'conns'), n = this.now.nets[0]; this.sel = n && n.lanes.some(l => l.state !== 'none') && (!bad || n.lanes.some(l => l.state === 'frozen' || l.state === 'mute')) ? 'n' + n.id : bad ? bad.id : ''; }
+                this.loadSide();
+                return true;
+            },
+            async turn(on) { this.busy = true; await HttpUtil.post('/xui/reach/enable', { on: on === true }); this.sel = ''; await this.refresh(); this.busy = false; },
+        },
+        async mounted() {
+            window.addEventListener('resize', debounce(() => { this.narrow = window.innerWidth <= 1180; this.phone = window.innerWidth <= 860; document.documentElement.classList.toggle('no-scroll', !!this.sel && this.narrow); }, 100));
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.sel && this.narrow) this.pick(''); });
+            const started = this.refresh();
+            firstPaint(this, started);
+            for (let i = 0; i < 3 && !(i ? await this.refresh() : await started); i++) await PromiseUtil.sleep(1500);
+            setInterval(() => { if (!document.hidden) this.refresh(); }, 10000);
+        },
+    });
+</script>
+</body>
+</html>

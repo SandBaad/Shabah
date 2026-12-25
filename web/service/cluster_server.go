@@ -313,6 +313,7 @@ func (h *clusterHandler) poll(w http.ResponseWriter, r *http.Request) {
 type heartbeatRequest struct {
 	Version string          `json:"version"`
 	Info    json.RawMessage `json:"info"`
+	Reach   *ReachReport    `json:"reach,omitempty"`
 }
 
 type heartbeatResponse struct {
@@ -325,6 +326,10 @@ type heartbeatResponse struct {
 	Tunnels *[]TunnelSpec `json:"tunnels,omitempty"`
 	// what this server must install now, if anything
 	Update *UpdateFile `json:"update,omitempty"`
+	// this server stands in a country with filtering: test the way out from it
+	Watch bool `json:"watch,omitempty"`
+	// the connections it saw are of interest here
+	Reach bool `json:"reach,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -360,6 +365,7 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
+	reach.fromNode(ref.Id, req.Reach)
 	specs, err := (&RelayService{}).SpecsFor(ref.Id)
 	if err != nil {
 		unavailable(w, err) // the node keeps its last routes
@@ -372,7 +378,7 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	ros := &RolloutService{}
 	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun,
-		Update: ros.OrderFor(ref.Id)})
+		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn()})
 	go ros.Tick()
 }
 

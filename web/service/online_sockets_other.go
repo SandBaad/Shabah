@@ -2,10 +2,17 @@
 
 package service
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 func busyAddresses(map[uint16]bool) map[string]bool { return nil }
 
 func closeConnections(map[string]bool, map[uint16]bool) error {
 	return errors.New("not supported here")
 }
+
+func tcpLooks(map[uint16]bool) ([]connLook, error) { return nil, errors.New("not supported here") }
+
+func tcpEnds(context.Context, chan<- connEnd) bool { return false }

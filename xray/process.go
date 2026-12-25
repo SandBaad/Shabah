@@ -73,7 +73,7 @@ func newProcess(config *Config) *process {
 	return &process{
 		version:   "Unknown",
 		config:    config,
-		logWriter: NewLogWriter(),
+		logWriter: &LogWriter{quiet: config.Quiet},
 		startTime: time.Now(),
 	}
 }
@@ -120,10 +120,14 @@ func (p *Process) GetConfig() *Config {
 }
 
 func (p *Process) GetOnlineOutbounds() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return p.onlineOutbounds
 }
 
 func (p *Process) SetOnlineOutbounds(tags []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.onlineOutbounds = tags
 }
 

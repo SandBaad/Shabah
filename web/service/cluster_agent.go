@@ -581,7 +581,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
-		st, err := postJSON(rctx, client, url, heartbeatRequest{Version: config.GetVersion(), Info: info}, &resp)
+		seen := reach.report()
+		st, err := postJSON(rctx, client, url, heartbeatRequest{Version: config.GetVersion(), Info: info, Reach: seen}, &resp)
 		cancel()
 		switch {
 		case ctx.Err() != nil:
@@ -593,6 +594,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			}
 			fail = 0
 			confirmPanel()
+			reach.delivered(seen, resp.Reach, resp.Watch)
 			updater.obey(resp.Update, client, "https://"+id.Addr)
 			// only a complete plan (routes and tunnels) counts; anything else changes nothing
 			if resp.Relays != nil && resp.Tunnels != nil {

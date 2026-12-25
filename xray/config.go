@@ -31,6 +31,8 @@ func (c *APIConfig) Equals(other *APIConfig) bool {
 }
 
 type Config struct {
+	// the core is asked for more messages than the admin wants to see
+	Quiet            bool                 `json:"-"`
 	API              APIConfig            `json:"api"`
 	LogConfig        json_util.RawMessage `json:"log"`
 	RouterConfig     json_util.RawMessage `json:"routing"`

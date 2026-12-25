@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net"
@@ -181,7 +182,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	xrayConfig.RouterConfig = blockedIPRules(xrayConfig, mergedRouting)
+	xrayConfig.RouterConfig = clientRules(xrayConfig, mergedRouting)
 	hearStrangers(xrayConfig)
 
 	return xrayConfig, nil
@@ -303,6 +304,78 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	return nil
 }
 
+// applyAds gives the running core the present ad rule. Everything else in its
+// rules stays: a change that needs a restart is not made here.
+func (s *XrayService) applyAds() error {
+	if !lock.TryLock() {
+		return nil // starting or stopping; the config will have it, or the next look
+	}
+	defer lock.Unlock()
+	if p == nil || !p.IsRunning() {
+		return nil
+	}
+	cfg := p.GetConfig()
+	routing := map[string]any{}
+	if err := json.Unmarshal(cfg.RouterConfig, &routing); err != nil {
+		return err
+	}
+	if script, _ := routing["script"].(string); script != "" {
+		return nil
+	}
+	rules := []any{}
+	had := false
+	old, _ := routing["rules"].([]any)
+	for _, r := range old {
+		m, _ := r.(map[string]any)
+		if m["ruleTag"] == adsRuleTag {
+			had = true
+		} else if m["outboundTag"] == blockTag {
+			rules = append(rules, r)
+		}
+	}
+	rule := (&AdBlockService{}).rule()
+	if rule == nil && !had {
+		return nil
+	}
+	if rule != nil {
+		rules = append(rules, rule)
+	}
+	// the admin's own rules may have changed since the core started
+	own, err := s.routingRuleService.BuildDbRulesArray()
+	if err != nil {
+		return err
+	}
+	routing["rules"] = append(rules, own...)
+	next, err := json.Marshal(routing)
+	if err != nil || bytes.Equal(next, cfg.RouterConfig) {
+		return err
+	}
+	if err := s.xrayAPI.Init(p.GetAPIAddr()); err != nil {
+		return err
+	}
+	defer s.xrayAPI.Close()
+	var added *xray.OutboundConfig
+	if rule != nil {
+		have, err := s.xrayAPI.HasOutbound(blockTag)
+		if err != nil {
+			return err
+		}
+		if !have {
+			out := blockOutbound()
+			b, _ := json.Marshal(out)
+			if err := s.xrayAPI.AddOutbound(b); err != nil {
+				return err
+			}
+			added = &out
+		}
+	}
+	if err := s.xrayAPI.ReplaceRules(next); err != nil {
+		return err
+	}
+	p.SetRouting(next, added)
+	return nil
+}
+
 func (s *XrayService) StopXray() error {
 	lock.Lock()
 	defer lock.Unlock()
@@ -330,6 +403,9 @@ func coreInbound(inbound *model.Inbound) (*xray.InboundConfig, bool, error) {
 	// get settings clients
 	settings := map[string]interface{}{}
 	json.Unmarshal([]byte(inbound.Settings), &settings)
+	if multiUser(inbound, settings) && (&AdBlockService{}).On() {
+		inbound.Sniffing = withSniffing(inbound.Sniffing)
+	}
 	clients, ok := settings["clients"].([]interface{})
 	if ok {
 		// check users active or not

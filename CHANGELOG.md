@@ -3,6 +3,18 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.17.0
+
+- Ad blocking: ads and trackers in websites and apps are blocked on the server, and clients install nothing. Turn it on under Clients, Ad blocking, for everyone or only for those who want it.
+- Clients get a switch of their own on their subscription page. It works within seconds and does not interrupt anybody.
+- "Update the list" fetches the newest list of ad addresses. A broken or half-empty list never replaces a good one. The lists come from HaGeZi and PersianBlocker.
+- Ads inside YouTube stay: they come from the same address as the video, so no server can tell them apart.
+- Overview: "Since boot" and the speed count only what really goes over the internet. Traffic inside the server, and private tunnels a second time, were counted too.
+- Overview: the peak is marked on the higher of the two lines, and its label no longer covers a line.
+- Reach: scanners in Iranian data centres that knock on a server in Iran are no longer listed as an operator.
+- The update window asks GitHub by itself when it is opened.
+- Clients on phones: "Expires in Never" is now "Expiry Never".
+
 ## 1.16.1
 
 - The ghost in the mark has no eyes any more: in the header, on the login page, in the browser tab and while a page loads.

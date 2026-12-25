@@ -19,6 +19,8 @@
     .pe-name { display: flex; align-items: center; gap: 8px; min-width: 0; } .pe-name em { flex: none; max-width: 110px; padding: 0 7px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); font-style: normal; font-size: 11.5px; line-height: 1.7; color: var(--sb-mute); }
     .pe-bulk { position: sticky; z-index: 20; bottom: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 28px; background: var(--sb-panel); border-top: 1px solid var(--sb-accent); } .pe-bulk > b { font-weight: 600; margin-inline-end: auto; }
     .pe-g { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--sb-line); } .pe-g:last-child { border-bottom: 0; } .pe-g > span { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; } .pe-g b { font-weight: 600; } .pe-g small { color: var(--sb-mute); } .pe-g .ant-input { flex: 1 1 150px; width: auto; }
+    .pe-ads, .pe-ads-s { display: flex; flex-direction: column; gap: 10px; } .pe-ads-s { padding-top: 16px; margin-top: 6px; border-top: 1px solid var(--sb-line); } .pe-ads-s .sb-kv { padding: 0; } .pe-ads b { font-weight: 600; } .pe-ads h2 { font-size: 14px; font-weight: 600; color: var(--sb-text); } .pe-ads-s > .sb-btn { margin-top: 6px; }
+    .is-turning { animation: pe-turn 1.1s linear infinite; } @keyframes pe-turn { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .is-turning { animation: none; } }
     .pe-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .pe-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 84px; padding: 10px; border: 1px solid var(--sb-line); border-radius: var(--sb-r); background: var(--sb-bg); color: var(--sb-mute); font: 500 12px/1.4 var(--tm-font); text-align: start; cursor: pointer; min-width: 0; }
     .pe-tile:hover { border-color: var(--sb-field); }
@@ -97,6 +99,7 @@
                         </a-dropdown>
                         <button type="button" class="sb-btn" :aria-pressed="picking ? 'true' : 'false'" @click="picking ? stopPicking() : picking = true"><svg class="sb-ic"><use href="#i-check"/></svg>[[ picking ? T.done : T.select ]]</button>
                         <button type="button" class="sb-btn" @click="groupsOpen = true"><svg class="sb-ic"><use href="#i-users"/></svg>[[ T.groups ]]</button>
+                        <button type="button" class="sb-btn" @click="openAds"><svg class="sb-ic"><use href="#i-ban"/></svg>[[ T.ads ]]</button>
                         <span class="sb-seg" role="group"><button type="button" v-for="f in filters" :key="f[0]" :class="{ 'is-on': filter === f[0] }" @click="filter = f[0]; shown = 60">[[ f[1] ]]</button></span>
                         <div class="sb-end pe-find">
                             <a-select v-model="inbound" style="width: 170px" :aria-label="T.config" :dropdown-class-name="themeSwitcher.currentTheme" @change="shown = 60"><a-select-option :value="0">[[ T.allConfigs ]]</a-select-option><a-select-option v-for="i in usable" :key="i.id" :value="i.id">[[ i.name ]]</a-select-option></a-select>
@@ -108,7 +111,7 @@
 
                     <template v-if="people.length">
                         <p class="sb-count">[[ T.online1.replace('{n}', count.online).replace('{m}', people.length) ]]<template v-if="count.near + count.out">. [[ T.near.replace('{n}', count.near).replace('{m}', count.out) ]]</template></p>
-                        <div class="pe-row is-head"><span></span><button v-for="h in [['name', T.client], ['', T.mayUse], ['used', T.traffic], ['expiry', T.expiresIn]]" :key="h[1]" type="button" :disabled="!h[0]" :class="{ 'is-on': sort.by === h[0], 'is-back': sort.by === h[0] && sort.back }" @click="setSort(h[0])">[[ h[1] ]]</button><span></span></div>
+                        <div class="pe-row is-head"><span></span><button v-for="h in [['name', T.client], ['', T.mayUse], ['used', T.traffic], ['expiry', T.expiry]]" :key="h[1]" type="button" :disabled="!h[0]" :class="{ 'is-on': sort.by === h[0], 'is-back': sort.by === h[0] && sort.back }" @click="setSort(h[0])">[[ h[1] ]]</button><span></span></div>
                         <template v-for="p in found.slice(0, shown)">
                         <div v-if="heads[p.id]" :key="'g' + p.id" class="pe-grp"><b>[[ p.group || T.noGroup ]]</b><span>[[ T.inUsers.replace('{n}', heads[p.id].n).replace('{m}', heads[p.id].online) ]]</span><span class="sb-ltr">[[ sizeFormat(heads[p.id].used) ]]</span><button v-if="picking" type="button" class="sb-btn is-bare" @click="pickMany(found.filter(x => x.group === p.group))">[[ T.pickAll ]]</button></div>
                         <div :key="p.id" class="pe-row" :class="{ 'is-sel': picking ? picked[p.id] : sel && sel.id === p.id }" @click="picking ? pick(p.id) : open(p.id)">
@@ -117,7 +120,7 @@
                             <span class="pe-who"><span class="pe-name"><b class="sb-cut" dir="auto" :title="p.name">[[ p.name ]]</b><em v-if="p.group && sort.by !== 'group'" class="sb-cut" :title="p.group">[[ p.group ]]</em></span><small :class="p.state.cls">[[ p.state.text ]]</small><sb-speed :rate="speedOf(p)"></sb-speed></span>
                             <span class="pe-chips"><span v-for="c in p.configs.slice(0, 4)" :key="c.email" class="pe-chip" :class="{ 'is-live': c.live }"><i class="sb-dot" :class="{ 'is-ok': c.live }"></i><span class="sb-cut">[[ c.name ]]</span></span><span v-if="p.configs.length > 4" class="pe-chip sb-ltr">+[[ p.configs.length - 4 ]]</span><small v-if="!p.configs.length" class="is-warn-t">[[ T.noConfig ]]</small></span>
                             <span class="pe-use"><span><b class="sb-ltr">[[ sizeFormat(p.used) ]]</b><span class="sb-mute">[[ quotaText(p) ]]</span></span><span v-if="p.quota > 0" class="sb-bar" :class="p.state.bar"><i :style="{ width: Math.min(100, 100 * p.used / p.quota) + '%' }"></i></span></span>
-                            <span class="pe-exp" :data-l="T.expiresIn">[[ expiryText(p) ]]</span>
+                            <span class="pe-exp" :data-l="T.expiry">[[ expiryText(p) ]]</span>
                             <span class="pe-act" @click.stop><a-dropdown :trigger="['click']"><button type="button" class="sb-ib" :aria-label="T.actions + ' ' + p.name"><svg class="sb-ic"><use href="#i-dots"/></svg></button>
                                 <a-menu slot="overlay" :theme="themeSwitcher.currentTheme" @click="a => rowAction(a.key, p)"><a-menu-item key="links"><svg class="sb-ic"><use href="#i-qr"/></svg>[[ T.linksQr ]]</a-menu-item><a-menu-item key="edit"><svg class="sb-ic"><use href="#i-edit"/></svg>[[ T.edit ]]</a-menu-item><a-menu-item key="reset"><svg class="sb-ic"><use href="#i-re"/></svg>[[ T.resetTraffic ]]</a-menu-item><a-menu-item key="del" class="is-bad-t"><svg class="sb-ic"><use href="#i-trash"/></svg>[[ T.del ]]</a-menu-item></a-menu>
                             </a-dropdown></span>
@@ -144,6 +147,7 @@
                         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px"><span class="sb-m">[[ T.down ]] <b>[[ sizeFormat(sel.down) ]]</b></span><span class="sb-m">[[ T.up ]] <b>[[ sizeFormat(sel.up) ]]</b></span><span class="sb-m">[[ T.expires ]] <b>[[ sel.expiry > 0 ? DateUtil.formatMillis(sel.expiry).slice(0, 10) : expiryText(sel) ]]</b></span></div>
                         <p v-if="sel.group" class="pe-note" style="font-size: 13px">[[ T.group ]]: <b style="color: var(--sb-text); font-weight: 600">[[ sel.group ]]</b></p>
                         <p v-if="sel.note" class="pe-note" style="font-size: 13px">[[ sel.note ]]</p>
+                        <div v-if="ads.on" class="sb-kv" style="align-items: center"><span style="font-size: 13px">[[ T.ads ]]</span><a-switch :checked="sel.ads > 0 || !sel.ads && ads.all" :aria-label="T.ads + ' ' + sel.name" @change="on => act(sel, 'ads', { on })"></a-switch></div>
                     </div>
                     <div class="pe-tiles" role="tablist">
                         <button type="button" role="tab" v-for="t in tiles" :key="t.id" class="pe-tile" :class="{ 'is-on': tab === t.id }" :aria-selected="tab === t.id ? 'true' : 'false'" @click="tab = t.id; ask = ''"><svg class="sb-ic"><use :href="'#i-' + t.icon"/></svg><span>[[ t.name ]]</span><b class="sb-ltr">[[ t.n ]]</b></button>
@@ -250,6 +254,23 @@
                 <p v-if="!groups.some(g => g.name)" class="pe-note" style="padding-top: 10px">[[ T.noGroups ]]</p>
             </a-modal>
 
+            <a-modal v-model="adsOpen" :title="T.ads" :footer="null" width="480px" :class="themeSwitcher.currentTheme">
+                <div class="pe-ads">
+                    <div class="sb-kv" style="align-items: center"><b>[[ T.enable ]]</b><a-switch :checked="ads.on" :loading="adsWait" :aria-label="T.ads" @change="on => saveAds({ on })"></a-switch></div>
+                    <p class="pe-note">[[ T.adsHint ]]<template v-if="!ads.on"> [[ T.adsCut ]]</template></p>
+                    <div v-if="ads.on" class="pe-ads-s"><h2 class="sb-h2">[[ T.adsWho ]]</h2>
+                        <span class="sb-seg" role="group" style="align-self: flex-start"><button type="button" :class="{ 'is-on': !ads.all }" :aria-pressed="ads.all ? 'false' : 'true'" @click="saveAds({ all: false })">[[ T.adsAsk ]]</button><button type="button" :class="{ 'is-on': ads.all }" :aria-pressed="ads.all ? 'true' : 'false'" @click="saveAds({ all: true })">[[ T.adsAll ]]</button></span>
+                        <p class="pe-note">[[ ads.all ? T.adsAllHint : T.adsAskHint ]]</p>
+                        <p v-if="!sub.enable || !sub.page" class="pe-note is-warn-t">[[ T.adsNoPage ]]</p></div>
+                    <div class="pe-ads-s">
+                        <div v-if="ads.on" class="sb-kv"><span>[[ T.adsUse ]]</span><b>[[ T.adsOf.replace('{n}', ads.clients).replace('{m}', ads.of) ]]</b></div>
+                        <div class="sb-kv"><span>[[ T.adsList ]]</span><b class="sb-ltr">[[ ads.domains ? ads.domains.toLocaleString('en') : '—' ]]</b></div>
+                        <div class="sb-kv"><span>[[ T.adsAt ]]</span><b :title="stamp(ads.at)">[[ ads.at ? ago(ads.at) : T.adsNone ]]</b></div>
+                        <div v-if="ads.error && !ads.busy" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>[[ T.adsFailed ]]<br><span dir="ltr" class="sb-mute" style="display: block; text-align: start; overflow-wrap: anywhere">[[ ads.error ]]</span></span></div>
+                        <button type="button" class="sb-btn is-main" style="width: 100%; min-height: 44px" :disabled="ads.busy" @click="updateAds"><svg class="sb-ic" :class="{ 'is-turning': ads.busy }"><use href="#i-re"/></svg>[[ ads.busy ? T.adsUpdating : T.adsUpdate ]]</button></div>
+                </div>
+            </a-modal>
+
             <a-modal v-model="bulk.open" :title="bulk.title" :ok-text="T.save" :cancel-text="T.cancel" :confirm-loading="bulk.busy" :ok-button-props="{ props: { disabled: ['attach', 'detach'].includes(bulk.what) && !bulk.inbounds.length || bulk.what === 'extend' && !bulk.days && !bulk.gb } }" width="560px" :class="themeSwitcher.currentTheme" @ok="runBulk({ action: bulk.what, group: bulk.group, days: bulk.days || 0, gb: bulk.gb || 0, inbounds: bulk.inbounds })">
                 <div class="pe-form">
                     <label v-if="bulk.what === 'group'" class="sb-field is-wide"><span>[[ T.group ]]</span><a-auto-complete v-model="bulk.group" :data-source="groups.map(g => g.name).filter(Boolean)" :dropdown-class-name="themeSwitcher.currentTheme"></a-auto-complete><span class="hint">[[ T.groupHint ]]</span></label>
@@ -270,10 +291,11 @@
             ready: false,
             siderDrawer, themeSwitcher, DateUtil,
             T: {
+                ads: '{{ i18n "sb.ads" }}', adsHint: '{{ i18n "sb.adsHint" }}', adsCut: '{{ i18n "sb.adsCut" }}', adsWho: '{{ i18n "sb.adsWho" }}', adsAsk: '{{ i18n "sb.adsAsk" }}', adsAll: '{{ i18n "sb.adsAll" }}', adsAskHint: '{{ i18n "sb.adsAskHint" }}', adsAllHint: '{{ i18n "sb.adsAllHint" }}', adsNoPage: '{{ i18n "sb.adsNoPage" }}', adsUse: '{{ i18n "sb.adsUse" }}', adsOf: '{{ i18n "sb.adsOf" }}', adsList: '{{ i18n "sb.adsList" }}', adsAt: '{{ i18n "sb.adsAt" }}', adsUpdate: '{{ i18n "sb.adsUpdate" }}', adsUpdating: '{{ i18n "sb.adsUpdating" }}', adsUpdated: '{{ i18n "sb.adsUpdated" }}', adsFailed: '{{ i18n "sb.adsFailed" }}', adsNone: '{{ i18n "sb.adsNone" }}',
                 select: '{{ i18n "sb.select" }}', done: '{{ i18n "sb.done" }}', groups: '{{ i18n "sb.groups" }}', group: '{{ i18n "sb.group" }}', allGroups: '{{ i18n "sb.allGroups" }}', noGroup: '{{ i18n "sb.noGroup" }}', sort: '{{ i18n "sb.sort" }}', chosen: '{{ i18n "sb.chosen" }}', change: '{{ i18n "sb.change" }}', inUsers: '{{ i18n "sb.inUsers" }}', groupHint: '{{ i18n "sb.groupHint" }}', groupsHint: '{{ i18n "sb.groupsHint" }}', noGroups: '{{ i18n "sb.noGroups" }}', rename: '{{ i18n "sb.rename" }}', dissolve: '{{ i18n "sb.dissolve" }}', dissolveAsk: '{{ i18n "sb.dissolveAsk" }}', addDays: '{{ i18n "sb.addDays" }}', addGb: '{{ i18n "sb.addGb" }}', extendHint: '{{ i18n "sb.extendHint" }}', clearList: '{{ i18n "sb.clearList" }}', clearDevicesAsk: '{{ i18n "sb.clearDevicesAsk" }}', clearIpsAsk: '{{ i18n "sb.clearIpsAsk" }}', byNew: '{{ i18n "sb.byNew" }}', byOld: '{{ i18n "sb.byOld" }}', byName: '{{ i18n "sb.byName" }}', byGroup: '{{ i18n "sb.byGroup" }}', byOnline: '{{ i18n "sb.byOnline" }}', byUsed: '{{ i18n "sb.byUsed" }}', byExpiry: '{{ i18n "sb.byExpiry" }}', bySpeed: '{{ i18n "sb.bySpeed" }}', bySeen: '{{ i18n "sb.bySeen" }}', setGroup: '{{ i18n "sb.setGroup" }}', extend: '{{ i18n "sb.extend" }}', attach: '{{ i18n "sb.attach" }}', detach: '{{ i18n "sb.detach" }}', bulkDelAsk: '{{ i18n "sb.bulkDelAsk" }}', bulkResetAsk: '{{ i18n "sb.bulkResetAsk" }}', turnOn: '{{ i18n "sb.turnOn" }}', turnOff: '{{ i18n "sb.turnOff" }}',
                 online1: '{{ i18n "sb.clientsOnline" }}', near: '{{ i18n "sb.clientsNear" }}', fine: '{{ i18n "sb.clientsFine" }}', totalUsage: '{{ i18n "sb.totalUsage" }}', onlineIps: '{{ i18n "sb.onlineIps" }}', devices: '{{ i18n "sb.devices" }}',
                 addClient: '{{ i18n "sb.addClient" }}', editClient: '{{ i18n "sb.editClient" }}', actions: '{{ i18n "sb.actions" }}', copyAllSubs: '{{ i18n "sb.copyAllSubs" }}', exportCsv: '{{ i18n "sb.exportCsv" }}', delDepleted: '{{ i18n "pages.inbounds.delDepletedClients" }}', delDepletedAsk: '{{ i18n "sb.delDepletedAsk" }}',
-                config: '{{ i18n "sb.configs" }}', allConfigs: '{{ i18n "sb.allConfigs" }}', search: '{{ i18n "search" }}', client: '{{ i18n "sb.client" }}', mayUse: '{{ i18n "sb.mayUse" }}', traffic: '{{ i18n "sb.traffic" }}', expiresIn: '{{ i18n "sb.expiresIn" }}', expires: '{{ i18n "sb.expires" }}', enable: '{{ i18n "enable" }}', noConfig: '{{ i18n "sb.noConfig" }}',
+                config: '{{ i18n "sb.configs" }}', allConfigs: '{{ i18n "sb.allConfigs" }}', search: '{{ i18n "search" }}', client: '{{ i18n "sb.client" }}', mayUse: '{{ i18n "sb.mayUse" }}', traffic: '{{ i18n "sb.traffic" }}', expiry: '{{ i18n "sb.expiry" }}', expires: '{{ i18n "sb.expires" }}', enable: '{{ i18n "enable" }}', noConfig: '{{ i18n "sb.noConfig" }}',
                 linksQr: '{{ i18n "sb.linksQr" }}', links: '{{ i18n "sb.links" }}', edit: '{{ i18n "edit" }}', resetTraffic: '{{ i18n "pages.inbounds.resetTraffic" }}', resetAsk: '{{ i18n "sb.resetAsk" }}', reset: '{{ i18n "reset" }}', del: '{{ i18n "delete" }}', delAsk: '{{ i18n "sb.delAsk" }}', cancel: '{{ i18n "cancel" }}', save: '{{ i18n "sb.save" }}', create: '{{ i18n "sb.create" }}',
                 showMore: '{{ i18n "sb.showMore" }}', nothing: '{{ i18n "sb.nothingFound" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}', noClients: '{{ i18n "sb.noClients" }}', noInbounds: '{{ i18n "sb.noInboundsYet" }}', toInbounds: '{{ i18n "sb.toInbounds" }}', close: '{{ i18n "sb.close" }}', lastSeen: '{{ i18n "sb.lastSeen" }}',
                 online: '{{ i18n "sb.online" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
@@ -288,6 +310,7 @@
             raw: [], inbounds: [], onlines: [], speeds: {}, loaded: false, failed: false,
             sub: { enable: false, uri: '', json: '' }, remarkModel: '-ieo', expireDiff: 0, trafficDiff: 0,
             group: '*', sort: { by: 'new', back: false }, picking: false, picked: {}, groupsOpen: false, renaming: null, newName: '',
+            ads: { on: false, all: false, domains: 0, at: 0, busy: false, error: '', clients: 0, of: 0 }, adsOpen: false, adsWait: false,
             bulk: { open: false, busy: false, what: '', title: '', group: '', days: 30, gb: 0, inbounds: [] },
             filter: '', inbound: 0, search: '', shown: 60,
             sel_: 0, tab: 'links', linkId: 'sub', ask: '', day: null,
@@ -465,6 +488,24 @@
                 if (msg.success) { this.renaming = null; if (this.group === from) this.group = to || '*'; }
                 await this.refresh(false);
             },
+            async loadAds() { const msg = await HttpUtil.post('/xui/clients/ads', {}, { silent: true }); if (msg.success) this.ads = msg.obj; return msg.success; },
+            openAds() { this.adsOpen = true; this.loadAds().then(() => { if (this.ads.busy) this.followAds(false); }); },
+            async saveAds(change) {
+                this.adsWait = true;
+                const msg = await HttpUtil.post('/xui/clients/ads/save', { on: this.ads.on, all: this.ads.all, ...change });
+                this.adsWait = false;
+                if (msg.success) this.ads = msg.obj;
+                if (this.ads.busy) this.followAds(false);
+            },
+            async updateAds() {
+                const msg = await HttpUtil.post('/xui/clients/ads/update');
+                if (msg.success) { this.ads = msg.obj; this.followAds(true); }
+            },
+            // until the list is here, or it is clear why not
+            async followAds(tell) {
+                while (this.ads.busy) { await PromiseUtil.sleep(1200); if (!await this.loadAds()) await PromiseUtil.sleep(3000); }
+                if (tell && !this.ads.error) this.$message.success(this.T.adsUpdated);
+            },
             subOf(p) { return this.sub.uri + p.subId + '?name=' + encodeURIComponent(p.name); },
             general(key) {
                 if (key === 'subs') this.copy(this.people.map(this.subOf).join('\n'));
@@ -530,6 +571,7 @@
                     this.sub = { enable: m.obj.subEnable, uri: m.obj.subURI, json: m.obj.subJsonURI, page: m.obj.subPage };
                     this.remarkModel = m.obj.remarkModel; this.expireDiff = m.obj.expireDiff * 86400000; this.trafficDiff = m.obj.trafficDiff * 1073741824;
                 });
+                this.loadAds();
                 for (let i = 0; i < 3 && !await this.refresh(true); i++) await PromiseUtil.sleep(1500);
                 const q = new URLSearchParams(location.search);
                 if (this.byId[q.get('inbound')]) this.inbound = Number(q.get('inbound'));

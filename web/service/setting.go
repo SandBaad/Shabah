@@ -63,6 +63,8 @@ var defaultValueMap = map[string]string{
 	"subJsonRules":          "",
 	"subPage":               "true",
 	"subViaRelay":           "0",
+	"adBlock":               "false",
+	"adBlockAll":            "false",
 	"smtpEnable":            "false",
 	"smtpHost":              "",
 	"smtpPort":              "587",

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/util/common"
+	"github.com/alireza0/x-ui/util/json_util"
 )
 
 func GetBinaryName() string {
@@ -116,7 +118,22 @@ func (p *Process) GetAPIAddr() string {
 }
 
 func (p *Process) GetConfig() *Config {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return p.config
+}
+
+// SetRouting notes rules, and an outbound for them, that the running core was
+// given through its API.
+func (p *Process) SetRouting(routing json_util.RawMessage, outbound *OutboundConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := *p.config
+	next.RouterConfig = routing
+	if outbound != nil {
+		next.OutboundConfigs = append(slices.Clone(next.OutboundConfigs), *outbound)
+	}
+	p.config = &next
 }
 
 func (p *Process) GetOnlineOutbounds() []string {

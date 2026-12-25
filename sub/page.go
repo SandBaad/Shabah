@@ -40,6 +40,8 @@ type pageData struct {
 	Announce   string     `json:"announce"`
 	URL        string     `json:"url"`
 	Links      []pageLink `json:"links"`
+	// ad blocking: nil when the panel does not offer it
+	Ads *bool `json:"ads"`
 }
 
 // wantsPage tells a person with a browser from an app that fetches configs.
@@ -55,6 +57,10 @@ func (a *SUBController) page(c *gin.Context, subId string, links []string) bool 
 	}
 	d := pageData{Name: p.Name, Title: a.look.Title, Up: p.Up, Down: p.Down, Total: p.Total, Expiry: p.ExpiryTime, Enable: p.Enable, Active: p.Active,
 		LastOnline: p.LastOnline, Updates: a.updateInterval, Support: safeLink(a.look.Support), Announce: a.look.Announce, URL: a.ownURL(c, subId, p.Name), Links: []pageLink{}}
+	if a.adBlockService.On() {
+		on := a.adBlockService.For(&p.Person)
+		d.Ads = &on
+	}
 	// with a limit on devices single configs would be a way around it
 	if p.DeviceLimit <= 0 {
 		for _, l := range links {
@@ -83,6 +89,24 @@ func (a *SUBController) page(c *gin.Context, subId string, links []string) bool 
 	c.Status(http.StatusOK)
 	_ = pageTemplate.Execute(c.Writer, map[string]any{"title": title, "data": template.JS(b), "qr": template.JS(qr), "files": strings.TrimSuffix(c.Request.URL.Path, "/")})
 	return true
+}
+
+// setAds is the page's switch for ad blocking.
+func (a *SUBController) setAds(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	if !a.look.Page {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	on := c.PostForm("on") == "true"
+	switch err := a.adBlockService.ChooseBySub(c.Param("subid"), on); err {
+	case nil:
+		c.JSON(http.StatusOK, gin.H{"on": on})
+	case service.ErrAdsTooSoon:
+		c.Status(http.StatusTooManyRequests)
+	default:
+		c.Status(http.StatusNotFound)
+	}
 }
 
 // pageFile serves the page's fonts; the page asks for nothing else.

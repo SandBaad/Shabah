@@ -22,6 +22,7 @@ type SUBController struct {
 	subService     *SubService
 	subJsonService *SubJsonService
 	personService  service.PersonService
+	adBlockService service.AdBlockService
 }
 
 func NewSUBController(
@@ -57,6 +58,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 
 	gLink.GET(":subid", a.subs)
 	gLink.GET(":subid/:file", a.pageFile)
+	gLink.POST(":subid/ads", a.setAds)
 
 	gJson.GET(":subid", a.subJsons)
 }

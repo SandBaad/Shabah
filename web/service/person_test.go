@@ -335,7 +335,7 @@ func TestAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &xray.Config{}
-	r := string(blockedIPRules(cfg, json_util.RawMessage(`{"rules":[{"outboundTag":"direct"}]}`)))
+	r := string(clientRules(cfg, json_util.RawMessage(`{"rules":[{"outboundTag":"direct"}]}`)))
 	if !strings.Contains(r, "5.113.7.77") || strings.Index(r, blockTag) > strings.Index(r, "direct") || len(cfg.OutboundConfigs) != 1 {
 		t.Fatalf("rule missing or behind others: %s", r)
 	}

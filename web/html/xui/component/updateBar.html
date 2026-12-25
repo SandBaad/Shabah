@@ -94,7 +94,15 @@
         },
         async mounted() {
             try { this.hidden = localStorage.getItem('updateLater') || ''; } catch (e) { }
-            window.addEventListener('open-updates', () => { this.open = true; this.asking = false; this.load(); });
+            window.addEventListener('open-updates', async () => {
+                this.open = true; this.asking = false;
+                // whoever opens this wants to know now, not at the next look in some minutes
+                if (await this.load() && !this.s.member && !this.s.phase && (this.s.checkError || Date.now() / 1000 - this.s.checked > 60)) {
+                    this.busy = true;
+                    this.take(await HttpUtil.post('/xui/update/check', {}, { silent: true }));
+                    this.busy = false;
+                }
+            });
             setInterval(() => { if (!document.hidden && !(this.s && this.s.phase)) this.load(); }, 60000);
             await this.load();
             if (this.s && this.s.phase) this.follow();

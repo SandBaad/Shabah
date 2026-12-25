@@ -103,6 +103,28 @@ func (x *XrayAPI) AddRule(ruleJSON []byte, shouldAppend bool) error {
 	return err
 }
 
+// ReplaceRules puts a whole set of rules and balancers in place of the running
+// ones at once. Open connections stay; new ones follow the new rules.
+func (x *XrayAPI) ReplaceRules(routing []byte) error {
+	if x.RoutingServiceClient == nil {
+		return common.NewError("routing api is not initialized")
+	}
+	ensureGeodataAssetPath()
+	rc := &conf.RouterConfig{}
+	if err := json.Unmarshal(routing, rc); err != nil {
+		return err
+	}
+	built, err := rc.Build()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client := *x.RoutingServiceClient
+	_, err = client.AddRule(ctx, &routingcommand.AddRuleRequest{Config: serial.ToTypedMessage(built)})
+	return err
+}
+
 func (x *XrayAPI) DelRule(ruleTag string) error {
 	if x.RoutingServiceClient == nil {
 		return common.NewError("routing api is not initialized")

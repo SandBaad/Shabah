@@ -378,20 +378,48 @@ func (s *PersonService) BlockIP(person, id int, block bool) (bool, error) {
 
 const blockTag = "shabah-block"
 
-// blockedIPRules puts one rule per person with blocked addresses in front of
-// all others.
-func blockedIPRules(cfg *xray.Config, routing json_util.RawMessage) json_util.RawMessage {
-	db := database.GetDB()
-	var ips []model.PersonIP
-	if db.Where("blocked = ?", true).Order("person_id, id").Find(&ips).Error != nil || len(ips) == 0 {
-		return routing
-	}
+// clientRules puts what only concerns some clients in front of all other
+// rules: addresses they may not come from, and ads they do not want.
+func clientRules(cfg *xray.Config, routing json_util.RawMessage) json_util.RawMessage {
 	r := map[string]any{}
 	if json.Unmarshal(routing, &r) != nil {
 		return routing
 	}
 	if script, _ := r["script"].(string); script != "" {
 		return routing // a script decides alone; rules next to it are refused
+	}
+	ads := &AdBlockService{}
+	rules := blockedIPRules()
+	if rule := ads.rule(); rule != nil {
+		rules = append(rules, rule)
+	}
+	// while ad blocking is on the outbound is always there, so that the first
+	// client who wants it does not cost everybody a restart
+	if len(rules) > 0 || ads.On() {
+		cfg.OutboundConfigs = append(cfg.OutboundConfigs, blockOutbound())
+	}
+	if len(rules) == 0 {
+		return routing
+	}
+	old, _ := r["rules"].([]any)
+	r["rules"] = append(rules, old...)
+	b, err := json.Marshal(r)
+	if err != nil {
+		return routing
+	}
+	return b
+}
+
+func blockOutbound() xray.OutboundConfig {
+	return xray.OutboundConfig{Protocol: "blackhole", Tag: blockTag, Settings: json_util.RawMessage("{}")}
+}
+
+// blockedIPRules is one rule per person with blocked addresses.
+func blockedIPRules() []any {
+	db := database.GetDB()
+	var ips []model.PersonIP
+	if db.Where("blocked = ?", true).Order("person_id, id").Find(&ips).Error != nil {
+		return nil
 	}
 	by := map[int][]string{}
 	order := []int{}
@@ -412,17 +440,7 @@ func blockedIPRules(cfg *xray.Config, routing json_util.RawMessage) json_util.Ra
 			rules = append(rules, map[string]any{"type": "field", "user": emails, "source": by[id], "outboundTag": blockTag})
 		}
 	}
-	if len(rules) == 0 {
-		return routing
-	}
-	old, _ := r["rules"].([]any)
-	r["rules"] = append(rules, old...)
-	b, err := json.Marshal(r)
-	if err != nil {
-		return routing
-	}
-	cfg.OutboundConfigs = append(cfg.OutboundConfigs, xray.OutboundConfig{Protocol: "blackhole", Tag: blockTag, Settings: json_util.RawMessage("{}")})
-	return b
+	return rules
 }
 
 // ---------- traffic per day ----------

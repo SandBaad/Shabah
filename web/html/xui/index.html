@@ -134,11 +134,11 @@
                                         <line v-for="y in [0, 25, 50, 75, 100]" :key="y" x1="0" x2="100" :y1="y" :y2="y"/>
                                         <path class="a" :d="net.area"/><path class="l up" :d="net.up"/><path class="l" :d="net.down"/>
                                     </svg>
-                                    <template v-if="net.peak"><span class="peak" :style="{ left: net.peak.x + '%', top: net.peak.y + '%' }"></span>
-                                    <span class="peak-t" :style="net.peak.x < 70 ? { left: 'calc(' + net.peak.x + '% + 9px)', top: net.peak.y + '%' } : { right: 'calc(' + (100 - net.peak.x) + '% + 9px)', top: net.peak.y + '%' }">{{ i18n "sb.peak" }} [[ net.peak.v ]]</span></template>
+                                    <template v-if="net.peak"><span class="peak" :class="{ up: net.peak.up }" :style="{ left: net.peak.x + '%', top: net.peak.y + '%' }"></span>
+                                    <span class="peak-t" :style="{ left: net.peak.x + '%', top: net.peak.y + '%', transform: 'translate(' + (net.peak.x < 8 ? '0' : net.peak.x > 92 ? '-100%' : '-50%') + ', calc(-100% - 6px))' }">{{ i18n "sb.peak" }} [[ net.peak.v ]]</span></template>
                                 </div>
                             </div>
-                            <div class="sb-axis"><span>[[ "{{ i18n "sb.agoS" }}".replace('{n}', chartRange * 2) ]]</span><span>[[ chartRange * 3 / 2 ]]</span><span>[[ chartRange ]]</span><span>[[ chartRange / 2 ]]</span><span>{{ i18n "sb.now" }}</span></div>
+                            <div class="sb-axis"><span dir="auto">[[ "{{ i18n "sb.agoS" }}".replace('{n}', chartRange * 2) ]]</span><span>[[ chartRange * 3 / 2 ]]</span><span>[[ chartRange ]]</span><span>[[ chartRange / 2 ]]</span><span>{{ i18n "sb.now" }}</span></div>
                         </div>
                         <div class="ov-boot">
                             <h2 class="sb-h2">{{ i18n "sb.sinceBoot" }}</h2>
@@ -407,14 +407,15 @@
                 const max = SbDraw.niceMax(top / div * 1.08), x = i => 100 * (n - pts.length + i) / (n - 1), y = v => 100 - v / div / max * 100;
                 const line = k => pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(p[k]).toFixed(2)).join(' ');
                 const down = line('down');
-                let pi = -1;
-                pts.forEach((p, i) => { if (pi < 0 || p.down > pts[pi].down) pi = i; });
+                // the highest point of both lines: nothing is above it, so its label covers neither
+                let pi = -1, pk = 'down';
+                pts.forEach((p, i) => ['down', 'up'].forEach(k => { if (pi < 0 || p[k] > pts[pi][pk]) { pi = i; pk = k; } }));
                 const fmt = v => v === 0 ? '0' : (v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v)).toString();
                 return {
                     unit: units[u], down, up: line('up'),
                     area: pts.length > 1 ? `${down} L100 100 L${x(0).toFixed(2)} 100 Z` : '',
                     ticks: [1, .75, .5, .25, 0].map(q => fmt(max * q)),
-                    peak: pts.length > 4 && pts[pi].down > 0 ? { x: x(pi), y: Math.max(4, y(pts[pi].down)), v: fmt(pts[pi].down / div) } : null,
+                    peak: pts.length > 4 && pts[pi][pk] > 0 ? { x: x(pi), y: y(pts[pi][pk]), v: fmt(pts[pi][pk] / div), up: pk === 'up' } : null,
                 };
             },
             gauges() {

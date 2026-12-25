@@ -17,6 +17,7 @@ type ClientsController struct {
 	BaseController
 	people service.PersonService
 	xray   service.XrayService
+	ads    service.AdBlockService
 }
 
 func NewClientsController(g *gin.RouterGroup) *ClientsController {
@@ -27,6 +28,11 @@ func NewClientsController(g *gin.RouterGroup) *ClientsController {
 	g.POST("/delDepleted", a.delDepleted)
 	g.POST("/bulk", a.bulk)
 	g.POST("/group", a.group)
+	g.POST("/ads", a.adsState)
+	g.POST("/ads/save", func(c *gin.Context) {
+		a.adsDone(c, a.ads.Save(c.PostForm("on") == "true", c.PostForm("all") == "true"))
+	})
+	g.POST("/ads/update", func(c *gin.Context) { a.adsDone(c, a.ads.Update()) })
 	g.POST("/:id/clear/:what", func(c *gin.Context) {
 		id, _ := strconv.Atoi(c.Param("id"))
 		a.reply(c, "saved", false, a.people.ClearRecords(id, c.Param("what")))
@@ -34,6 +40,7 @@ func NewClientsController(g *gin.RouterGroup) *ClientsController {
 	g.POST("/:id/details", a.details)
 	g.POST("/:id/del", a.do("deleted", func(id int, _ *gin.Context) (bool, error) { return a.people.Delete(id) }))
 	g.POST("/:id/enable", a.do("saved", func(id int, c *gin.Context) (bool, error) { return a.people.SetEnable(id, c.PostForm("on") == "true") }))
+	g.POST("/:id/ads", a.do("saved", func(id int, c *gin.Context) (bool, error) { return false, a.ads.Choose(id, c.PostForm("on") == "true") }))
 	g.POST("/:id/reset", a.do("trafficReset", func(id int, _ *gin.Context) (bool, error) { return a.people.ResetTraffic(id) }))
 	g.POST("/:id/newKeys", a.do("newKeysDone", func(id int, _ *gin.Context) (bool, error) { return a.people.NewKeys(id) }))
 	g.POST("/:id/forget", a.do("forgotten", func(id int, _ *gin.Context) (bool, error) { return false, a.people.Forget(id) }))
@@ -155,4 +162,16 @@ func (a *ClientsController) bulk(c *gin.Context) {
 
 func (a *ClientsController) group(c *gin.Context) {
 	a.reply(c, "saved", false, a.people.RenameGroup(c.PostForm("from"), c.PostForm("to")))
+}
+
+func (a *ClientsController) adsState(c *gin.Context) {
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: a.ads.State()})
+}
+
+func (a *ClientsController) adsDone(c *gin.Context, err error) {
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.adsState(c)
 }

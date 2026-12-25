@@ -300,6 +300,9 @@ type Person struct {
 	DeviceLimit int   `json:"deviceLimit"` // devices that may fetch the subscription, 0 = no limit
 	LastOnline  int64 `json:"lastOnline"`  // unix seconds
 	CreatedAt   int64 `json:"createdAt"`
+	// ad blocking: 1 wants it, -1 does not, 0 has not chosen and gets what
+	// the panel does for everybody
+	Ads int `json:"ads" gorm:"not null;default:0"`
 }
 
 // PersonDevice is a device that fetched a person's subscription, as the app on

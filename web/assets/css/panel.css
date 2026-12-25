@@ -189,7 +189,8 @@ html.is-rtl .sb-wires { transform: scaleX(-1); }
 .sb-chart .l.up { stroke: var(--sb-up); }
 .sb-chart .a { fill: var(--sb-accent); opacity: var(--sb-area); }
 .sb-chart .peak { position: absolute; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid var(--sb-accent); border-radius: 50%; background: var(--sb-bg); transform: translate(-50%, -50%); }
-.sb-chart .peak-t { position: absolute; transform: translateY(-50%); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--sb-bg); padding: 0 3px; }
+.sb-chart .peak.up { border-color: var(--sb-up); }
+.sb-chart .peak-t { position: absolute; font-size: 12px; line-height: 1.2; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .sb-axis { display: flex; justify-content: space-between; padding-left: 44px; font-size: 12px; line-height: 1; color: var(--sb-mute); direction: ltr; }
 .sb-key { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sb-mute); }
 .sb-key i { width: 14px; height: 2px; background: var(--sb-accent); }

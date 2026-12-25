@@ -379,7 +379,7 @@ func (s *PersonService) BlockIP(person, id int, block bool) (bool, error) {
 const blockTag = "shabah-block"
 
 // clientRules puts what only concerns some clients in front of all other
-// rules: addresses they may not come from, and ads they do not want.
+// rules: addresses they may not come from, and sites that are kept from them.
 func clientRules(cfg *xray.Config, routing json_util.RawMessage) json_util.RawMessage {
 	r := map[string]any{}
 	if json.Unmarshal(routing, &r) != nil {
@@ -388,16 +388,13 @@ func clientRules(cfg *xray.Config, routing json_util.RawMessage) json_util.RawMe
 	if script, _ := r["script"].(string); script != "" {
 		return routing // a script decides alone; rules next to it are refused
 	}
-	ads := &AdBlockService{}
 	rules := blockedIPRules()
-	if rule := ads.rule(); rule != nil {
-		rules = append(rules, rule)
+	outs := filterOutbounds()
+	if len(rules) > 0 && len(outs) == 0 {
+		outs = append(outs, blockOutbound())
 	}
-	// while ad blocking is on the outbound is always there, so that the first
-	// client who wants it does not cost everybody a restart
-	if len(rules) > 0 || ads.On() {
-		cfg.OutboundConfigs = append(cfg.OutboundConfigs, blockOutbound())
-	}
+	rules = append(rules, filterRules()...)
+	cfg.OutboundConfigs = append(cfg.OutboundConfigs, outs...)
 	if len(rules) == 0 {
 		return routing
 	}

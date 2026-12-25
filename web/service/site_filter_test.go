@@ -47,9 +47,10 @@ func adsForTest(t *testing.T) (serve map[string]string) {
 		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
-	old := adSources
-	t.Cleanup(func() { srv.Close(); adSources = old })
-	adSources = []adSource{{min: 50, urls: []string{srv.URL + "/main", srv.URL + "/mirror"}}, {urls: []string{srv.URL + "/small"}}}
+	old, old2 := AdFilter.sources, AdultFilter.sources
+	t.Cleanup(func() { srv.Close(); AdFilter.sources, AdultFilter.sources = old, old2 })
+	AdFilter.sources = []adSource{{min: 50, urls: []string{srv.URL + "/main", srv.URL + "/mirror"}}, {urls: []string{srv.URL + "/small"}}}
+	AdultFilter.sources = []adSource{{min: 50, urls: []string{srv.URL + "/adult"}}}
 	return serve
 }
 
@@ -64,8 +65,8 @@ func manyAds(n int, extra ...string) string {
 func TestAdListIsSwappedSafely(t *testing.T) {
 	newTestDB(t)
 	serve := adsForTest(t)
-	s, ctx := &AdBlockService{}, context.Background()
-	if err := s.fetch(ctx); err == nil || readAdList() != nil {
+	s, ctx := AdFilter, context.Background()
+	if err := s.fetch(ctx); err == nil || AdFilter.readList() != nil {
 		t.Fatal("nothing to be had, and no error")
 	}
 	// the first address is down, the second works, the small list is missing
@@ -73,8 +74,8 @@ func TestAdListIsSwappedSafely(t *testing.T) {
 	if err := s.fetch(ctx); err != nil {
 		t.Fatal(err)
 	}
-	one := readAdList()
-	if one == nil || one.Domains != 100 || adsAsset() != one.File {
+	one := AdFilter.readList()
+	if one == nil || one.Domains != 100 || AdFilter.asset() != one.File {
 		t.Fatalf("%+v", one)
 	}
 	if _, err := os.Stat(filepath.Join(config.GetBinFolderPath(), one.File)); err != nil {
@@ -82,14 +83,14 @@ func TestAdListIsSwappedSafely(t *testing.T) {
 	}
 	// the same list again: nothing to swap
 	one.At = 1
-	_ = writeAdList(one)
-	if err := s.fetch(ctx); err != nil || readAdList().File != one.File || readAdList().At == 1 {
-		t.Fatalf("%v %+v", err, readAdList())
+	_ = AdFilter.writeList(one)
+	if err := s.fetch(ctx); err != nil || AdFilter.readList().File != one.File || AdFilter.readList().At == 1 {
+		t.Fatalf("%v %+v", err, AdFilter.readList())
 	}
 	// an error page or a broken list never replaces a good one
 	for _, bad := range []string{"<html>sorry</html>", manyAds(20), manyAds(49)} {
 		serve["/main"], serve["/mirror"] = bad, bad
-		if err := s.fetch(ctx); err == nil || readAdList().File != one.File {
+		if err := s.fetch(ctx); err == nil || AdFilter.readList().File != one.File {
 			t.Fatalf("took %q", bad[:12])
 		}
 	}
@@ -97,13 +98,13 @@ func TestAdListIsSwappedSafely(t *testing.T) {
 	if err := s.fetch(ctx); err != nil {
 		t.Fatal(err)
 	}
-	two := readAdList()
-	if two.Domains != 122 || two.Before != one.File || adsAsset() != two.File {
+	two := AdFilter.readList()
+	if two.Domains != 122 || two.Before != one.File || AdFilter.asset() != two.File {
 		t.Fatalf("%+v", two)
 	}
 	// a panel update empties the core's folder: the list comes back
 	_ = os.Remove(filepath.Join(config.GetBinFolderPath(), two.File))
-	if adsAsset() != two.File {
+	if AdFilter.asset() != two.File {
 		t.Fatal("not restored")
 	}
 	if _, err := os.Stat(filepath.Join(config.GetBinFolderPath(), two.File)); err != nil {
@@ -114,7 +115,7 @@ func TestAdListIsSwappedSafely(t *testing.T) {
 	if err := s.fetch(ctx); err != nil {
 		t.Fatal(err)
 	}
-	left, _ := filepath.Glob(filepath.Join(adsDir(), adsPrefix+"*"))
+	left, _ := filepath.Glob(filepath.Join(AdFilter.path(), AdFilter.prefix+"*"))
 	if len(left) != 2 {
 		t.Fatal(left)
 	}
@@ -123,7 +124,7 @@ func TestAdListIsSwappedSafely(t *testing.T) {
 	if err := s.fetch(ctx); err == nil || !strings.Contains(err.Error(), "the old one stays") {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(map[string]any{"type": "field", "user": []string{"a"}, "domain": []string{"ext:" + adsAsset() + ":ads"}, "outboundTag": blockTag})
+	b, _ := json.Marshal(map[string]any{"type": "field", "user": []string{"a"}, "domain": []string{"ext:" + AdFilter.asset() + ":ads"}, "outboundTag": blockTag})
 	if err := xray.CheckRoutingRule(b); err != nil {
 		t.Fatal("the core cannot read the file: ", err)
 	}
@@ -134,7 +135,7 @@ func TestWhoGetsAdsBlocked(t *testing.T) {
 	serve := adsForTest(t)
 	serve["/main"] = manyAds(100)
 	db := database.GetDB()
-	s := &AdBlockService{}
+	s := AdFilter
 	ids := map[string]int{}
 	for i, n := range []string{"ali", "omid", "sara"} {
 		p := model.Person{Name: n, SubID: "sub-" + n, Ads: []int{0, 1, -1}[i]}
@@ -146,11 +147,11 @@ func TestWhoGetsAdsBlocked(t *testing.T) {
 	}
 	db.Create(&xray.ClientTraffic{Email: "loose", Enable: true})
 	who := func() string {
-		r := s.rule()
+		r := s.rules()
 		if r == nil {
 			return "-"
 		}
-		return strings.Join(r["user"].([]string), " ")
+		return strings.Join(r[0].(map[string]any)["user"].([]string), " ")
 	}
 	if who() != "-" {
 		t.Fatal("on without being asked")
@@ -192,12 +193,12 @@ func TestWhoGetsAdsBlocked(t *testing.T) {
 	}
 	cfg := &xray.Config{}
 	r := string(clientRules(cfg, json_util.RawMessage(`{"rules":[{"outboundTag":"direct"}]}`)))
-	if strings.Index(r, adsRuleTag) < 0 || strings.Index(r, adsRuleTag) > strings.Index(r, "direct") || len(cfg.OutboundConfigs) != 1 {
+	if strings.Index(r, "shabah-ads") < 0 || strings.Index(r, "shabah-ads") > strings.Index(r, "direct") || len(cfg.OutboundConfigs) != 1 {
 		t.Fatal(r)
 	}
 	// a script decides alone
 	cfg = &xray.Config{}
-	if r := string(clientRules(cfg, json_util.RawMessage(`{"script":"x"}`))); strings.Contains(r, adsRuleTag) || len(cfg.OutboundConfigs) != 0 {
+	if r := string(clientRules(cfg, json_util.RawMessage(`{"script":"x"}`))); strings.Contains(r, "shabah-ads") || len(cfg.OutboundConfigs) != 0 {
 		t.Fatal(r)
 	}
 	_ = s.Save(false, true)
@@ -207,7 +208,7 @@ func TestWhoGetsAdsBlocked(t *testing.T) {
 	// without the file there is no rule: a rule on a missing file would keep
 	// the core from starting
 	_ = s.Save(true, true)
-	_ = os.RemoveAll(adsDir())
+	_ = os.RemoveAll(AdFilter.path())
 	if who() != "-" {
 		t.Fatal(who())
 	}
@@ -234,5 +235,88 @@ func TestSniffingForAds(t *testing.T) {
 		if got := withSniffing(in); !same(got, want) || withSniffing(got) != got {
 			t.Errorf("%s -> %s", in, got)
 		}
+	}
+}
+
+func TestAdultFilter(t *testing.T) {
+	newTestDB(t)
+	serve := adsForTest(t)
+	serve["/adult"] = manyAds(80, "adult.example")
+	db := database.GetDB()
+	db.Create(&model.Person{Name: "kid", SubID: "sub-kid"})
+	db.Create(&model.Person{Name: "mum", SubID: "sub-mum"})
+	for i, n := range []string{"kid", "mum"} {
+		db.Create(&xray.ClientTraffic{Email: n, PersonId: i + 1, Enable: true})
+	}
+	if err := AdultFilter.fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := AdultFilter.Save(true, false); err != nil {
+		t.Fatal(err)
+	}
+	// a form that says what is so already is no choice
+	if AdultFilter.Set(2, false) != nil || AdultFilter.Set(1, true) != nil || AdFilter.Set(1, true) != nil {
+		t.Fatal("not saved")
+	}
+	var l []model.Person
+	db.Order("id").Find(&l)
+	if l[0].Adult != 1 || l[1].Adult != 0 || l[0].Ads != 0 {
+		t.Fatalf("%+v", l)
+	}
+	r := filterRules()
+	if len(r) != 1+len(safeSearch) || !isFilterRule(r[0].(map[string]any)["ruleTag"]) || isFilterRule("mine") {
+		t.Fatalf("%v", r)
+	}
+	tags := map[string]bool{}
+	for _, o := range filterOutbounds() {
+		tags[o.Tag] = true
+		if err := xray.CheckOutboundForCore(&o); err != nil {
+			t.Fatal(o.Tag, err)
+		}
+	}
+	for _, x := range r {
+		m := x.(map[string]any)
+		if strings.Join(m["user"].([]string), "") != "kid" || !tags[m["outboundTag"].(string)] {
+			t.Fatalf("%v", m)
+		}
+		b, _ := json.Marshal(m)
+		if err := xray.CheckRoutingRule(b); err != nil {
+			t.Fatal(string(b), err)
+		}
+	}
+	if AdFilter.On() || AdFilter.rules() != nil {
+		t.Fatal("one filter switched the other on")
+	}
+}
+
+func TestIranIsClosedForReal(t *testing.T) {
+	newTestDB(t)
+	db := database.GetDB()
+	db.Where("1 = 1").Delete(&model.Outbound{})
+	db.Create(&model.Outbound{Tag: "direct", Protocol: "freedom", Settings: `{"domainStrategy":"UseIP","finalRules":[{"action":"allow"}]}`})
+	db.Create(&model.Outbound{Tag: "nowhere", Protocol: "blackhole", Settings: `{}`})
+	for rule, want := range map[string]bool{
+		`{"type":"field","ip":["ext:geoip_IR.dat:ir"],"outboundTag":"nowhere"}`:                                true,
+		`{"type":"field","ip":["1.1.1.1","geoip:ir"],"domain":[],"user":[],"port":"","outboundTag":"nowhere"}`: true,
+		`{"type":"field","ip":["geoip:ir"],"outboundTag":"direct"}`:                                            false,
+		`{"type":"field","ip":["geoip:ir"],"user":["ali"],"outboundTag":"nowhere"}`:                            false,
+		`{"type":"field","ip":["geoip:cn"],"outboundTag":"nowhere"}`:                                           false,
+	} {
+		db.Where("1 = 1").Delete(&model.RoutingRule{})
+		db.Create(&model.RoutingRule{Tag: "x", RawJson: rule})
+		outs := []xray.OutboundConfig{{Protocol: "freedom", Tag: "direct", Settings: json_util.RawMessage(`{"finalRules":[{"action":"allow"}]}`)}, {Protocol: "blackhole", Tag: "nowhere"}}
+		closeIran(outs)
+		got := strings.HasPrefix(string(outs[0].Settings), `{"finalRules":[{"action":"block","ip":["`)
+		if got != want || iranClosed() != want || sniffingWanted() != want || len(outs[1].Settings) != 0 {
+			t.Errorf("%s -> %s", rule, outs[0].Settings)
+		}
+		if want && !strings.Contains(string(outs[0].Settings), `{"action":"allow"}`) {
+			t.Error("the admin's own final rules are gone")
+		}
+	}
+	db.Where("1 = 1").Delete(&model.RoutingRule{})
+	db.Create(&model.RoutingRule{Tag: torrentRuleTag, RawJson: `{"type":"field","protocol":["bittorrent"],"outboundTag":"nowhere"}`})
+	if !sniffingWanted() || iranClosed() {
+		t.Error("torrents are only seen by looking")
 	}
 }

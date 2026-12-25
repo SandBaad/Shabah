@@ -82,7 +82,7 @@ func (s *OutboundService) AddOutbound(outbound *model.Outbound) (*model.Outbound
 	needRestart := false
 	if p != nil && p.IsRunning() {
 		s.xrayApi.Init(p.GetAPIAddr())
-		outboundJson, err1 := json.MarshalIndent(outbound.GenXrayOutboundConfig(), "", "  ")
+		outboundJson, err1 := json.MarshalIndent(runningOutbound(outbound), "", "  ")
 		if err1 != nil {
 			logger.Debug("Unable to marshal outbound config:", err1)
 		} else {
@@ -163,7 +163,7 @@ func (s *OutboundService) UpdateOutbound(outbound *model.Outbound) (*model.Outbo
 		if s.xrayApi.DelOutbound(oldTag) == nil {
 			logger.Debug("Old outbound deleted by api:", oldTag)
 		}
-		outboundJson, err2 := json.MarshalIndent(oldOutbound.GenXrayOutboundConfig(), "", "  ")
+		outboundJson, err2 := json.MarshalIndent(runningOutbound(oldOutbound), "", "  ")
 		if err2 != nil {
 			logger.Debug("Unable to marshal updated outbound config:", err2)
 			needRestart = true

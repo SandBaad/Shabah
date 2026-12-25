@@ -123,16 +123,14 @@ func (p *Process) GetConfig() *Config {
 	return p.config
 }
 
-// SetRouting notes rules, and an outbound for them, that the running core was
+// SetRouting notes rules, and outbounds for them, that the running core was
 // given through its API.
-func (p *Process) SetRouting(routing json_util.RawMessage, outbound *OutboundConfig) {
+func (p *Process) SetRouting(routing json_util.RawMessage, outbounds ...OutboundConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := *p.config
 	next.RouterConfig = routing
-	if outbound != nil {
-		next.OutboundConfigs = append(slices.Clone(next.OutboundConfigs), *outbound)
-	}
+	next.OutboundConfigs = append(slices.Clone(next.OutboundConfigs), outbounds...)
 	p.config = &next
 }
 

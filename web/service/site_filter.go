@@ -1,7 +1,8 @@
 package service
 
-// Ad blocking. A client turns it on, and the core closes their connections to
-// advertising and tracking addresses. Nothing is installed on the phone.
+// Site filters: ads, and adult content. For the clients who have one the core
+// closes connections to the addresses on a list. Nothing is installed on the
+// phone.
 //
 // The addresses come from public lists. They are fetched here, put together
 // into one file for the core and swapped in while it runs. What an app loads
@@ -31,21 +32,40 @@ import (
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
+	"github.com/alireza0/x-ui/util/json_util"
 	"github.com/alireza0/x-ui/xray"
 
 	"github.com/xtls/xray-core/common/geodata"
 	"google.golang.org/protobuf/proto"
 )
 
-// AdBlockService decides whose connections are cleaned and keeps the list new.
-type AdBlockService struct {
+// SiteFilter decides whose connections are cleaned and keeps its list new.
+type SiteFilter struct {
 	settingService SettingService
+
+	column  string // of a person: 1 has it, -1 does not, 0 like everybody
+	on, all string // names of the settings
+	dir     string // beside the database
+	prefix  string // of the list's file; also tells its rule from others
+	sources []adSource
+
+	mu   sync.Mutex
+	busy bool
+	err  string
+	last time.Time // the last download that began
 }
 
+var (
+	// AdFilter closes ads and trackers. Clients may turn it on and off themselves.
+	AdFilter = &SiteFilter{column: "ads", on: "adBlock", all: "adBlockAll", dir: "adblock", prefix: "shabah-ads-", sources: adSources}
+	// AdultFilter hides adult content. It is for children, so only the admin decides.
+	AdultFilter = &SiteFilter{column: "adult", on: "adultBlock", all: "adultBlockAll", dir: "adultblock", prefix: "shabah-adult-", sources: adultSources}
+
+	siteFilters = []*SiteFilter{AdFilter, AdultFilter}
+)
+
 const (
-	adsPrefix  = "shabah-ads-"
-	adsCode    = "ads"
-	adsRuleTag = "shabah-ads"
+	adsCode    = "ads"            // of the one list inside such a file
 	adsRetry   = 10 * time.Minute // after a first download that failed
 	adsMaxSize = 40 << 20
 )
@@ -55,7 +75,6 @@ type adSource struct {
 	min  int      // fewer addresses than this is not the list; 0: it may be missing
 }
 
-// overridden by tests
 var adSources = []adSource{
 	// HaGeZi Multi Normal, GPL-3.0: made anew every day, careful about what people need
 	{min: 30000, urls: []string{
@@ -69,6 +88,26 @@ var adSources = []adSource{
 	}},
 }
 
+var adultSources = []adSource{
+	{min: 50000, urls: []string{
+		"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt",
+		"https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nsfw-onlydomains.txt",
+	}},
+	// search engines that cannot be held to a safe search
+	{urls: []string{
+		"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nosafesearch-onlydomains.txt",
+		"https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nosafesearch-onlydomains.txt",
+	}},
+}
+
+// safeSearch sends a search engine's address to the one its maker offers for
+// this: the same search, without adult results.
+var safeSearch = []struct{ tag, to, match string }{
+	{"shabah-safe-google", "forcesafesearch.google.com", `regexp:^www\.google\.[a-z]{2,3}(\.[a-z]{2})?$`},
+	{"shabah-safe-bing", "strict.bing.com", "full:www.bing.com"},
+	{"shabah-safe-duck", "safe.duckduckgo.com", "domain:duckduckgo.com"},
+}
+
 // A list is somebody else's work. Should one of these ever get into it, by a
 // mistake or on purpose, phones would stop working; so an entry that would
 // close one of them is left out.
@@ -80,8 +119,8 @@ var adsNever = []string{
 	"openai.com", "chatgpt.com", "wikipedia.org", "linkedin.com", "reddit.com", "paypal.com", "steampowered.com", "digikala.com", "divar.ir", "snapp.ir", "shaparak.ir", "aparat.com", "eitaa.com", "bale.ai", "rubika.ir",
 }
 
-// AdList is the list in use.
-type AdList struct {
+// SiteList is the list in use.
+type SiteList struct {
 	File    string `json:"file"`
 	Before  string `json:"before"` // the one it replaced; the core may still hold it
 	Sum     string `json:"sum"`
@@ -89,8 +128,8 @@ type AdList struct {
 	At      int64  `json:"at"` // when it was last asked for
 }
 
-// AdBlockState is what the Clients page shows.
-type AdBlockState struct {
+// SiteFilterState is what the panel shows.
+type SiteFilterState struct {
 	On      bool   `json:"on"`
 	All     bool   `json:"all"`
 	Domains int    `json:"domains"`
@@ -105,81 +144,95 @@ var (
 	ErrAdsOff     = errors.New("ad blocking is switched off")
 	ErrAdsTooSoon = errors.New("wait a moment and try again")
 
-	adsMu   sync.Mutex
-	adsBusy bool
-	adsErr  string
-	adsLast time.Time // the last download that began
 	adsKick = make(chan struct{}, 1)
 
 	adsChoice sync.Map // subscription id -> when its owner last pressed the button
 )
 
-func (s *AdBlockService) On() bool {
-	on, err := s.settingService.getBool("adBlock")
+func (s *SiteFilter) On() bool {
+	on, err := s.settingService.getBool(s.on)
 	return err == nil && on
 }
 
 // All reports whether everybody has it who did not turn it off.
-func (s *AdBlockService) All() bool {
-	all, err := s.settingService.getBool("adBlockAll")
+func (s *SiteFilter) All() bool {
+	all, err := s.settingService.getBool(s.all)
 	return err == nil && all
 }
 
 // For reports whether a client's connections are cleaned.
-func (s *AdBlockService) For(p *model.Person) bool {
-	return s.On() && (p.Ads > 0 || p.Ads == 0 && s.All())
+func (s *SiteFilter) For(p *model.Person) bool {
+	has := p.Ads
+	if s == AdultFilter {
+		has = p.Adult
+	}
+	return s.On() && (has > 0 || has == 0 && s.All())
 }
 
-func (s *AdBlockService) State() AdBlockState {
-	st := AdBlockState{On: s.On(), All: s.All()}
-	if l := readAdList(); l != nil {
+func (s *SiteFilter) State() SiteFilterState {
+	st := SiteFilterState{On: s.On(), All: s.All()}
+	if l := s.readList(); l != nil {
 		st.Domains, st.At = l.Domains, l.At
 	}
-	adsMu.Lock()
-	st.Busy, st.Error = adsBusy, adsErr
-	adsMu.Unlock()
+	s.mu.Lock()
+	st.Busy, st.Error = s.busy, s.err
+	s.mu.Unlock()
 	db := database.GetDB()
 	var n, of int64
 	db.Model(&model.Person{}).Count(&of)
-	db.Model(&model.Person{}).Where(wantsAds(st.All)).Count(&n)
+	db.Model(&model.Person{}).Where(s.who(st.All)).Count(&n)
 	st.Clients, st.Of = int(n), int(of)
 	return st
 }
 
-func wantsAds(all bool) string {
+// who is the condition for the people who have it.
+func (s *SiteFilter) who(all bool) string {
 	if all {
-		return "ads >= 0"
+		return s.column + " >= 0"
 	}
-	return "ads > 0"
+	return s.column + " > 0"
 }
 
 // Save switches it for the whole panel. The first time, the list is fetched.
-func (s *AdBlockService) Save(on, all bool) error {
+func (s *SiteFilter) Save(on, all bool) error {
 	was := s.On()
-	if err := s.settingService.setBool("adBlockAll", all); err != nil {
+	if err := s.settingService.setBool(s.all, all); err != nil {
 		return err
 	}
-	if err := s.settingService.setBool("adBlock", on); err != nil {
+	if err := s.settingService.setBool(s.on, on); err != nil {
 		return err
 	}
-	if on && !was && s.needsSniffing() {
+	if on && !was && needsSniffing() {
 		// only a restart changes how a running inbound looks at connections
 		isNeedXrayRestart.Store(true)
 	}
-	if on && readAdList() == nil {
+	if on && s.readList() == nil {
 		return s.Update()
 	}
 	s.changed()
 	return nil
 }
 
+// Set changes one client only where that differs from what they have now, so
+// that saving a form does not turn "like everybody" into a choice.
+func (s *SiteFilter) Set(id int, on bool) error {
+	var p model.Person
+	if database.GetDB().First(&p, id).Error != nil {
+		return ErrPersonUnknown
+	}
+	if !s.On() || s.For(&p) == on {
+		return nil
+	}
+	return s.Choose(id, on)
+}
+
 // Choose is the button of one client.
-func (s *AdBlockService) Choose(id int, on bool) error {
+func (s *SiteFilter) Choose(id int, on bool) error {
 	v := -1
 	if on {
 		v = 1
 	}
-	res := database.GetDB().Model(&model.Person{}).Where("id = ?", id).Update("ads", v)
+	res := database.GetDB().Model(&model.Person{}).Where("id = ?", id).Update(s.column, v)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -191,7 +244,7 @@ func (s *AdBlockService) Choose(id int, on bool) error {
 }
 
 // ChooseBySub is the same button on the client's own page.
-func (s *AdBlockService) ChooseBySub(subID string, on bool) error {
+func (s *SiteFilter) ChooseBySub(subID string, on bool) error {
 	if !s.On() {
 		return ErrAdsOff
 	}
@@ -208,17 +261,16 @@ func (s *AdBlockService) ChooseBySub(subID string, on bool) error {
 }
 
 // changed lets the core know soon, several changes at once.
-func (s *AdBlockService) changed() {
+func (s *SiteFilter) changed() {
 	select {
 	case adsKick <- struct{}{}:
 	default:
 	}
 }
 
-// StartAdBlock keeps the running core in step with who wants it, also when
+// StartSiteFilters keeps the running core in step with who has them, also when
 // clients come, go or get new configs elsewhere in the panel.
-func StartAdBlock(ctx context.Context) {
-	s := &AdBlockService{}
+func StartSiteFilters(ctx context.Context) {
 	go func() {
 		tick := time.NewTicker(15 * time.Second)
 		defer tick.Stop()
@@ -230,15 +282,17 @@ func StartAdBlock(ctx context.Context) {
 			case <-adsKick:
 				time.Sleep(200 * time.Millisecond)
 			}
-			if err := (&XrayService{}).applyAds(); err != nil {
-				logger.Warning("ad blocking: ", err)
+			if err := (&XrayService{}).applyFilters(); err != nil {
+				logger.Warning("site filters: ", err)
 			}
-			if s.On() && readAdList() == nil {
-				adsMu.Lock()
-				due := !adsBusy && time.Since(adsLast) > adsRetry
-				adsMu.Unlock()
-				if due {
-					_ = s.Update()
+			for _, s := range siteFilters {
+				if s.On() && s.readList() == nil {
+					s.mu.Lock()
+					due := !s.busy && time.Since(s.last) > adsRetry
+					s.mu.Unlock()
+					if due {
+						_ = s.Update()
+					}
 				}
 			}
 		}
@@ -247,39 +301,39 @@ func StartAdBlock(ctx context.Context) {
 
 // ---------- the list ----------
 
-func adsDir() string { return filepath.Join(config.GetDBFolderPath(), "adblock") }
+func (s *SiteFilter) path() string { return filepath.Join(config.GetDBFolderPath(), s.dir) }
 
-func readAdList() *AdList {
-	b, err := os.ReadFile(filepath.Join(adsDir(), "list.json"))
+func (s *SiteFilter) readList() *SiteList {
+	b, err := os.ReadFile(filepath.Join(s.path(), "list.json"))
 	if err != nil {
 		return nil
 	}
-	l := &AdList{}
-	if json.Unmarshal(b, l) != nil || l.Domains == 0 || !strings.HasPrefix(l.File, adsPrefix) || l.File != filepath.Base(l.File) {
+	l := &SiteList{}
+	if json.Unmarshal(b, l) != nil || l.Domains == 0 || !strings.HasPrefix(l.File, s.prefix) || l.File != filepath.Base(l.File) {
 		return nil
 	}
 	return l
 }
 
 // Update fetches the newest list in the background.
-func (s *AdBlockService) Update() error {
-	adsMu.Lock()
-	defer adsMu.Unlock()
-	if adsBusy {
+func (s *SiteFilter) Update() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy {
 		return nil
 	}
-	adsBusy, adsErr, adsLast = true, "", time.Now()
+	s.busy, s.err, s.last = true, "", time.Now()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 		defer cancel()
 		err := s.fetch(ctx)
-		adsMu.Lock()
-		adsBusy = false
+		s.mu.Lock()
+		s.busy = false
 		if err != nil {
-			adsErr = err.Error()
-			logger.Warning("the list of ad addresses was not updated: ", err)
+			s.err = err.Error()
+			logger.Warning("the list of addresses was not updated: ", err)
 		}
-		adsMu.Unlock()
+		s.mu.Unlock()
 		if err == nil {
 			s.changed()
 		}
@@ -287,9 +341,9 @@ func (s *AdBlockService) Update() error {
 	return nil
 }
 
-func (s *AdBlockService) fetch(ctx context.Context) error {
+func (s *SiteFilter) fetch(ctx context.Context) error {
 	all := map[string]bool{}
-	for _, src := range adSources {
+	for _, src := range s.sources {
 		var got []string
 		var err error
 		for _, u := range src.urls {
@@ -302,7 +356,7 @@ func (s *AdBlockService) fetch(ctx context.Context) error {
 		}
 		if err != nil {
 			if src.min == 0 {
-				logger.Info("a smaller list of ad addresses is left out: ", err)
+				logger.Info("a smaller list of addresses is left out: ", err)
 				continue
 			}
 			return err
@@ -313,36 +367,36 @@ func (s *AdBlockService) fetch(ctx context.Context) error {
 	}
 	list := tidyDomains(all)
 	sum := sha256.Sum256([]byte(strings.Join(list, "\n")))
-	next := AdList{Sum: hex.EncodeToString(sum[:]), Domains: len(list), At: time.Now().Unix()}
-	now := readAdList()
+	next := SiteList{Sum: hex.EncodeToString(sum[:]), Domains: len(list), At: time.Now().Unix()}
+	now := s.readList()
 	if now != nil {
 		if len(list) < now.Domains/2 {
 			return fmt.Errorf("the new list has only %d addresses instead of %d; the old one stays", len(list), now.Domains)
 		}
-		if _, err := os.Stat(filepath.Join(adsDir(), now.File)); err == nil && now.Sum == next.Sum {
+		if _, err := os.Stat(filepath.Join(s.path(), now.File)); err == nil && now.Sum == next.Sum {
 			now.At = next.At
-			return writeAdList(now)
+			return s.writeList(now)
 		}
 		next.Before = now.File
 	}
 	// a new name each time: the core keeps a file it knows in memory
-	next.File = fmt.Sprintf("%s%d.dat", adsPrefix, time.Now().UnixNano())
+	next.File = fmt.Sprintf("%s%d.dat", s.prefix, time.Now().UnixNano())
 	b, err := adsFile(list)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(adsDir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.path(), 0o755); err != nil {
 		return err
 	}
-	if err := writeWhole(filepath.Join(adsDir(), next.File), b); err != nil {
+	if err := writeWhole(filepath.Join(s.path(), next.File), b); err != nil {
 		return err
 	}
-	if err := writeAdList(&next); err != nil {
+	if err := s.writeList(&next); err != nil {
 		return err
 	}
-	logger.Infof("the list of ad addresses is new: %d", next.Domains)
-	for _, dir := range []string{adsDir(), config.GetBinFolderPath()} {
-		old, _ := filepath.Glob(filepath.Join(dir, adsPrefix+"*.dat*"))
+	logger.Infof("the list of addresses is new: %d", next.Domains)
+	for _, dir := range []string{s.path(), config.GetBinFolderPath()} {
+		old, _ := filepath.Glob(filepath.Join(dir, s.prefix+"*.dat*"))
 		for _, f := range old {
 			if n := filepath.Base(f); n != next.File && n != next.Before {
 				os.Remove(f)
@@ -352,9 +406,9 @@ func (s *AdBlockService) fetch(ctx context.Context) error {
 	return nil
 }
 
-func writeAdList(l *AdList) error {
+func (s *SiteFilter) writeList(l *SiteList) error {
 	b, _ := json.Marshal(l)
-	return writeWhole(filepath.Join(adsDir(), "list.json"), b)
+	return writeWhole(filepath.Join(s.path(), "list.json"), b)
 }
 
 // writeWhole never leaves half a file behind.
@@ -477,27 +531,27 @@ func adsFile(list []string) ([]byte, error) {
 	return b, nil
 }
 
-// adsAsset is the list's file where the core looks for it, or "". An update of
+// asset is the list's file where the core looks for it, or "". An update of
 // the panel empties that folder; the list itself is kept beside the database.
-func adsAsset() string {
-	l := readAdList()
+func (s *SiteFilter) asset() string {
+	l := s.readList()
 	if l == nil {
 		return ""
 	}
 	dst := filepath.Join(config.GetBinFolderPath(), l.File)
-	src, err := os.Stat(filepath.Join(adsDir(), l.File))
+	src, err := os.Stat(filepath.Join(s.path(), l.File))
 	if got, err2 := os.Stat(dst); err2 == nil && (err != nil || got.Size() == src.Size()) {
 		return l.File
 	}
 	if err != nil {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join(adsDir(), l.File))
+	b, err := os.ReadFile(filepath.Join(s.path(), l.File))
 	if err == nil {
 		err = writeWhole(dst, b)
 	}
 	if err != nil {
-		logger.Warning("the list of ad addresses is out of the core's reach: ", err)
+		logger.Warning("the list of addresses is out of the core's reach: ", err)
 		return ""
 	}
 	return l.File
@@ -505,12 +559,13 @@ func adsAsset() string {
 
 // ---------- in the core ----------
 
-// rule closes ad addresses for those who want it; nil when nobody does.
-func (s *AdBlockService) rule() map[string]any {
+// rules closes the addresses on the list for those who have the filter; nil
+// when nobody does.
+func (s *SiteFilter) rules() []any {
 	if !s.On() {
 		return nil
 	}
-	file := adsAsset()
+	file := s.asset()
 	if file == "" {
 		return nil
 	}
@@ -518,18 +573,66 @@ func (s *AdBlockService) rule() map[string]any {
 	var emails []string
 	q := database.GetDB().Model(&xray.ClientTraffic{}).Joins("LEFT JOIN people ON people.id = client_traffics.person_id")
 	if all {
-		q = q.Where("people.id IS NULL OR people." + wantsAds(all))
+		q = q.Where("people.id IS NULL OR people." + s.who(all))
 	} else {
-		q = q.Where("people." + wantsAds(all))
+		q = q.Where("people." + s.who(all))
 	}
 	if err := q.Order("client_traffics.email").Pluck("client_traffics.email", &emails).Error; err != nil {
-		logger.Warning("ad blocking: ", err)
+		logger.Warning("site filters: ", err)
 		return nil
 	}
 	if emails = slices.DeleteFunc(emails, func(e string) bool { return e == "" }); len(emails) == 0 {
 		return nil
 	}
-	return map[string]any{"type": "field", "ruleTag": adsRuleTag, "user": emails, "domain": []string{"ext:" + file + ":" + adsCode}, "outboundTag": blockTag}
+	rule := func(tag, match, to string) any {
+		return map[string]any{"type": "field", "ruleTag": tag, "user": emails, "domain": []string{match}, "outboundTag": to}
+	}
+	out := []any{rule(strings.TrimSuffix(s.prefix, "-"), "ext:"+file+":"+adsCode, blockTag)}
+	if s == AdultFilter {
+		for _, e := range safeSearch {
+			out = append(out, rule(e.tag, e.match, e.tag))
+		}
+	}
+	return out
+}
+
+func filterRules() []any {
+	out := []any{}
+	for _, s := range siteFilters {
+		out = append(out, s.rules()...)
+	}
+	return out
+}
+
+// isFilterRule tells such a rule in a config from the admin's.
+func isFilterRule(tag any) bool {
+	for _, s := range siteFilters {
+		if tag == strings.TrimSuffix(s.prefix, "-") {
+			return true
+		}
+	}
+	for _, e := range safeSearch {
+		if tag == e.tag {
+			return true
+		}
+	}
+	return false
+}
+
+// filterOutbounds is where those rules send connections. They are there as
+// soon as a filter is on, so that its first client does not cost everybody a
+// restart.
+func filterOutbounds() []xray.OutboundConfig {
+	out := []xray.OutboundConfig{}
+	if AdFilter.On() || AdultFilter.On() {
+		out = append(out, blockOutbound())
+	}
+	if AdultFilter.On() {
+		for _, e := range safeSearch {
+			out = append(out, xray.OutboundConfig{Protocol: "freedom", Tag: e.tag, Settings: json_util.RawMessage(`{"redirect":"` + e.to + `:0"}`)})
+		}
+	}
+	return out
 }
 
 // withSniffing makes an inbound look at which site a connection is for, which
@@ -571,7 +674,7 @@ func withSniffing(raw string) string {
 }
 
 // needsSniffing reports whether an inbound with clients does not look yet.
-func (s *AdBlockService) needsSniffing() bool {
+func needsSniffing() bool {
 	var l []model.Inbound
 	if database.GetDB().Where("enable = ?", true).Find(&l).Error != nil {
 		return true

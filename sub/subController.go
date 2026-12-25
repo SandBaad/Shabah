@@ -22,7 +22,6 @@ type SUBController struct {
 	subService     *SubService
 	subJsonService *SubJsonService
 	personService  service.PersonService
-	adBlockService service.AdBlockService
 }
 
 func NewSUBController(

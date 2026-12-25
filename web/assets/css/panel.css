@@ -416,6 +416,10 @@ html.is-rtl .sb-set input.ant-input:not(:placeholder-shown), html.is-rtl .sb-set
 .sb-set .sec-card:last-child { border-bottom: 0; }
 .sb-set .sec-ico { background: transparent; border: 1px solid var(--sb-line); color: var(--sb-text); }
 .sb-set .sec-pill { border: 1px solid var(--sb-line); background: transparent; } .sb-set .sec-pill.on { border-color: var(--sb-ok); }
+.sb-set .sb-flt { max-width: 560px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 22px; } .sb-set .sb-flt:first-child { padding-top: 0; }
+.sb-flt > * { max-width: 100%; } .sb-flt p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--sb-mute); } .sb-flt p.is-warn-t { color: var(--sb-warn); } .sb-flt-w { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--sb-text); }
+.sb-flt-h, .sb-flt-l { width: 100%; } .sb-flt-h { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .sb-flt-h h2 { margin: 0; color: var(--sb-text); font-size: 15px; } .sb-flt-l { margin-top: 6px; }
+.is-turning { animation: sb-turn 1.1s linear infinite; } @keyframes sb-turn { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .is-turning { animation: none; } }
 .sb-set .sec-num { background: var(--sb-text); color: var(--sb-on); }
 .sb-set .sec-warn { background: transparent; border-color: var(--sb-line); color: var(--sb-warn); }
 @media (max-width: 860px) {

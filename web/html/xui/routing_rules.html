@@ -32,6 +32,8 @@
         .rt-act { grid-column: 3; grid-row: 1; } .rt-move { display: inline-grid; }
     }
     .rt-act { display: flex; flex: none; }
+    .rt-tpl > p, .rt-tpl section p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--sb-mute); }
+    .rt-tpl section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sb-line); display: flex; flex-direction: column; gap: 8px; } .rt-tpl section > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .rt-tpl h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--sb-text); } .rt-tpl .sb-btn { flex: none; min-width: 84px; }
 </style>
 <body>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme">
@@ -45,6 +47,7 @@
                         <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.routing" }}</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "sb.rulesHint" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
                         <div class="sb-btns">
                             <a-dropdown :trigger="['click']"><button type="button" class="sb-btn"><svg class="sb-ic "><use href="#i-dots"/></svg>{{ i18n "sb.actions" }}</button><a-menu slot="overlay" @click="a => generalActions(a)" :theme="themeSwitcher.currentTheme"><a-menu-item key="import"><svg class="sb-ic "><use href="#i-dl"/></svg>{{ i18n "import" }}</a-menu-item><a-menu-item key="export"><svg class="sb-ic "><use href="#i-out"/></svg>{{ i18n "export" }}</a-menu-item></a-menu></a-dropdown>
+                            <button type="button" class="sb-btn" @click="tplOpen = true"><svg class="sb-ic "><use href="#i-check"/></svg>{{ i18n "sb.tplTitle" }}</button>
                             <button type="button" class="sb-btn" @click="addRule"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.xray.rules.add" }}</button>
                             <button type="button" class="sb-btn is-main" :disabled="saveBtnDisable" @click="saveAll">{{ i18n "pages.xray.save" }}</button>
                         </div>
@@ -84,6 +87,16 @@
                         <div v-else class="sb-field">{{ i18n "sb.warpRouting" }}<span class="hint">{{ i18n "pages.routingRules.warpOutboundMissing" }} <a href="{{ .base_path }}xui/outbounds" style="text-decoration: underline">{{ i18n "menu.outbounds" }}</a></span></div></div>
                 </aside>
             </div>
+            <a-modal v-model="tplOpen" title='{{ i18n "sb.tplTitle" }}' :footer="null" width="520px" :class="themeSwitcher.currentTheme">
+                <div class="rt-tpl">
+                    <p>{{ i18n "sb.tplHint" }}</p>
+                    <section v-for="t in templates" :key="t.id">
+                        <div><h2 class="sb-h2">[[ t.name ]]</h2><button type="button" class="sb-btn" :class="{ 'is-main': !t.on }" :aria-label="(t.on ? '{{ i18n "sb.tplRemove" }}' : '{{ i18n "sb.tplAdd" }}') + ' ' + t.name" @click="setTemplate(t)">[[ t.on ? '{{ i18n "sb.tplRemove" }}' : '{{ i18n "sb.tplAdd" }}' ]]</button></div>
+                        <p>[[ t.text ]]</p><p v-if="!t.on">{{ i18n "sb.tplCut" }}</p>
+                    </section>
+                    <section><div><h2 class="sb-h2">{{ i18n "sb.tplOwn" }}</h2><button type="button" class="sb-btn" @click="tplOpen = false; importRules()">{{ i18n "import" }}</button></div><p>{{ i18n "sb.tplOwnText" }}</p></section>
+                </div>
+            </a-modal>
         </a-layout-content>
     </a-layout>
 </a-layout>
@@ -110,6 +123,7 @@
             dragRuleId: null,
             dragOverId: null,
             nextTempId: -1,
+            tplOpen: false,
             saveBtnDisable: true,
             oldRulesSnapshot: '',
             settingsData: {
@@ -163,6 +177,16 @@
                 for (let i = 1; i < l.length; i++) l[i].y = Math.max(l[i].y, l[i - 1].y + 62);
                 for (let i = l.length - 1, max = h - 33; i >= 0; i--) { l[i].y = Math.min(l[i].y, max); max = l[i].y - 62; }
                 return l;
+            },
+            // ready-made rules; one is on while all its rules are in the list, whatever their name
+            templates() {
+                const have = this.dbRules.map(r => { try { return JSON.parse(r.rawJson); } catch (e) { return {}; } });
+                const list = v => Array.isArray(v) ? v : v == null ? [] : String(v).split(',');
+                const same = (raw, want) => raw.outboundTag === 'blocked' && !['user', 'inboundTag', 'source', 'sourceIP'].some(k => list(raw[k]).length && raw[k] !== '') && ['domain', 'ip', 'protocol', 'port'].every(k => list(want[k]).every(x => list(raw[k]).includes(x)));
+                return [
+                    { id: 'iran', name: '{{ i18n "sb.tplIran" }}', text: '{{ i18n "sb.tplIranText" }}', rules: { 'iran-sites': { domain: ['ext:geosite_IR.dat:ir'] }, 'iran-ips': { ip: ['ext:geoip_IR.dat:ir'] } } },
+                    { id: 'clean', name: '{{ i18n "sb.tplClean" }}', text: '{{ i18n "sb.tplCleanText" }}', rules: { 'torrents': { protocol: ['bittorrent'] }, 'abuse-ports': { port: '25,135-139,445' } } },
+                ].map(t => ({ ...t, on: Object.values(t.rules).every(w => have.some(r => same(r, w))) }));
             },
             tableRules() {
                 return this.dbRules.map(r => r.toTableRow());
@@ -274,6 +298,28 @@
                 const raw = JSON.parse(this.dbRules[idx].rawJson);
                 raw[property] = data;
                 this.dbRules[idx].rawJson = JSON.stringify(raw);
+            },
+            setTemplate(t) {
+                const names = Object.keys(t.rules);
+                if (t.on) {
+                    const left = this.dbRules.filter(r => !names.includes(r.tag));
+                    if (left.length === this.dbRules.length) { // the admin's own rules do the same: theirs to remove
+                        this.tplOpen = false;
+                        return;
+                    }
+                    this.dbRules = left;
+                    this.$message.info('{{ i18n "sb.tplRemoved" }}');
+                    return;
+                }
+                if (!this.outboundTags.includes('blocked')) return this.$message.error('{{ i18n "sb.tplNoBlock" }}');
+                const mine = names.map(tag => new DBRoutingRule({ id: this.nextTempId--, tag, sort: 0, rawJson: JSON.stringify({ type: 'field', ...t.rules[tag], outboundTag: 'blocked' }) }));
+                const rest = this.dbRules.filter(r => !names.includes(r.tag));
+                // before the first rule that lets something through
+                let at = rest.findIndex(r => { try { return !['blocked', 'api'].includes(JSON.parse(r.rawJson).outboundTag); } catch (e) { return true; } });
+                if (at < 0) at = rest.length;
+                rest.splice(at, 0, ...mine);
+                this.dbRules = rest;
+                this.$message.info('{{ i18n "sb.tplAdded" }}');
             },
             addRule() {
                 ruleModal.show({

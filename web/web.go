@@ -314,7 +314,7 @@ func (s *Server) startTask() {
 	s.cron.AddJob("@every 1s", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(job.NewIpLimitJob()))
 	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
 	s.cron.AddFunc("@every 6h", service.CleanupReach)
-	service.StartAdBlock(s.ctx)
+	service.StartSiteFilters(s.ctx)
 	service.StartReach(s.ctx)
 	s.cron.AddJob("@every 1m", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(cron.FuncJob(service.WatchForNotices)))
 

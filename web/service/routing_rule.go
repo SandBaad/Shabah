@@ -133,6 +133,7 @@ func (s *RoutingRuleService) SaveAllRules(rules []*model.RoutingRule) (bool, err
 	}
 
 	needRestart := false
+	iran, look := iranClosed(), sniffingWanted()
 	// while a routing script is set the rules are not part of the running
 	// config, so they are only stored
 	meta, _ := s.GetRoutingMeta()
@@ -176,6 +177,11 @@ func (s *RoutingRuleService) SaveAllRules(rules []*model.RoutingRule) (bool, err
 	})
 	if err != nil {
 		return true, err
+	}
+	// closing Iran also changes the outbounds, and what is looked at in a
+	// connection; the core takes neither while it runs
+	if iranClosed() != iran || sniffingWanted() != look && needsSniffing() {
+		needRestart = true
 	}
 	return needRestart, nil
 }

@@ -65,6 +65,8 @@ var defaultValueMap = map[string]string{
 	"subViaRelay":           "0",
 	"adBlock":               "false",
 	"adBlockAll":            "false",
+	"adultBlock":            "false",
+	"adultBlockAll":         "false",
 	"smtpEnable":            "false",
 	"smtpHost":              "",
 	"smtpPort":              "587",

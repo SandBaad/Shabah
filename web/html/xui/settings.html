@@ -108,6 +108,27 @@
                                     </a-list-item>
                                 </a-list>
                             </a-tab-pane>
+                            <a-tab-pane key="8" tab='{{ i18n "sb.filters" }}'>
+                                <div class="sec-wrap">
+                                    <section v-for="f in filters" :key="f.id" class="sec-card sb-flt" :aria-labelledby="'flt-' + f.id">
+                                        <div class="sb-flt-h"><h2 class="sb-h2" :id="'flt-' + f.id">[[ f.name ]]</h2><a-switch :checked="f.on" :loading="fltWait === f.id" :aria-label="f.name" @change="on => saveFilter(f, { on })"></a-switch></div>
+                                        <p>[[ f.hint ]]<template v-if="!f.on"> {{ i18n "sb.adsCut" }}</template></p>
+                                        <template v-if="f.on">
+                                            <b class="sb-flt-w">{{ i18n "sb.adsWho" }}</b>
+                                            <span class="sb-seg" role="group"><button type="button" :class="{ 'is-on': !f.all }" :aria-pressed="f.all ? 'false' : 'true'" @click="saveFilter(f, { all: false })">[[ f.some ]]</button><button type="button" :class="{ 'is-on': f.all }" :aria-pressed="f.all ? 'true' : 'false'" @click="saveFilter(f, { all: true })">{{ i18n "sb.adsAll" }}</button></span>
+                                            <p>[[ f.all ? f.allHint : f.someHint ]]</p>
+                                            <p v-if="f.id === 'ads' && !(allSetting.subEnable && allSetting.subPage)" class="is-warn-t">{{ i18n "sb.adsNoPage" }}</p>
+                                        </template>
+                                        <div class="sb-flt-l">
+                                            <div v-if="f.on" class="sb-kv"><span>{{ i18n "sb.adsUse" }}</span><b>[[ '{{ i18n "sb.adsOf" }}'.replace('{n}', f.clients).replace('{m}', f.of) ]]</b></div>
+                                            <div class="sb-kv"><span>{{ i18n "sb.adsList" }}</span><b class="sb-ltr">[[ f.domains ? f.domains.toLocaleString('en') : '—' ]]</b></div>
+                                            <div class="sb-kv"><span>{{ i18n "sb.adsAt" }}</span><b :class="{ 'sb-ltr': f.at }">[[ f.at ? fltDate(f.at) : '{{ i18n "sb.adsNone" }}' ]]</b></div>
+                                        </div>
+                                        <div v-if="f.error && !f.busy" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.adsFailed" }}<br><span dir="ltr" class="sb-mute" style="display: block; text-align: start; overflow-wrap: anywhere">[[ f.error ]]</span></span></div>
+                                        <button type="button" class="sb-btn" :disabled="f.busy" @click="updateFilter(f)"><svg class="sb-ic" :class="{ 'is-turning': f.busy }"><use href="#i-re"/></svg>[[ f.busy ? '{{ i18n "sb.adsUpdating" }}' : '{{ i18n "sb.adsUpdate" }}' ]]</button>
+                                    </section>
+                                </div>
+                            </a-tab-pane>
                             <a-tab-pane key="2" tab='{{ i18n "pages.settings.userSettings"}}'>
                                 <a-form layout="vertical" :colon="false" class="sb-userform">
                                     <a-form-item label='{{ i18n "pages.settings.oldUsername"}}'>
@@ -615,6 +636,7 @@
                 guardSaved: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardBusy: false,
                 tab: '1',
+                flt: null, fltWait: '',
                 via: { node: 0, servers: [] }, viaBusy: false, mailBusy: false,
                 events: [
                     { id: 'login', name: '{{ i18n "sb.evLogin" }}', own: true }, { id: 'loginFail', name: '{{ i18n "sb.evLoginFail" }}', own: true },
@@ -694,6 +716,24 @@
                 }
             },
             methods: {
+                fltDate(s) { return DateUtil.formatMillis(s * 1000); },
+                async loadFilters() { const msg = await HttpUtil.post('/xui/clients/filters', {}, { silent: true }); if (msg.success) this.flt = msg.obj; return msg.success; },
+                async saveFilter(f, change) {
+                    this.fltWait = f.id;
+                    const msg = await HttpUtil.post('/xui/clients/filters/' + f.id + '/save', { on: f.on, all: f.all, ...change });
+                    this.fltWait = '';
+                    if (msg.success) this.flt = msg.obj;
+                    this.followFilter(f.id, false);
+                },
+                async updateFilter(f) {
+                    const msg = await HttpUtil.post('/xui/clients/filters/' + f.id + '/update');
+                    if (msg.success) { this.flt = msg.obj; this.followFilter(f.id, true); }
+                },
+                // until the list is here, or it is clear why not
+                async followFilter(id, tell) {
+                    while (this.flt[id].busy) { await PromiseUtil.sleep(1200); if (!await this.loadFilters()) await PromiseUtil.sleep(3000); }
+                    if (tell && !this.flt[id].error) this.$message.success('{{ i18n "sb.adsUpdated" }}');
+                },
                 hasEvent(list, id) { return (this.allSetting[list] || '').split(',').includes(id); },
                 setEvent(list, id, on) {
                     const l = (this.allSetting[list] || '').split(',').filter(e => e && e !== id);
@@ -928,6 +968,12 @@
                 },
             },
             computed: {
+                filters() {
+                    return !this.flt ? [] : [
+                        { id: 'ads', name: '{{ i18n "sb.ads" }}', hint: '{{ i18n "sb.adsHint" }}', some: '{{ i18n "sb.adsAsk" }}', someHint: '{{ i18n "sb.adsAskHint" }}', allHint: '{{ i18n "sb.adsAllHint" }}', ...this.flt.ads },
+                        { id: 'adult', name: '{{ i18n "sb.adult" }}', hint: '{{ i18n "sb.adultHint" }}', some: '{{ i18n "sb.adultPick" }}', someHint: '{{ i18n "sb.adultPickHint" }}', allHint: '{{ i18n "sb.adultAllHint" }}', ...this.flt.adult },
+                    ];
+                },
                 pkCan() {
                     return this.pk.usable && PasskeyUtil.supported();
                 },
@@ -1056,6 +1102,7 @@
                 this.loadSecurity();
                 this.loadPasskeys();
                 this.loadVia();
+                this.loadFilters().then(() => { if (this.flt) ['ads', 'adult'].forEach(k => this.followFilter(k, false)); });
                 while (true) {
                     await PromiseUtil.sleep(1000);
                     this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);

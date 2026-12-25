@@ -303,6 +303,8 @@ type Person struct {
 	// ad blocking: 1 wants it, -1 does not, 0 has not chosen and gets what
 	// the panel does for everybody
 	Ads int `json:"ads" gorm:"not null;default:0"`
+	// the same for hiding adult content, which only the admin decides
+	Adult int `json:"adult" gorm:"not null;default:0"`
 }
 
 // PersonDevice is a device that fetched a person's subscription, as the app on

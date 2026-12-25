@@ -57,8 +57,8 @@ func (a *SUBController) page(c *gin.Context, subId string, links []string) bool 
 	}
 	d := pageData{Name: p.Name, Title: a.look.Title, Up: p.Up, Down: p.Down, Total: p.Total, Expiry: p.ExpiryTime, Enable: p.Enable, Active: p.Active,
 		LastOnline: p.LastOnline, Updates: a.updateInterval, Support: safeLink(a.look.Support), Announce: a.look.Announce, URL: a.ownURL(c, subId, p.Name), Links: []pageLink{}}
-	if a.adBlockService.On() {
-		on := a.adBlockService.For(&p.Person)
+	if service.AdFilter.On() {
+		on := service.AdFilter.For(&p.Person)
 		d.Ads = &on
 	}
 	// with a limit on devices single configs would be a way around it
@@ -99,7 +99,7 @@ func (a *SUBController) setAds(c *gin.Context) {
 		return
 	}
 	on := c.PostForm("on") == "true"
-	switch err := a.adBlockService.ChooseBySub(c.Param("subid"), on); err {
+	switch err := service.AdFilter.ChooseBySub(c.Param("subid"), on); err {
 	case nil:
 		c.JSON(http.StatusOK, gin.H{"on": on})
 	case service.ErrAdsTooSoon:

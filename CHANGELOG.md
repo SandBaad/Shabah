@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.18.0
+
+- Ad blocking moved from the Clients page to Settings, Ads and children.
+- New there: Hide adult content, meant for children. Adult sites do not open, and Google, Bing and DuckDuckGo search in safe mode. Only the admin decides; clients have no switch for it. It cannot look inside apps like Telegram or X.
+- Adding or editing a client: a switch for each of the two, as long as it is on in Settings.
+- Routing, Ready-made rules: "Close every connection to Iran" blocks Iranian sites, apps and IP addresses, also names that only turn out to live in Iran when they are opened. So nobody there sees the address of the server on a visit.
+- Routing, Ready-made rules: "Prevent abuse reports" closes torrents and the ports used for spam and attacks. Your own rules can be imported in the same place.
+
 ## 1.17.0
 
 - Ad blocking: ads and trackers in websites and apps are blocked on the server, and clients install nothing. Turn it on under Clients, Ad blocking, for everyone or only for those who want it.

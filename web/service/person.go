@@ -73,6 +73,8 @@ type PersonInput struct {
 	Password    string `json:"password"`
 	Inbounds    []int  `json:"inbounds"`
 	Count       int    `json:"count"` // more than 1: name-1, name-2, ...
+	Ads         *bool  `json:"ads"`   // the site filters; nil leaves them as they are
+	Adult       *bool  `json:"adult"`
 }
 
 var (
@@ -466,6 +468,12 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 	var mine []member
 	if in.Id > 0 {
 		mine = members[old.SubID]
+	}
+	if in.Ads != nil {
+		_ = AdFilter.Set(p.Id, *in.Ads)
+	}
+	if in.Adult != nil {
+		_ = AdultFilter.Set(p.Id, *in.Adult)
 	}
 	restart, err := s.apply(&old, &p, mine, in.Inbounds, settings)
 	if err == nil {

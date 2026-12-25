@@ -3,8 +3,6 @@ package service
 import (
 	"sync"
 	"time"
-
-	"github.com/shirou/gopsutil/v4/net"
 )
 
 // NetPoint is the network speed of the server at one moment, in bytes per second.
@@ -33,11 +31,11 @@ var NetSpeed = &NetHistory{}
 
 // Sample reads the network counters and adds a point.
 func (h *NetHistory) Sample() {
-	stats, err := net.IOCounters(false)
-	if err != nil || len(stats) == 0 {
+	sent, recv, err := serverTraffic()
+	if err != nil {
 		return
 	}
-	h.add(time.Now(), stats[0].BytesSent, stats[0].BytesRecv)
+	h.add(time.Now(), sent, recv)
 }
 
 func (h *NetHistory) add(now time.Time, sent, recv uint64) {
@@ -67,7 +65,7 @@ func (h *NetHistory) add(now time.Time, sent, recv uint64) {
 
 // rate is zero when the counter went back, as it does when an interface is removed.
 func rate(from, to uint64, seconds float64) uint64 {
-	if to < from {
+	if to < from || seconds <= 0 {
 		return 0
 	}
 	return uint64(float64(to-from) / seconds)

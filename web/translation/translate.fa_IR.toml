@@ -1755,3 +1755,5 @@
 "rcStopsShort" = "روی {n} می‌ایستد"
 "rcServers" = "{n} سرور"
 "rcNoReport" = "بی‌گزارش از {t}"
+"rcClients1" = "۱ آدرس"
+"rcOf1" = "از ۱ اپراتور"

@@ -1755,3 +1755,5 @@
 "rcStopsShort" = "Stops at {n}"
 "rcServers" = "{n} servers"
 "rcNoReport" = "no report since {t}"
+"rcClients1" = "1 address"
+"rcOf1" = "of 1 network"

@@ -62,7 +62,7 @@
                     <template v-if="now && now.on">
                     <div class="sb-state">
                         <div class="sb-state-t"><h1 class="sb-h1">[[ now.title ]]</h1><p>[[ now.text ]][[ now.since ? ' ' + T.since.replace('{t}', when(now.since)) : '' ]]</p></div>
-                        <div class="sb-reads" v-if="reads.length"><div class="sb-read" v-for="r in reads" :key="r.node"><span>[[ T.gets.replace('{name}', r.name) ]]</span><b>[[ num(r.ok) ]]<small dir="auto">[[ T.of.replace('{n}', num(r.all)) ]]</small></b></div></div>
+                        <div class="sb-reads" v-if="reads.length"><div class="sb-read" v-for="r in reads" :key="r.node"><span>[[ T.gets.replace('{name}', r.name) ]]</span><b>[[ num(r.ok) ]]<small dir="auto">[[ r.all === 1 ? T.of1 : T.of.replace('{n}', num(r.all)) ]]</small></b></div></div>
                     </div>
                     <div class="rc-senses">
                         <button type="button" v-for="s in now.senses" :key="s.id" class="rc-sense" :class="{ 'is-sel': sel === s.id }" :aria-pressed="sel === s.id ? 'true' : 'false'" @click="pick(s.id)"><span><i class="rc-dot" :class="'l' + s.level"></i>[[ names[s.id] ]]</span><b :class="s.level > 1 ? 'l' + s.level + '-t' : ''">[[ s.title ]]</b></button>
@@ -72,7 +72,7 @@
                     <template v-if="now.nets.length">
                         <div class="rc-row is-head"><span>[[ T.network ]]</span><span style="display: flex; justify-content: space-between"><span>[[ T.hour ]]</span><span>[[ T.conns ]]</span></span></div>
                         <button type="button" class="rc-row" v-for="n in now.nets" :key="n.id" :class="{ 'is-sel': sel === 'n' + n.id }" @click="pick('n' + n.id)">
-                            <span class="rc-who"><b class="sb-cut" dir="auto" :title="n.name">[[ n.name ]]</b><small v-if="n.clients">[[ T.clients.replace('{n}', num(n.clients)) ]]</small></span>
+                            <span class="rc-who"><b class="sb-cut" dir="auto" :title="n.name">[[ n.name ]]</b><small v-if="n.clients">[[ n.clients === 1 ? T.clients1 : T.clients.replace('{n}', num(n.clients)) ]]</small></span>
                             <span class="rc-lanes">
                                 <span class="rc-lane" v-for="l in n.lanes" :key="l.node"><span class="sb-cut" :title="l.name || T.direct">[[ l.name || T.direct ]]</span>
                                     <span class="rc-line" v-if="l.state === 'open'"><i class="rc-ticks" role="img" :aria-label="T.arrived"></i></span>
@@ -139,7 +139,7 @@
             ready: false, failed: false, busy: false, narrow: window.innerWidth <= 1180, phone: window.innerWidth <= 860, now: null, events: [], shown: 8, sel: '', day: { from: 0, step: 600, tracks: [], people: [] }, list: [],
             T: {
                 gets: '{{ i18n "sb.rcGets" }}', direct: '{{ i18n "sb.rcDirect" }}', servers: '{{ i18n "sb.rcServers" }}', noReport: '{{ i18n "sb.rcNoReport" }}', of: '{{ i18n "sb.rcOf" }}', network: '{{ i18n "sb.rcNetwork" }}', hour: '{{ i18n "sb.rcHour" }}', arrived: '{{ i18n "sb.rcArrived" }}', conns: '{{ i18n "sb.rcConns" }}',
-                stops: '{{ i18n "sb.rcStops" }}', stopsShort: '{{ i18n "sb.rcStopsShort" }}', mute: '{{ i18n "sb.rcMute" }}', doubt: '{{ i18n "sb.rcDoubt" }}', nobody: '{{ i18n "sb.rcNobody" }}', clients: '{{ i18n "sb.rcClients" }}', ofN: '{{ i18n "sb.rcOfN" }}', since: '{{ i18n "sb.rcSince" }}',
+                stops: '{{ i18n "sb.rcStops" }}', stopsShort: '{{ i18n "sb.rcStopsShort" }}', mute: '{{ i18n "sb.rcMute" }}', doubt: '{{ i18n "sb.rcDoubt" }}', nobody: '{{ i18n "sb.rcNobody" }}', clients: '{{ i18n "sb.rcClients" }}', clients1: '{{ i18n "sb.rcClients1" }}', of1: '{{ i18n "sb.rcOf1" }}', ofN: '{{ i18n "sb.rcOfN" }}', since: '{{ i18n "sb.rcSince" }}',
                 noNets: '{{ i18n "sb.rcNoNets" }}', note: '{{ i18n "sb.rcNote" }}', day: '{{ i18n "sb.rcDay" }}', now: '{{ i18n "sb.rcNow" }}', stopped: '{{ i18n "sb.rcStopped" }}', stopsAfter: '{{ i18n "sb.rcStopsAfter" }}', packets: '{{ i18n "sb.rcPackets" }}', first: '{{ i18n "sb.rcFirst" }}',
                 who: '{{ i18n "sb.rcWho" }}', times: '{{ i18n "sb.rcTimes" }}', frozen: '{{ i18n "sb.rcFrozen" }}', open: '{{ i18n "sb.rcOpen" }}', unsure: '{{ i18n "sb.rcUnsure" }}', quiet: '{{ i18n "sb.rcQuiet" }}', happened: '{{ i18n "sb.rcHappened" }}', nothing: '{{ i18n "sb.rcNothing" }}', lasts: '{{ i18n "sb.rcLasts" }}',
                 min: '{{ i18n "sb.rcMin" }}', hours: '{{ i18n "sb.rcHours" }}', days: '{{ i18n "sb.rcDays" }}', visits: '{{ i18n "sb.rcVisits" }}', doorEmpty: '{{ i18n "sb.rcDoorEmpty" }}', routesEmpty: '{{ i18n "sb.rcRoutesEmpty" }}', routers: '{{ i18n "sb.rcRouters" }}', gone: '{{ i18n "sb.rcGone" }}', wayEmpty: '{{ i18n "sb.rcWayEmpty" }}',

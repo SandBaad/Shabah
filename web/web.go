@@ -313,6 +313,8 @@ func (s *Server) startTask() {
 	// where the platform supports the firewall backend.
 	s.cron.AddJob("@every 1s", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(job.NewIpLimitJob()))
 	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
+	s.cron.AddFunc("@every 6h", service.CleanupReach)
+	service.StartReach(s.ctx)
 	s.cron.AddJob("@every 1m", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(cron.FuncJob(service.WatchForNotices)))
 
 	// Check if xray needs to be restarted

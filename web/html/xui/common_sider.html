@@ -11,6 +11,7 @@
         <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.routing" }}</a>
         <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.xray" }}</a>
         <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.nodes" }}</a>
+        <a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.reach" }}</a>
         <a{{ if eq $uri (print $b "xui/api") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/api{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.apiDocs" }}</a>
         <a{{ if eq $uri (print $b "xui/settings") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/settings{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.settings" }}</a>
     </nav>
@@ -25,11 +26,12 @@
     <a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-users"/></svg><span>{{ i18n "sb.clientsTitle" }}</span></a>
     <a{{ if eq $uri (print $b "xui/inbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/inbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-in"/></svg><span>{{ i18n "menu.inbounds" }}</span></a>
     <a{{ if eq $uri (print $b "xui/nodes") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/nodes{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-nodes"/></svg><span>{{ i18n "menu.nodes" }}</span></a>
-    <button type="button" class="{{ if or (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/outbounds")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/settings")) }}is-active{{ end }}"
+    <button type="button" class="{{ if or (eq $uri (print $b "xui/reach")) (eq $uri (print $b "xui/routing")) (eq $uri (print $b "xui/outbounds")) (eq $uri (print $b "xui/xray")) (eq $uri (print $b "xui/api")) (eq $uri (print $b "xui/settings")) }}is-active{{ end }}"
             @click="siderDrawer.change()" :aria-expanded="siderDrawer.visible ? 'true' : 'false'"><svg class="sb-ic"><use href="#i-dots"/></svg><span>{{ i18n "menu.more" }}</span></button>
 </nav>
 <a-drawer id="sider-drawer" placement="bottom" height="auto" :closable="false" @close="siderDrawer.close()" :visible="siderDrawer.visible" :wrap-style="{ padding: 0 }">
     <nav class="sb-more">
+        <a{{ if eq $uri (print $b "xui/reach") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/reach{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-pulse"/></svg><span>{{ i18n "sb.reach" }}</span></a>
         <a{{ if eq $uri (print $b "xui/routing") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/routing{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-route"/></svg><span>{{ i18n "menu.routing" }}</span></a>
         <a{{ if eq $uri (print $b "xui/outbounds") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/outbounds{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-out"/></svg><span>{{ i18n "menu.outbounds" }}</span></a>
         <a{{ if eq $uri (print $b "xui/xray") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/xray{{ if $v }}?v={{ $v }}{{ end }}"><svg class="sb-ic"><use href="#i-xray"/></svg><span>{{ i18n "menu.xray" }}</span></a>

@@ -41,4 +41,5 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	NewClientsController(g)
 	NewLiveController(g)
 	NewUpdateController(g)
+	NewReachController(g)
 }

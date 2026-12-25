@@ -23,6 +23,7 @@ var PageList = []PageInfo{
 	{"xui/routing", "routing_rules.html", "pages.routingRules.title"},
 	{"xui/xray", "xray.html", "pages.xray.title"},
 	{"xui/nodes", "nodes.html", "pages.nodes.title"},
+	{"xui/reach", "reach.html", "sb.reach"},
 	{"xui/api", "api_docs.html", "pages.apiDocs.title"},
 	{"xui/settings", "settings.html", "pages.settings.title"},
 }

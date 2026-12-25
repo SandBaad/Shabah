@@ -26,10 +26,11 @@ const (
 	EventNodeDown   = "nodeDown"
 	EventClientOver = "clientOver"
 	EventClientSoon = "clientSoon"
+	EventReach      = "reach"
 )
 
 // how long the same thing is not reported again
-var notifyPause = map[string]time.Duration{EventLogin: 0, EventLoginFail: 10 * time.Minute, EventCPU: time.Hour, EventMemory: time.Hour, EventXrayDown: 10 * time.Minute, EventNodeDown: 10 * time.Minute, EventClientOver: time.Hour, EventClientSoon: time.Hour}
+var notifyPause = map[string]time.Duration{EventLogin: 0, EventLoginFail: 10 * time.Minute, EventCPU: time.Hour, EventMemory: time.Hour, EventXrayDown: 10 * time.Minute, EventNodeDown: 10 * time.Minute, EventClientOver: time.Hour, EventClientSoon: time.Hour, EventReach: 30 * time.Minute}
 
 var notifyWords = map[string][2]string{ // English, Persian
 	EventLogin:      {"Somebody logged in to the panel", "ورود به پنل"},
@@ -40,6 +41,7 @@ var notifyWords = map[string][2]string{ // English, Persian
 	EventNodeDown:   {"A server does not report any more", "یک سرور دیگر گزارش نمی‌دهد"},
 	EventClientOver: {"A client ran out", "زمان یا حجم یک کاربر تمام شد"},
 	EventClientSoon: {"A client is about to run out", "زمان یا حجم یک کاربر رو به پایان است"},
+	EventReach:      {"Signs of filtering", "نشانه‌ی فیلترینگ"},
 }
 
 type notice struct {

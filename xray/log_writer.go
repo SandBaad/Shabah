@@ -1,6 +1,7 @@
 package xray
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 	"sync"
@@ -15,6 +16,40 @@ func NewLogWriter() *LogWriter {
 type LogWriter struct {
 	mu       sync.Mutex
 	lastLine string
+	quiet    bool   // the core tells more than the admin asked for
+	rest     []byte // a line that is not complete yet, only used when quiet
+}
+
+// OnStranger is told about every connection to a REALITY inbound that had no
+// valid key: the address, and why it was turned away.
+var OnStranger func(addr, reason string)
+
+const strangerMark = "REALITY: processed invalid connection from "
+
+// sift keeps the lines the admin asked for. The others never leave this
+// function; only strangers at the door are passed on, without their line.
+func (lw *LogWriter) sift(m []byte) []byte {
+	lw.rest = append(lw.rest, m...)
+	end := bytes.LastIndexByte(lw.rest, '\n')
+	if end < 0 && len(lw.rest) < 64<<10 {
+		return nil
+	}
+	if end < 0 {
+		end = len(lw.rest) - 1
+	}
+	out := []byte{}
+	for line := range bytes.Lines(lw.rest[:end+1]) {
+		if i := bytes.Index(line, []byte(strangerMark)); i >= 0 && OnStranger != nil {
+			if addr, reason, ok := strings.Cut(strings.TrimSpace(string(line[i+len(strangerMark):])), ": "); ok {
+				OnStranger(addr, reason)
+			}
+		}
+		if !bytes.Contains(line[:min(len(line), 40)], []byte("[Info]")) {
+			out = append(out, line...)
+		}
+	}
+	lw.rest = append([]byte{}, lw.rest[end+1:]...)
+	return out
 }
 
 // LastLine is the last message worth showing when the core ends.
@@ -27,6 +62,12 @@ func (lw *LogWriter) LastLine() string {
 func (lw *LogWriter) Write(m []byte) (n int, err error) {
 	lw.mu.Lock()
 	defer lw.mu.Unlock()
+	size := len(m)
+	if lw.quiet {
+		if m = lw.sift(m); len(m) == 0 {
+			return size, nil
+		}
+	}
 	crashRegex := regexp.MustCompile(`(?i)(panic|exception|stack trace|fatal error)`)
 
 	// Convert the data to a string
@@ -40,7 +81,7 @@ func (lw *LogWriter) Write(m []byte) (n int, err error) {
 		if err1 != nil {
 			logger.Error("Unable to write crash report:", err1)
 		}
-		return len(m), nil
+		return size, nil
 	}
 
 	regex := regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\.\d{6}) \[([^\]]+)\] (.+)$`)
@@ -97,5 +138,5 @@ func (lw *LogWriter) Write(m []byte) (n int, err error) {
 		}
 	}
 
-	return len(m), nil
+	return size, nil
 }

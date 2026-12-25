@@ -85,6 +85,9 @@ func TestEntryServerIsSlim(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := writeSecret("cert.pem", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
 	yes, no := true, false
 	defer func() { os.RemoveAll(nodeDir()); forgetOwn() }()
 	if Slim() || NoOwnConfigs() {

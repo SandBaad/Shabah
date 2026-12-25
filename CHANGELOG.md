@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.16.0
+
+- A new mark: a ghost drawn with one open line, next to the name SHABAH. It is in the header, on the login page and in the browser tab.
+- The panel is black and white now. In dark mode the background is graphite grey, not black. Green, amber and red stay where they mean good, careful and bad.
+- The login page is simpler: the mark, then username and password. The ghost closes its eyes while the password is typed.
+- The subscription page of clients has the same colours.
+- The name is written SHABAH in Persian too.
+
 ## 1.15.1
 
 - Reach: a client who connects from an address the panel has not seen before is counted. Before, a single long connection from a new address was left out, so the line "Direct" could be missing.

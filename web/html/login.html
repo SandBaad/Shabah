@@ -7,11 +7,9 @@
     <div class="sb-login">
         <main class="sb-login-form">
             <div class="sb-login-mid"><div class="sb-login-in">
-                <div class="sb-login-phone">{{ template "ghostBig" }}</div>
+                <div class="sb-login-mark" :class="{ 'is-shut': shut, 'is-no': no }">{{ template "ghost" }}{{ template "word" }}</div>
                 <template v-if="step === 'password'">
-                    <div class="sb-state-t">
-                        <h1 class="sb-h1">{{ i18n "login" }}</h1>
-                    </div>
+                    <h1 class="sb-hear">{{ i18n "login" }}</h1>
                     <template v-if="pkFirst">
                         <button type="button" class="sb-btn is-main" :disabled="pkBusy || lockLeft > 0" @click="passkeyLogin"><svg class="sb-ic" style="width:20px;height:20px"><use href="#i-key"/></svg>{{ i18n "pages.login.passkey.button" }}</button>
                         <button type="button" class="sb-btn is-bare" @click="showPwd = true">{{ i18n "pages.login.passkey.usePassword" }}</button>
@@ -20,7 +18,7 @@
                         <label class="sb-field">{{ i18n "username" }}
                             <a-input v-model.trim="user.username" autocomplete="username" @keydown.enter.native="login" autofocus :disabled="lockLeft > 0"></a-input>
                         </label>
-                        <label class="sb-field">{{ i18n "password" }}
+                        <label class="sb-field" @focusin="shut = true" @focusout="shut = false">{{ i18n "password" }}
                             <password-input v-model.trim="user.password" autocomplete="current-password" @keydown.enter.native="login"></password-input>
                         </label>
                     </template>
@@ -56,15 +54,14 @@
                     <a @click="toggleBackup">[[ useBackup ? '{{ i18n "pages.login.twoFactor.useApp" }}' : '{{ i18n "pages.login.twoFactor.useBackup" }}' ]]</a>
                     <a @click="backToPassword">{{ i18n "pages.login.twoFactor.back" }}</a>
                 </div>
+                <div class="sb-login-foot">
+                    <span class="sb-seg is-small" role="group" aria-label="Language">
+                        <button v-for="l in supportLangs" :key="l.value" type="button" :lang="l.value" :class="{ 'is-on': l.value === lang }" @click="lang = l.value; setLang(l.value)">[[ l.name ]]</button>
+                    </span>
+                    <theme-switch></theme-switch>
+                </div>
             </div></div>
-            <div class="sb-login-foot">
-                <span class="sb-seg is-small" role="group" aria-label="Language">
-                    <button v-for="l in supportLangs" :key="l.value" type="button" :lang="l.value" :class="{ 'is-on': l.value === lang }" @click="lang = l.value; setLang(l.value)">[[ l.name ]]</button>
-                </span>
-                <theme-switch></theme-switch>
-            </div>
         </main>
-        <div class="sb-login-art">{{ template "ghostBig" }}</div>
     </div>
 </a-layout>
 {{template "js" .}}
@@ -97,6 +94,8 @@
             pk: { usable: false, registered: false, style: 'passkey-first' },
             pkBusy: false,
             showPwd: false,
+            shut: false,
+            no: false,
         },
         created() {
             this.lang = getLang();
@@ -139,7 +138,12 @@
                     this.step = 'code';
                     this.otp = ['', '', '', '', '', ''];
                     this.backupCode = '';
+                    this.shut = false;
                     this.$nextTick(() => this.focusCode(first));
+                }
+                if (!obj.twoFactorRequired || body.twoFactorCode) {
+                    this.no = true;
+                    setTimeout(() => { this.no = false; }, 450);
                 }
             },
             async checkPasskey() {

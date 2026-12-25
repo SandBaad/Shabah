@@ -2,7 +2,7 @@
 {{- $uri := .request_uri }}{{ $b := .base_path }}{{ $v := .pages_ver }}
 {{ template "icons" }}
 <header id="tm-topbar" class="sb-top">
-    <a class="sb-brand" href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ template "ghost" }}<span>Shabah</span></a>
+    <a class="sb-brand" aria-label="Shabah" href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ template "ghost" }}{{ template "word" }}</a>
     <nav class="sb-nav" aria-label='{{ i18n "sb.mainMenu" }}'>
         <a{{ if eq $uri (print $b "xui/") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "menu.dashboard" }}</a>
         <a{{ if eq $uri (print $b "xui/clients") }} class="is-active" aria-current="page"{{ end }} href="{{ $b }}xui/clients{{ if $v }}?v={{ $v }}{{ end }}">{{ i18n "sb.clientsTitle" }}</a>

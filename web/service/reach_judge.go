@@ -90,6 +90,9 @@ func (r *reachWatcher) lanes(since time.Time) map[string]*laneStat {
 			s.Packs, s.KB = append(s.Packs, m.Packets), max(s.KB, m.KB)
 		}
 	}
+	for k := range passersBy() {
+		delete(out, k)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for k, s := range out {
@@ -97,6 +100,34 @@ func (r *reachWatcher) lanes(since time.Time) map[string]*laneStat {
 			if at >= since.Unix() {
 				s.People++
 			}
+		}
+	}
+	return out
+}
+
+// clientSigns is how many connections in a day must get far before a network
+// nobody knows is taken for one that clients use.
+const clientSigns = 10
+
+// passersBy finds networks that only knocked on a server in Iran. Such a server
+// passes traffic on and cannot tell a client from a scanner, and the rented
+// servers of Iran's data centres are full of those. A scanner looks around and
+// leaves; whoever really uses the way soon has many connections that go far.
+func passersBy() map[string]bool {
+	var rows []struct {
+		Node int
+		Net  string
+	}
+	database.GetDB().Model(&model.ReachMinute{}).Select("node, net").Where("node > 0 AND at >= ?", time.Now().Add(-24*time.Hour).Unix()).
+		Group("node, net").Having("SUM(long) < ?", clientSigns).Find(&rows)
+	out := map[string]bool{}
+	if len(rows) == 0 {
+		return out
+	}
+	nets := netNames()
+	for _, x := range rows {
+		if operatorNames[x.Net] == "" && !nets[x.Net].Usual {
+			out[laneKey(x.Node, x.Net)] = true
 		}
 	}
 	return out

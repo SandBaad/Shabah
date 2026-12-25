@@ -532,3 +532,51 @@ func TestSeveralServersStayApart(t *testing.T) {
 		t.Fatalf("all silent: %+v", f)
 	}
 }
+
+// A server in Iran passes everybody on, also what scans it from a data centre.
+func TestScannersAreNoOperator(t *testing.T) {
+	r := reachForTest(t)
+	db := database.GetDB()
+	now := time.Now()
+	r.started = now.Add(-time.Hour)
+	db.Create(&model.Node{Id: 1, Name: "tehran-1", Status: "active", Role: "entry", PublicIP: "5.116.9.1", LastSeen: now.Unix()})
+	at := func(ago int) int64 { return now.Add(-time.Duration(ago)*time.Minute).Unix() / 60 * 60 }
+	seen := func() string {
+		r.round(context.Background(), now)
+		got := ""
+		for _, n := range ReachView("en-US").Nets {
+			got += n.ID + " "
+		}
+		return got
+	}
+	// one client on an operator everybody knows, and a hosting company looking around
+	r.fromNode(1, &ReachReport{Cells: []reachNodeCell{
+		{At: at(3), Prefix: "5.116.1.0", OK: 1, Long: 1, People: 1},
+		{At: at(3), Prefix: "185.55.1.0", OK: 6, Long: 2, People: 2, Frozen: 9, Bad: 3, Packs: []int{9, 9, 9}},
+	}})
+	if got := seen(); got != "44244 " {
+		t.Fatal(got)
+	}
+	if v := ReachView("en-US"); v.Level != 0 {
+		t.Fatalf("a scanner that left halfway raised an alarm: %s", v.Title)
+	}
+	// somebody on a small provider really uses the way
+	r.fromNode(1, &ReachReport{Cells: []reachNodeCell{{At: at(2), Prefix: "185.55.1.0", OK: 12, Long: 9, People: 1}}})
+	if got := seen(); !strings.Contains(got, "64500 ") {
+		t.Fatal(got)
+	}
+}
+
+// A network clients were seen on stays, however little they do there.
+func TestAKnownNetworkStays(t *testing.T) {
+	r := reachForTest(t)
+	db := database.GetDB()
+	now := time.Now()
+	db.Create(&model.Node{Id: 1, Name: "tehran-1", Status: "active", Role: "entry", PublicIP: "5.116.9.1", LastSeen: now.Unix()})
+	db.Create(&model.ReachNet{ASN: "64500", Name: "Small", Country: "IR", Usual: true})
+	r.fromNode(1, &ReachReport{Cells: []reachNodeCell{{At: now.Add(-3*time.Minute).Unix() / 60 * 60, Prefix: "185.55.1.0", OK: 1, Long: 1, People: 1}}})
+	r.round(context.Background(), now)
+	if v := ReachView("en-US"); len(v.Nets) != 1 || v.Nets[0].ID != "64500" {
+		t.Fatalf("%+v", v.Nets)
+	}
+}

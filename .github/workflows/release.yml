@@ -45,6 +45,8 @@ jobs:
   # yet publishes that release automatically: no manual tagging needed.
   version:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       dev: ${{ steps.v.outputs.dev }}
@@ -75,6 +77,17 @@ jobs:
             echo "END_OF_NOTES"
           } >> "$GITHUB_OUTPUT"
           echo "New release tag: ${tag:-none} (dev: $dev)"
+      # The builds finish at the same moment. Each of them would make a release of
+      # its own if there were none yet, and people would find half the files.
+      - name: Open the release
+        if: steps.v.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+          NOTES: ${{ steps.v.outputs.notes }}
+        run: |
+          kind=""; [ "${{ steps.v.outputs.dev }}" = true ] && kind="--prerelease"
+          gh release create "$TAG" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Shabah $TAG" --notes "$NOTES" $kind
 
   build:
     needs: version

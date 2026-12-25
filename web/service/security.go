@@ -376,7 +376,7 @@ func (s *SecurityService) consumeBackupCode(code string) bool {
 func (s *SecurityService) guardConfig() (bool, int, int) {
 	en, err := s.settingService.getBool(keyLoginGuardEnable)
 	if err != nil {
-		en = true
+		return true, 5, 15 // the database is busy: asking twice more only takes longer
 	}
 	max, err := s.settingService.getInt(keyLoginGuardMax)
 	if err != nil || max < 1 {

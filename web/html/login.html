@@ -116,6 +116,19 @@
             },
         },
         methods: {
+            ask(body, timeout) { return HttpUtil.post('/login', body, { silent: true, timeout }); },
+            lost(msg) { return !msg.success && /^(AxiosError: |Error: )?(timeout|Network Error)/i.test(msg.msg || ''); },
+            // A mobile network may forget connections without a word, and the browser goes on
+            // using them. Asked over all it keeps, those that are dead time out and get closed.
+            // True if the panel can be reached.
+            async dropDead() {
+                for (let i = 0; i < 4; i++) {
+                    const alive = await Promise.all([1, 2, 3, 4, 5, 6].map(n => axios.head(`assets/${n}?${Date.now()}`, { timeout: 3000 }).then(() => true, e => !!e.response)));
+                    if (alive.every(a => a)) return true;
+                    if (i && !alive.some(a => a)) return false;
+                }
+                return true;
+            },
             async login() {
                 if (this.loading || this.lockLeft > 0) return;
                 const body = { username: this.user.username, password: this.user.password };
@@ -124,8 +137,13 @@
                     if (!body.twoFactorCode) return;
                 }
                 this.loading = true;
-                const msg = await HttpUtil.post('/login', body);
+                let msg = await this.ask(body, this.step === 'code' ? 20000 : 4000);
+                // a code counts only once, so that is never sent again
+                if (this.lost(msg) && this.step !== 'code' && await this.dropDead()) msg = await this.ask(body, 12000);
+                const lost = this.lost(msg);
                 this.loading = false;
+                if (lost) { this.$message.error('{{ i18n "sb.loginNoAnswer" }}', 6); return; }
+                HttpUtil._handleMsg(msg);
                 if (msg.success) {
                     location.href = basePath + 'xui/';
                     return;

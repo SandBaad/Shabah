@@ -178,8 +178,9 @@ func num(c map[string]any, key string) int64 {
 
 // member is one client in one inbound.
 type member struct {
-	in  *model.Inbound
-	raw map[string]any
+	in   *model.Inbound
+	raw  map[string]any
+	stat *xray.ClientTraffic // what it used; nil if nothing is known
 }
 
 // load reads all inbounds and groups their clients by subscription id.
@@ -196,9 +197,13 @@ func (s *PersonService) load() ([]*model.Inbound, map[int]map[string]any, map[st
 			continue
 		}
 		settings[in.Id] = set
+		stats := make(map[string]*xray.ClientTraffic, len(in.ClientStats))
+		for i := range in.ClientStats {
+			stats[in.ClientStats[i].Email] = &in.ClientStats[i]
+		}
 		for _, c := range rawClients(set) {
-			if str(c, "email") != "" {
-				members[str(c, "subId")] = append(members[str(c, "subId")], member{in, c})
+			if email := str(c, "email"); email != "" {
+				members[str(c, "subId")] = append(members[str(c, "subId")], member{in, c, stats[email]})
 			}
 		}
 	}
@@ -264,8 +269,8 @@ func (s *PersonService) adopt() error {
 		}
 		emails := []string{}
 		for _, m := range ms {
-			for _, st := range m.in.ClientStats {
-				if st.Email == str(m.raw, "email") && st.PersonId != bySub[sub].Id {
+			if st := m.stat; st != nil {
+				if st.PersonId != bySub[sub].Id {
 					emails = append(emails, st.Email)
 				}
 			}
@@ -355,11 +360,9 @@ func withConfigs(v PersonView, ms []member) PersonView {
 		on, ok := m.raw["enable"].(bool)
 		c := PersonConfig{InboundId: m.in.Id, Email: str(m.raw, "email"), Enable: on || !ok, Active: true,
 			Total: num(m.raw, "totalGB"), Expiry: num(m.raw, "expiryTime")}
-		for _, st := range m.in.ClientStats {
-			if st.Email == c.Email {
-				c.Up, c.Down = st.Up, st.Down
-				c.Active = st.Enable || !c.Enable
-			}
+		if m.stat != nil {
+			c.Up, c.Down = m.stat.Up, m.stat.Down
+			c.Active = m.stat.Enable || !c.Enable
 		}
 		if c.Active {
 			allOut = false

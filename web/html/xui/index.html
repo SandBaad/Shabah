@@ -515,11 +515,14 @@
             roleName(r) { return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r || ''; },
             async loadNetwork() {
                 const q = u => HttpUtil.post(u, {}, { silent: true }).catch(() => null);
-                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/clients/list', '/xui/inbound/onlines'].map(q));
+                // who is online changes all the time, the list of everybody rarely
+                const all = !this.everybody || Date.now() - this.everybodyAt > 60000;
+                const [v, l, r, o, i] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/inbound/onlines'].concat(all ? ['/xui/clients/list'] : []).map(q));
+                if (i && i.success) { this.everybody = i.obj; this.everybodyAt = Date.now(); }
                 if (v && v.success && v.obj) this.view = v.obj;
                 if (l && l.success && l.obj) this.links = l.obj.links || [];
                 if (r && r.success) this.roll = r.obj;
-                if (i && i.success && o && o.success) this.people = countPeople(i.obj, o.obj);
+                if (this.everybody && o && o.success) this.people = countPeople(this.everybody, o.obj);
             },
             speedParts(v) {
                 const t = sizeFormat(v || 0).split(' ');

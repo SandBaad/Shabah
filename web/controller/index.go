@@ -80,7 +80,11 @@ func (a *IndexController) login(c *gin.Context) {
 		return
 	}
 
-	user := a.userService.CheckUser(form.Username, form.Password)
+	user, err := a.userService.CheckUser(form.Username, form.Password)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "sb.loginBusy"))
+		return
+	}
 	timeStr := time.Now().Format("2006-01-02 15:04:05")
 	safeUser := template.HTMLEscapeString(form.Username)
 	if user == nil {

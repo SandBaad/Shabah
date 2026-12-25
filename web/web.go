@@ -184,6 +184,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 
 	engine := gin.Default()
+	engine.Use(watchStuck(stuckAfter, stuckFile()))
 
 	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {

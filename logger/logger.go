@@ -42,7 +42,7 @@ func InitLogger(level logging.Level) {
 		format = logging.MustStringFormatter(`%{level} - %{message}`)
 	}
 
-	backendFormatter := logging.NewBackendFormatter(backend, format)
+	backendFormatter := logging.NewBackendFormatter(newQueued(backend), format)
 	backendLeveled := logging.AddModuleLevel(backendFormatter)
 	backendLeveled.SetLevel(level, "x-ui")
 	newLogger.SetBackend(backendLeveled)

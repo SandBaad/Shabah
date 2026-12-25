@@ -25,7 +25,9 @@ func (s *UserService) GetFirstUser() (*model.User, error) {
 	return user, nil
 }
 
-func (s *UserService) CheckUser(username string, password string) *model.User {
+// CheckUser gives nobody and no error for a wrong name or password. An error
+// means the database did not answer, which says nothing about the password.
+func (s *UserService) CheckUser(username string, password string) (*model.User, error) {
 	db := database.GetDB()
 
 	user := &model.User{}
@@ -34,12 +36,12 @@ func (s *UserService) CheckUser(username string, password string) *model.User {
 		First(user).
 		Error
 	if err == gorm.ErrRecordNotFound {
-		return nil
+		return nil, nil
 	} else if err != nil {
 		logger.Warning("check user err:", err)
-		return nil
+		return nil, err
 	}
-	return user
+	return user, nil
 }
 
 func (s *UserService) UpdateUser(id int, username string, password string) error {

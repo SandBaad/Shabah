@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.20.1
+
+- Fixed: Log In could turn without end although the name and password were right. On a mobile network the browser may go on using a connection that is long dead; the login page now notices after a few seconds, opens a new one and signs you in. If the panel cannot be reached at all, it says so.
+- Fixed: when the log service of the server stopped taking lines, everything in the panel that writes to the log stopped with it, Log In included, until a restart. Nothing waits for the log any more.
+- When the database is busy, the login page says that. It used to call the password wrong.
+- Should a request ever get no answer for 20 seconds, the panel writes down what it was doing in /etc/shabah/stuck.txt, so the cause can be found after a restart. The file stays on your server.
+- With thousands of clients, an open Overview page takes about a quarter of the processor time it took, and a tenth of the data.
+
 ## 1.20.0
 
 - Smart tunnels: a private route has five ways to get through now, and changes over by itself when one is blocked. Besides GRE these are Website cover (looks like opening a real site, REALITY), QUIC with scrambled packets, Call lookalike (looks like the sound of an internet call) and Inside ping. The entry server checks them all the time, takes the next one within seconds, and goes back once the former has been fine for a while. It also notices when small things pass and longer ones are held back.

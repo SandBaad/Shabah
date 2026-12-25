@@ -19,7 +19,7 @@
                 <a-tabs v-model="tab" :animated="false">
                             <a-tab-pane key="1" tab='{{ i18n "pages.settings.panelConfig"}}'>
                                 <a-list item-layout="horizontal">
-                                    <a-list-item>
+{{ if not .slim }}                                    <a-list-item>
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
                                                 <a-list-item-meta title='{{ i18n "pages.settings.remarkModel"}}'>
@@ -42,7 +42,7 @@
                                                 </a-input-group>
                                             </a-col>
                                         </a-row>
-                                    </a-list-item>
+                                    </a-list-item>{{ end }}
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.panelListeningIP"}}'
                                         desc='{{ i18n "pages.settings.panelListeningIPDesc"}}'
                                         v-model="allSetting.webListen"></setting-list-item>
@@ -65,27 +65,27 @@
                                     <setting-list-item type="number" title='{{ i18n "pages.settings.sessionMaxAge" }}'
                                         desc='{{ i18n "pages.settings.sessionMaxAgeDesc" }}'
                                         v-model="allSetting.sessionMaxAge" :min="0"></setting-list-item>
-                                    <setting-list-item type="number" title='{{ i18n "pages.settings.pageSize" }}'
+                                    {{ if not .slim }}<setting-list-item type="number" title='{{ i18n "pages.settings.pageSize" }}'
                                         desc='{{ i18n "pages.settings.pageSizeDesc" }}' v-model="allSetting.pageSize"
-                                        :min="0" :step="5"></setting-list-item>
-                                    <setting-list-item type="number" title='{{ i18n "pages.settings.expireTimeDiff" }}'
+                                        :min="0" :step="5"></setting-list-item>{{ end }}
+                                    {{ if not .slim }}<setting-list-item type="number" title='{{ i18n "pages.settings.expireTimeDiff" }}'
                                         desc='{{ i18n "pages.settings.expireTimeDiffDesc" }}'
-                                        v-model="allSetting.expireDiff" :min="0"></setting-list-item>
-                                    <setting-list-item type="number" title='{{ i18n "pages.settings.trafficDiff" }}'
+                                        v-model="allSetting.expireDiff" :min="0"></setting-list-item>{{ end }}
+                                    {{ if not .slim }}<setting-list-item type="number" title='{{ i18n "pages.settings.trafficDiff" }}'
                                         desc='{{ i18n "pages.settings.trafficDiffDesc" }}'
-                                        v-model="allSetting.trafficDiff" :min="0"></setting-list-item>
+                                        v-model="allSetting.trafficDiff" :min="0"></setting-list-item>{{ end }}
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.timeZone"}}'
                                         desc='{{ i18n "pages.settings.timeZoneDesc"}}'
                                         v-model="allSetting.timeLocation"></setting-list-item>
-                                    <setting-list-item type="text" title='{{ i18n "pages.settings.outboundTestUrl"}}'
+                                    {{ if not .slim }}<setting-list-item type="text" title='{{ i18n "pages.settings.outboundTestUrl"}}'
                                         desc='{{ i18n "pages.settings.outboundTestUrlDesc"}}'
-                                        v-model="allSetting.outboundTestUrl"></setting-list-item>
-                                    <setting-list-item type="text" title='{{ i18n "pages.settings.globalReset"}}'
+                                        v-model="allSetting.outboundTestUrl"></setting-list-item>{{ end }}
+                                    {{ if not .slim }}<setting-list-item type="text" title='{{ i18n "pages.settings.globalReset"}}'
                                         desc='{{ i18n "pages.settings.globalResetDesc"}}'
-                                        v-model="allSetting.globalReset"></setting-list-item>
-                                    <setting-list-item type="switch" title='{{ i18n "pages.settings.ipBlockAfterRemove"}}'
+                                        v-model="allSetting.globalReset"></setting-list-item>{{ end }}
+                                    {{ if not .slim }}<setting-list-item type="switch" title='{{ i18n "pages.settings.ipBlockAfterRemove"}}'
                                         desc='{{ i18n "pages.settings.ipBlockAfterRemoveDesc"}}'
-                                        v-model="allSetting.ipBlockAfterRemove"></setting-list-item>
+                                        v-model="allSetting.ipBlockAfterRemove"></setting-list-item>{{ end }}
                                     <a-list-item>
                                         <a-row style="padding: 20px">
                                             <a-col :lg="24" :xl="12">
@@ -108,7 +108,7 @@
                                     </a-list-item>
                                 </a-list>
                             </a-tab-pane>
-                            <a-tab-pane key="8" tab='{{ i18n "sb.filters" }}'>
+                            {{ if not .slim }}<a-tab-pane key="8" tab='{{ i18n "sb.filters" }}'>
                                 <div class="sec-wrap">
                                     <section v-for="f in filters" :key="f.id" class="sec-card sb-flt" :aria-labelledby="'flt-' + f.id">
                                         <div class="sb-flt-h"><h2 class="sb-h2" :id="'flt-' + f.id">[[ f.name ]]</h2><a-switch :checked="f.on" :loading="fltWait === f.id" :aria-label="f.name" @change="on => saveFilter(f, { on })"></a-switch></div>
@@ -122,13 +122,29 @@
                                         <div class="sb-flt-l">
                                             <div v-if="f.on" class="sb-kv"><span>{{ i18n "sb.adsUse" }}</span><b>[[ '{{ i18n "sb.adsOf" }}'.replace('{n}', f.clients).replace('{m}', f.of) ]]</b></div>
                                             <div class="sb-kv"><span>{{ i18n "sb.adsList" }}</span><b class="sb-ltr">[[ f.domains ? f.domains.toLocaleString('en') : '—' ]]</b></div>
-                                            <div class="sb-kv"><span>{{ i18n "sb.adsAt" }}</span><b :class="{ 'sb-ltr': f.at }">[[ f.at ? fltDate(f.at) : '{{ i18n "sb.adsNone" }}' ]]</b></div>
                                         </div>
                                         <div v-if="f.error && !f.busy" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.adsFailed" }}<br><span dir="ltr" class="sb-mute" style="display: block; text-align: start; overflow-wrap: anywhere">[[ f.error ]]</span></span></div>
-                                        <button type="button" class="sb-btn" :disabled="f.busy" @click="updateFilter(f)"><svg class="sb-ic" :class="{ 'is-turning': f.busy }"><use href="#i-re"/></svg>[[ f.busy ? '{{ i18n "sb.adsUpdating" }}' : '{{ i18n "sb.adsUpdate" }}' ]]</button>
+                                        <p v-if="f.busy">{{ i18n "sb.adsUpdating" }}</p>
                                     </section>
                                 </div>
-                            </a-tab-pane>
+                            </a-tab-pane>{{ end }}
+                            {{ if not .slim }}<a-tab-pane key="9" tab='{{ i18n "sb.lists" }}'>
+                                <div class="sec-wrap">
+                                    <section class="sec-card sb-ls" v-if="lists">
+                                        <div class="sb-ls-h"><p>{{ i18n "sb.lsHint" }}</p><button type="button" class="sb-btn is-main" :disabled="listsBusy" @click="updateList('all')"><svg class="sb-ic" :class="{ 'is-turning': listsBusy }"><use href="#i-re"/></svg>[[ listsBusy ? '{{ i18n "sb.adsUpdating" }}' : '{{ i18n "sb.lsAll" }}' ]]</button></div>
+                                        <div v-for="l in listRows" :key="l.key" class="sb-ls-r" :class="{ 'is-off': !l.on }">
+                                            <div><b>[[ l.name ]]</b><small>[[ l.text ]]</small><small v-if="l.error && !l.busy" class="is-bad-t">{{ i18n "sb.adsFailed" }}:<br><span dir="ltr" style="unicode-bidi: isolate">[[ l.error ]]</span></small></div>
+                                            <div class="sb-ls-n"><b>[[ l.on || l.count ? l.count : '' ]]</b><small>[[ l.busy ? '{{ i18n "sb.adsUpdating" }}' : !l.on ? '{{ i18n "sb.lsOff" }}' : l.at ? fltDate(l.at) : '{{ i18n "sb.adsNone" }}' ]]</small></div>
+                                            <button type="button" class="sb-ib" :disabled="!l.on || l.busy" :aria-label="'{{ i18n "sb.adsUpdate" }}: ' + l.name" @click="updateList(l.key)"><svg class="sb-ic" :class="{ 'is-turning': l.busy }"><use href="#i-re"/></svg></button>
+                                        </div>
+                                        <label class="sb-ls-a"><span><b>{{ i18n "sb.lsAuto" }}</b><small>{{ i18n "sb.lsAutoHint" }}</small></span><a-switch :checked="lists.auto" @change="listsAuto"></a-switch></label>
+                                    </section>
+                                    <section v-if="lists && lists.servers.length" class="sec-card sb-ls">
+                                        <h2 class="sb-h2">{{ i18n "sb.lsServers" }}</h2><p>{{ i18n "sb.lsServersHint" }}</p>
+                                        <div v-for="n in lists.servers" :key="n.name" class="sb-ls-r"><div><b>[[ n.name ]]</b><small v-if="n.error" class="is-bad-t" dir="ltr">[[ n.error ]]</small></div><div class="sb-ls-n"><small :class="{ 'is-bad-t': n.state === 'failed' }">[[ { ok: n.at ? fltDate(n.at) : '—', busy: '{{ i18n "sb.adsUpdating" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}' }[n.state] ]]</small></div></div>
+                                    </section>
+                                </div>
+                            </a-tab-pane>{{ end }}
                             <a-tab-pane key="2" tab='{{ i18n "pages.settings.userSettings"}}'>
                                 <a-form layout="vertical" :colon="false" class="sb-userform">
                                     <a-form-item label='{{ i18n "pages.settings.oldUsername"}}'>
@@ -148,7 +164,7 @@
                                     </a-form-item>
                                 </a-form>
                             </a-tab-pane>
-                            <a-tab-pane key="3" tab='{{ i18n "pages.settings.TGBotSettings"}}'>
+                            <a-tab-pane {{ if .slim }}v-if="allSetting.tgBotEnable || allSetting.smtpEnable" {{ end }}key="3" tab='{{ i18n "pages.settings.TGBotSettings"}}'>
                                 <a-list item-layout="horizontal">
                                     <setting-list-item type="switch"
                                         title='{{ i18n "pages.settings.telegramBotEnable" }}'
@@ -200,7 +216,7 @@
                                     </a-list-item>
                                 </a-list>
                             </a-tab-pane>
-                            <a-tab-pane key="4" tab='{{ i18n "pages.settings.subSettings" }}'>
+                            {{ if not .slim }}<a-tab-pane key="4" tab='{{ i18n "pages.settings.subSettings" }}'>
                                 <a-list item-layout="horizontal">
                                     <setting-list-item type="switch" title='{{ i18n "pages.settings.subEnable"}}'
                                         desc='{{ i18n "pages.settings.subEnableDesc"}}'
@@ -255,8 +271,8 @@
                                         desc='{{ i18n "pages.settings.subUpdatesDesc"}}'
                                         v-model="allSetting.subUpdates"></setting-list-item>
                                 </a-list>
-                            </a-tab-pane>
-                            <a-tab-pane key="5" tab='{{ i18n "pages.settings.subSettings" }} Json'
+                            </a-tab-pane>{{ end }}
+                            {{ if not .slim }}<a-tab-pane key="5" tab='{{ i18n "pages.settings.subSettings" }} Json'
                                 v-if="allSetting.subEnable">
                                 <a-list item-layout="horizontal">
                                     <setting-list-item type="text" title='{{ i18n "pages.settings.subPath"}}'
@@ -381,8 +397,8 @@
                                         </a-collapse>
                                     </a-list-item>
                                 </a-list>
-                            </a-tab-pane>
-                            <a-tab-pane key="7" tab='{{ i18n "sb.notifyTab" }}'>
+                            </a-tab-pane>{{ end }}
+                            <a-tab-pane {{ if .slim }}v-if="allSetting.tgBotEnable || allSetting.smtpEnable" {{ end }}key="7" tab='{{ i18n "sb.notifyTab" }}'>
                                 <a-list item-layout="horizontal">
                                     <a-list-item class="set-row is-full">
                                         <div style="width: 100%">
@@ -636,7 +652,7 @@
                 guardSaved: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardBusy: false,
                 tab: '1',
-                flt: null, fltWait: '',
+                flt: null, fltWait: '', lists: null, listsFollow: false,
                 via: { node: 0, servers: [] }, viaBusy: false, mailBusy: false,
                 events: [
                     { id: 'login', name: '{{ i18n "sb.evLogin" }}', own: true }, { id: 'loginFail', name: '{{ i18n "sb.evLoginFail" }}', own: true },
@@ -716,23 +732,33 @@
                 }
             },
             methods: {
-                fltDate(s) { return DateUtil.formatMillis(s * 1000); },
+                fltDate(s) { const d = new Date(s * 1000), p = n => String(n).padStart(2, '0'); return `\u2066${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}\u2069`; },
                 async loadFilters() { const msg = await HttpUtil.post('/xui/clients/filters', {}, { silent: true }); if (msg.success) this.flt = msg.obj; return msg.success; },
                 async saveFilter(f, change) {
                     this.fltWait = f.id;
                     const msg = await HttpUtil.post('/xui/clients/filters/' + f.id + '/save', { on: f.on, all: f.all, ...change });
                     this.fltWait = '';
                     if (msg.success) this.flt = msg.obj;
-                    this.followFilter(f.id, false);
+                    this.followFilter(f.id);
                 },
-                async updateFilter(f) {
-                    const msg = await HttpUtil.post('/xui/clients/filters/' + f.id + '/update');
-                    if (msg.success) { this.flt = msg.obj; this.followFilter(f.id, true); }
+                async loadLists() { const msg = await HttpUtil.post('/xui/lists/state', {}, { silent: true }); if (msg.success) this.lists = msg.obj; return msg.success; },
+                async updateList(key) {
+                    const msg = await HttpUtil.post('/xui/lists/update/' + key);
+                    if (msg.success) { this.lists = msg.obj; this.followLists(true); }
+                },
+                async listsAuto(on) { const msg = await HttpUtil.post('/xui/lists/auto', { on }); if (msg.success) this.lists = msg.obj; },
+                async followLists(tell) {
+                    if (this.listsFollow) return;
+                    this.listsFollow = true;
+                    while (this.listsBusy) { await PromiseUtil.sleep(1500); if (!await this.loadLists()) await PromiseUtil.sleep(3000); }
+                    this.listsFollow = false;
+                    this.loadFilters();
+                    if (tell && !this.lists.lists.some(l => l.error)) this.$message.success('{{ i18n "sb.adsUpdated" }}');
                 },
                 // until the list is here, or it is clear why not
-                async followFilter(id, tell) {
+                async followFilter(id) {
                     while (this.flt[id].busy) { await PromiseUtil.sleep(1200); if (!await this.loadFilters()) await PromiseUtil.sleep(3000); }
-                    if (tell && !this.flt[id].error) this.$message.success('{{ i18n "sb.adsUpdated" }}');
+                    this.loadLists();
                 },
                 hasEvent(list, id) { return (this.allSetting[list] || '').split(',').includes(id); },
                 setEvent(list, id, on) {
@@ -968,6 +994,12 @@
                 },
             },
             computed: {
+                listsBusy() { return !!this.lists && this.lists.lists.some(l => l.busy); },
+                listRows() {
+                    const T = { ads: ['{{ i18n "sb.lsAds" }}', 'HaGeZi, PersianBlocker'], adult: ['{{ i18n "sb.lsAdult" }}', 'HaGeZi'], world: ['{{ i18n "sb.lsWorld" }}', '{{ i18n "sb.lsWorldText" }}'], iran: ['{{ i18n "sb.lsIran" }}', '{{ i18n "sb.lsIranText" }}'] };
+                    const n = (v, t) => v ? t.replace('{n}', v.toLocaleString('en')) : '';
+                    return this.lists.lists.map(l => ({ ...l, name: T[l.key][0], text: T[l.key][1], count: l.key === 'world' ? n(l.parts, '{{ i18n "sb.lsParts" }}') : n(l.sites, '{{ i18n "sb.lsSites" }}') }));
+                },
                 filters() {
                     return !this.flt ? [] : [
                         { id: 'ads', name: '{{ i18n "sb.ads" }}', hint: '{{ i18n "sb.adsHint" }}', some: '{{ i18n "sb.adsAsk" }}', someHint: '{{ i18n "sb.adsAskHint" }}', allHint: '{{ i18n "sb.adsAllHint" }}', ...this.flt.ads },
@@ -1102,7 +1134,8 @@
                 this.loadSecurity();
                 this.loadPasskeys();
                 this.loadVia();
-                this.loadFilters().then(() => { if (this.flt) ['ads', 'adult'].forEach(k => this.followFilter(k, false)); });
+{{ if not .slim }}this.loadFilters().then(() => { if (this.flt) ['ads', 'adult'].forEach(k => this.followFilter(k)); });
+                this.loadLists().then(() => { if (this.lists) this.followLists(false); });{{ end }}
                 while (true) {
                     await PromiseUtil.sleep(1000);
                     this.saveBtnDisable = this.oldAllSetting.equals(this.allSetting);

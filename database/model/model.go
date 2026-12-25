@@ -220,6 +220,7 @@ type Node struct {
 	Info        string `json:"info"` // last heartbeat, JSON
 	LastSeen    int64  `json:"lastSeen"`
 	CreatedAt   int64  `json:"createdAt"`
+	Own         bool   `json:"own"` // an entry server that may have configs of its own
 }
 
 // NodeInvite is a single-use join code (only its hash is stored).

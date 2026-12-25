@@ -289,7 +289,7 @@ func TestAdultFilter(t *testing.T) {
 	}
 }
 
-func TestIranIsClosedForReal(t *testing.T) {
+func TestCountriesAreClosedForReal(t *testing.T) {
 	newTestDB(t)
 	db := database.GetDB()
 	db.Where("1 = 1").Delete(&model.Outbound{})
@@ -300,14 +300,15 @@ func TestIranIsClosedForReal(t *testing.T) {
 		`{"type":"field","ip":["1.1.1.1","geoip:ir"],"domain":[],"user":[],"port":"","outboundTag":"nowhere"}`: true,
 		`{"type":"field","ip":["geoip:ir"],"outboundTag":"direct"}`:                                            false,
 		`{"type":"field","ip":["geoip:ir"],"user":["ali"],"outboundTag":"nowhere"}`:                            false,
-		`{"type":"field","ip":["geoip:cn"],"outboundTag":"nowhere"}`:                                           false,
+		`{"type":"field","ip":["geoip:cn"],"outboundTag":"nowhere"}`:                                           true,
+		`{"type":"field","ip":["geoip:us"],"outboundTag":"nowhere"}`:                                           false,
 	} {
 		db.Where("1 = 1").Delete(&model.RoutingRule{})
 		db.Create(&model.RoutingRule{Tag: "x", RawJson: rule})
 		outs := []xray.OutboundConfig{{Protocol: "freedom", Tag: "direct", Settings: json_util.RawMessage(`{"finalRules":[{"action":"allow"}]}`)}, {Protocol: "blackhole", Tag: "nowhere"}}
-		closeIran(outs)
+		closeCountries(outs)
 		got := strings.HasPrefix(string(outs[0].Settings), `{"finalRules":[{"action":"block","ip":["`)
-		if got != want || iranClosed() != want || sniffingWanted() != want || len(outs[1].Settings) != 0 {
+		if got != want || (len(closedIPs(adminRules())) > 0) != want || sniffingWanted() != want || len(outs[1].Settings) != 0 {
 			t.Errorf("%s -> %s", rule, outs[0].Settings)
 		}
 		if want && !strings.Contains(string(outs[0].Settings), `{"action":"allow"}`) {
@@ -316,7 +317,7 @@ func TestIranIsClosedForReal(t *testing.T) {
 	}
 	db.Where("1 = 1").Delete(&model.RoutingRule{})
 	db.Create(&model.RoutingRule{Tag: torrentRuleTag, RawJson: `{"type":"field","protocol":["bittorrent"],"outboundTag":"nowhere"}`})
-	if !sniffingWanted() || iranClosed() {
+	if !sniffingWanted() || len(closedIPs(adminRules())) > 0 {
 		t.Error("torrents are only seen by looking")
 	}
 }

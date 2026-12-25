@@ -39,7 +39,7 @@ const APIBasePath = "/xui/API"
 
 func (a *APIController) initRouter(g *gin.RouterGroup) {
 	api := g.Group(APIBasePath)
-	api.Use(a.checkLogin)
+	api.Use(a.checkLogin, entryOnly)
 
 	a.inboundApi(api)
 	a.outboundApi(api)

@@ -125,7 +125,7 @@ func ownPorts() []int {
 	if p, err := set.GetPort(); err == nil {
 		out = append(out, p)
 	}
-	if on, _ := set.GetSubEnable(); on {
+	if on, _ := set.GetSubEnable(); on && !Slim() {
 		p, _ := set.GetSubPort()
 		out = append(out, p)
 	}

@@ -1,9 +1,9 @@
 package service
 
 // A server abroad that opens connections to Iran shows its address there, to
-// the very people who look for such servers. A routing rule can close all of
-// Iran: the names by a list of Iranian sites, the rest by address. Two things
-// must hold for such a rule to keep its word, and they are seen to here.
+// the very people who look for such servers; the same goes for China and Russia.
+// A routing rule can close a whole country: the names by a list of its sites,
+// the rest by address. Two things must hold for such a rule to keep its word, and they are seen to here.
 
 import (
 	"encoding/json"
@@ -15,13 +15,20 @@ import (
 	"github.com/alireza0/x-ui/xray"
 )
 
-const torrentRuleTag = "torrents" // of the ready-made rule on the Routing page
+// the ready-made rules on the Routing page that go by what a connection carries
+// or which site it is for
+const (
+	torrentRuleTag = "torrents"
+	harmRuleTag    = "harmful"
+)
 
-var iranIPs = []string{"ext:geoip_IR.dat:ir", "geoip:ir"}
+// the addresses of the countries that have a ready-made rule
+var countryIPs = []string{"ext:geoip_ir.dat:ir", "geoip:ir", "geoip:cn", "geoip:ru"}
 
-// iranRule finds the admin's rule that closes the addresses of Iran for
-// everybody and returns how it names them, or "".
-func iranRule(rules []any, blackholes []string) string {
+// closedIPs finds the admin's rules that close the addresses of a country for
+// everybody and returns how they name them.
+func closedIPs(rules []any, blackholes []string) []string {
+	var found []string
 	for _, r := range rules {
 		m, _ := r.(map[string]any)
 		out, _ := m["outboundTag"].(string)
@@ -41,16 +48,17 @@ func iranRule(rules []any, blackholes []string) string {
 		}
 		ips, _ := m["ip"].([]any)
 		for _, ip := range ips {
-			if s, _ := ip.(string); slices.ContainsFunc(iranIPs, func(x string) bool { return strings.EqualFold(x, s) }) {
-				return s
+			if s, _ := ip.(string); slices.Contains(countryIPs, strings.ToLower(s)) && !slices.Contains(found, s) {
+				found = append(found, s)
 			}
 		}
 	}
-	return ""
+	slices.Sort(found)
+	return found
 }
 
 func adminRules() ([]any, []string) {
-	rules, err := (&RoutingRuleService{}).BuildDbRulesArray()
+	rules, err := (&RoutingRuleService{}).dbRules()
 	if err != nil {
 		return nil, nil
 	}
@@ -65,13 +73,12 @@ func adminRules() ([]any, []string) {
 	return rules, holes
 }
 
-func iranClosed() bool { return iranRule(adminRules()) != "" }
-
-// closeIran also refuses a connection whose name turns out to live in Iran. The
+// closeCountries also refuses a connection whose name turns out to live in one
+// of the closed countries. The
 // rules only see a name there; the address is known when the connection is made.
-func closeIran(outs []xray.OutboundConfig) {
-	ip := iranRule(adminRules())
-	if ip == "" {
+func closeCountries(outs []xray.OutboundConfig) {
+	ips := closedIPs(adminRules())
+	if len(ips) == 0 {
 		return
 	}
 	for i := range outs {
@@ -86,7 +93,7 @@ func closeIran(outs []xray.OutboundConfig) {
 		if m == nil {
 			m = map[string]any{}
 		}
-		m["finalRules"] = append([]any{map[string]any{"action": "block", "ip": []string{ip}}}, old...)
+		m["finalRules"] = append([]any{map[string]any{"action": "block", "ip": ips}}, old...)
 		if b, err := json.Marshal(m); err == nil {
 			outs[i].Settings = json_util.RawMessage(b)
 		}
@@ -96,7 +103,7 @@ func closeIran(outs []xray.OutboundConfig) {
 // runningOutbound is an outbound the way the running core should have it.
 func runningOutbound(o *model.Outbound) *xray.OutboundConfig {
 	l := []xray.OutboundConfig{*o.GenXrayOutboundConfig()}
-	closeIran(l)
+	closeCountries(l)
 	return &l[0]
 }
 
@@ -107,8 +114,8 @@ func sniffingWanted() bool {
 		return true
 	}
 	rules, holes := adminRules()
-	return iranRule(rules, holes) != "" || slices.ContainsFunc(rules, func(r any) bool {
+	return len(closedIPs(rules, holes)) > 0 || slices.ContainsFunc(rules, func(r any) bool {
 		m, _ := r.(map[string]any)
-		return m["ruleTag"] == torrentRuleTag
+		return m["ruleTag"] == torrentRuleTag || m["ruleTag"] == harmRuleTag
 	})
 }

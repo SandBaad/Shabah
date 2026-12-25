@@ -182,7 +182,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	closeIran(xrayConfig.OutboundConfigs)
+	closeCountries(xrayConfig.OutboundConfigs)
 	xrayConfig.RouterConfig = clientRules(xrayConfig, mergedRouting)
 	hearStrangers(xrayConfig)
 
@@ -282,6 +282,13 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	lock.Lock()
 	defer lock.Unlock()
 	logger.Debug("restart xray, force:", isForce)
+	if Slim() { // nothing here for it to do
+		ClearOnlineUsersCache()
+		if p != nil && p.IsRunning() {
+			return p.Stop()
+		}
+		return nil
+	}
 
 	xrayConfig, err := s.GetXrayConfig()
 	if err != nil {
@@ -335,7 +342,14 @@ func (s *XrayService) applyFilters() error {
 		}
 	}
 	filters := filterRules()
-	if len(filters) == 0 && !had {
+	lists := pinsNew.Swap(false)
+	done := false
+	defer func() {
+		if lists && !done {
+			pinsNew.Store(true) // once more at the next look
+		}
+	}()
+	if len(filters) == 0 && !had && !lists {
 		return nil
 	}
 	rules = append(rules, filters...)
@@ -347,6 +361,7 @@ func (s *XrayService) applyFilters() error {
 	routing["rules"] = append(rules, own...)
 	next, err := json.Marshal(routing)
 	if err != nil || bytes.Equal(next, cfg.RouterConfig) {
+		done = err == nil
 		return err
 	}
 	if err := s.xrayAPI.Init(p.GetAPIAddr()); err != nil {
@@ -374,6 +389,7 @@ func (s *XrayService) applyFilters() error {
 		return err
 	}
 	p.SetRouting(next, added...)
+	done = true
 	return nil
 }
 

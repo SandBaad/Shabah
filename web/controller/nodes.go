@@ -28,6 +28,7 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/remove", a.remove)
 	n.POST("/update", a.update)
 	n.POST("/self", a.self)
+	n.POST("/own", a.own)
 	n.POST("/relay/save", a.relaySave)
 	n.POST("/relay/del", a.relayDel)
 	n.POST("/reinvite", a.reinvite)
@@ -125,6 +126,16 @@ func (a *NodesController) self(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 
+// own allows an entry server configs of its own, or takes that back.
+func (a *NodesController) own(c *gin.Context) {
+	f, ok := bindNode(c, true)
+	if !ok {
+		return
+	}
+	err := a.clusterService.SetOwn(f.ID, c.PostForm("on") == "true")
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
+}
+
 // bindNode reads the form and refuses bad input instead of acting on zero values.
 func bindNode(c *gin.Context, needID bool) (*nodeForm, bool) {
 	f := &nodeForm{}
@@ -206,6 +217,7 @@ func (a *NodesController) linkTest(c *gin.Context) {
 // leave disconnects this server from its main panel (the same as "shabah node leave").
 func (a *NodesController) leave(c *gin.Context) {
 	confirmed, err := service.LeaveCluster(3*time.Second, 2*time.Minute)
+	service.LookSlim()
 	if err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return

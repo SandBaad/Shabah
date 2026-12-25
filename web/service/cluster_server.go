@@ -330,6 +330,10 @@ type heartbeatResponse struct {
 	Watch bool `json:"watch,omitempty"`
 	// the connections it saw are of interest here
 	Reach bool `json:"reach,omitempty"`
+	// may this entry server have configs of its own; nil from older main panels
+	Own *bool `json:"own,omitempty"`
+	// when the main panel last updated every list
+	Lists int64 `json:"lists,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -377,8 +381,12 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ros := &RolloutService{}
+	var own *bool
+	if ref.Role == "entry" {
+		own = &ref.Own
+	}
 	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun,
-		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn()})
+		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn(), Own: own, Lists: listsAsked()})
 	go ros.Tick()
 }
 

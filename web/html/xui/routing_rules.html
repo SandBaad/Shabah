@@ -31,6 +31,8 @@
         .rt-what { grid-column: 2 / 4; grid-row: 2; } .rt-to { display: flex; align-items: center; gap: 7px; grid-column: 2 / 4; grid-row: 3; font-size: 13px; }
         .rt-act { grid-column: 3; grid-row: 1; } .rt-move { display: inline-grid; }
     }
+    .rt-out { display: none !important; }
+    .rt-cnt { margin-inline-start: 8px; unicode-bidi: isolate; font-size: 11px; color: var(--sb-mute); }
     .rt-act { display: flex; flex: none; }
     .rt-tpl > p, .rt-tpl section p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--sb-mute); }
     .rt-tpl section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sb-line); display: flex; flex-direction: column; gap: 8px; } .rt-tpl section > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .rt-tpl h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--sb-text); } .rt-tpl .sb-btn { flex: none; min-width: 84px; }
@@ -81,9 +83,9 @@
                 </main>
                 <aside class="sb-side">
                     <div class="sb-state-t"><h2 class="sb-h1">{{ i18n "sb.basicRouting" }}</h2><p>{{ i18n "sb.readyMade" }}</p></div>
-                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.blockIps" }}<a-select mode="tags" v-model="blockedIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.IPsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.blockDomains" }}<a-select mode="tags" v-model="blockedDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.DomainsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 500">{{ i18n "sb.blockTorrent" }}<a-switch v-model="torrentSettings"></a-switch></label></div>
-                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.directIps" }}<a-select mode="tags" v-model="directIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.IPsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.directDomains" }}<a-select mode="tags" v-model="directDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.DomainsOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select></label></div>
-                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.ipv4Routing" }}<a-select mode="tags" v-model="ipv4Domains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.ServicesOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select><span class="hint">{{ i18n "sb.ipv4Hint" }}</span></label><template v-if="WarpExist"><label class="sb-field">{{ i18n "sb.warpRouting" }}<a-select mode="tags" v-model="warpDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme"><a-select-option v-for="p in settingsData.ServicesOptions" :key="p.value" :value="p.value" :label="p.label">[[ p.label ]]</a-select-option></a-select><span class="hint">{{ i18n "sb.warpHint" }}</span></label></template>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.blockIps" }}<a-select mode="tags" v-model="blockedIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('ip', settingsData.IPsOptions, blockedIPs)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.blockDomains" }}<a-select mode="tags" v-model="blockedDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('site', settingsData.BlockOptions, blockedDomains)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select></label><label style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 500">{{ i18n "sb.blockTorrent" }}<a-switch v-model="torrentSettings"></a-switch></label></div>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.directIps" }}<a-select mode="tags" v-model="directIPs" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('ip', settingsData.IPsOptions, directIPs)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select></label><label class="sb-field">{{ i18n "sb.directDomains" }}<a-select mode="tags" v-model="directDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('site', settingsData.DomainsOptions, directDomains)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select></label></div>
+                    <div class="sb-sec"><label class="sb-field">{{ i18n "sb.ipv4Routing" }}<a-select mode="tags" v-model="ipv4Domains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('site', settingsData.ServicesOptions, ipv4Domains)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select><span class="hint">{{ i18n "sb.ipv4Hint" }}</span></label><template v-if="WarpExist"><label class="sb-field">{{ i18n "sb.warpRouting" }}<a-select mode="tags" v-model="warpDomains" style="width: 100%" placeholder='{{ i18n "sb.choose" }}' :dropdown-class-name="themeSwitcher.currentTheme" :filter-option="false" @search="q => find = q" @change="find = ''" @focus="loadNames" @blur="find = ''"><a-select-option v-for="p in listOptions('site', settingsData.ServicesOptions, warpDomains)" :key="p.value" :value="p.value" :label="p.label" :class="{ 'rt-out': p.out }" :disabled="p.out">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option></a-select><span class="hint">{{ i18n "sb.warpHint" }}</span></label></template>
                         <div v-else class="sb-field">{{ i18n "sb.warpRouting" }}<span class="hint">{{ i18n "pages.routingRules.warpOutboundMissing" }} <a href="{{ .base_path }}xui/outbounds" style="text-decoration: underline">{{ i18n "menu.outbounds" }}</a></span></div></div>
                 </aside>
             </div>
@@ -124,6 +126,7 @@
             dragOverId: null,
             nextTempId: -1,
             tplOpen: false,
+            names: null, find: '',   // every list a rule can name, and what is typed in a field
             saveBtnDisable: true,
             oldRulesSnapshot: '',
             settingsData: {
@@ -144,6 +147,18 @@
                     { label: '🇨🇳 China', value: 'geosite:cn' },
                     { label: '🇷🇺 Russia', value: 'geosite:category-ru' },
                 ],
+                BlockOptions: [
+                    { label: 'Ads All', value: 'geosite:category-ads-all' },
+                    { label: 'Ads IR', value: 'ext:geosite_IR.dat:category-ads-all' },
+                    { label: 'Malware', value: 'ext:geosite_IR.dat:malware' },
+                    { label: 'Phishing', value: 'ext:geosite_IR.dat:phishing' },
+                    { label: 'Cryptominers', value: 'ext:geosite_IR.dat:cryptominers' },
+                    { label: 'Adult +18', value: 'geosite:category-porn' },
+                    { label: '🇮🇷 Iran', value: 'ext:geosite_IR.dat:ir' },
+                    { label: '🇮🇷 .ir', value: 'regexp:.*\\.ir$' },
+                    { label: '🇨🇳 China', value: 'geosite:cn' },
+                    { label: '🇷🇺 Russia', value: 'geosite:category-ru' },
+                ],
                 ServicesOptions: [
                     { label: 'Apple', value: 'geosite:apple' },
                     { label: 'Meta', value: 'geosite:meta' },
@@ -151,6 +166,11 @@
                     { label: 'OpenAI', value: 'geosite:openai' },
                     { label: 'Spotify', value: 'geosite:spotify' },
                     { label: 'Netflix', value: 'geosite:netflix' },
+                    { label: 'Telegram', value: 'geosite:telegram' },
+                    { label: 'YouTube', value: 'geosite:youtube' },
+                    { label: 'TikTok', value: 'geosite:tiktok' },
+                    { label: 'Reddit', value: 'geosite:reddit' },
+                    { label: 'Speedtest', value: 'geosite:speedtest' },
                 ],
             },
         },
@@ -185,6 +205,9 @@
                 const same = (raw, want) => raw.outboundTag === 'blocked' && !['user', 'inboundTag', 'source', 'sourceIP'].some(k => list(raw[k]).length && raw[k] !== '') && ['domain', 'ip', 'protocol', 'port'].every(k => list(want[k]).every(x => list(raw[k]).includes(x)));
                 return [
                     { id: 'iran', name: '{{ i18n "sb.tplIran" }}', text: '{{ i18n "sb.tplIranText" }}', rules: { 'iran-sites': { domain: ['ext:geosite_IR.dat:ir'] }, 'iran-ips': { ip: ['ext:geoip_IR.dat:ir'] } } },
+                    { id: 'china', name: '{{ i18n "sb.tplChina" }}', text: '{{ i18n "sb.tplOtherText" }}', rules: { 'china-sites': { domain: ['geosite:cn'] }, 'china-ips': { ip: ['geoip:cn'] } } },
+                    { id: 'russia', name: '{{ i18n "sb.tplRussia" }}', text: '{{ i18n "sb.tplOtherText" }}', rules: { 'russia-sites': { domain: ['geosite:category-ru'] }, 'russia-ips': { ip: ['geoip:ru'] } } },
+                    { id: 'harm', name: '{{ i18n "sb.tplHarm" }}', text: '{{ i18n "sb.tplHarmText" }}', rules: { 'harmful': { domain: ['ext:geosite_IR.dat:malware', 'ext:geosite_IR.dat:phishing', 'ext:geosite_IR.dat:cryptominers'] } } },
                     { id: 'clean', name: '{{ i18n "sb.tplClean" }}', text: '{{ i18n "sb.tplCleanText" }}', rules: { 'torrents': { protocol: ['bittorrent'] }, 'abuse-ports': { port: '25,135-139,445' } } },
                 ].map(t => ({ ...t, on: Object.values(t.rules).every(w => have.some(r => same(r, w))) }));
             },
@@ -277,7 +300,24 @@
                 }
                 return [];
             },
+            async loadNames() {
+                if (this.names) return;
+                const msg = await HttpUtil.post('/xui/lists/names', {}, { silent: true });
+                if (msg.success) this.names = msg.obj;
+            },
+            // the usual choices, and with something typed every list that fits
+            listOptions(kind, usual, chosen, typed) {
+                const q = (typed === undefined ? this.find : typed).trim().toLowerCase(), has = new Set(usual.map(p => p.value));
+                const fits = p => !q || (p.label + ' ' + p.value).toLowerCase().includes(q);
+                // a chosen one stays in the list, unseen, because its field shows the name from here
+                const out = usual.filter(p => fits(p) || chosen.includes(p.value)).map(p => fits(p) ? p : { ...p, out: true });
+                if (q.length < 2 || !this.names) return out;
+                const code = p => p.v.slice(p.v.lastIndexOf(':') + 1), rank = p => code(p) === q ? 0 : code(p).startsWith(q) ? 1 : 2;
+                return out.concat(this.names[kind].filter(p => !has.has(p.v) && code(p).includes(q)).sort((a, b) => rank(a) - rank(b) || b.n - a.n).slice(0, 40).map(p => ({ value: p.v, label: code(p) + (p.v.includes('_IR.dat') ? ' (Iran list)' : ''), n: p.n })));
+            },
             setBasicLocal(outboundTag, property, data) {
+                // words of a search are no sites or addresses; as rules they would match half the internet
+                if (property !== 'protocol') { const had = this.getBasicLocal(outboundTag, property); data = data.filter(v => /[.:]/.test(v) || had.includes(v)); }
                 data = data || [];
                 const idx = this.dbRules.findIndex(r => {
                     let raw;

@@ -66,14 +66,15 @@
                         </div>
                     </div>
 
-                    <section class="ov-map" aria-label="{{ i18n "pages.nodes.routes" }}">
+                    <div v-if="SLIM && !map.rows.length" class="sb-empty" style="border-bottom: 1px solid var(--sb-line)"><span>{{ i18n "sb.slimNoRoutes" }}</span></div>
+                    <section v-else class="ov-map" aria-label="{{ i18n "pages.nodes.routes" }}">
                         <div class="ov-grid ov-head">
                             <span style="grid-column: 1 / 3">{{ i18n "sb.users" }}</span><span style="grid-column: 3 / 5">{{ i18n "sb.entry" }}</span>
-                            <span style="grid-column: 5 / 7">[[ map.rows.length > 1 ? "{{ i18n "sb.privateTunnel" }}" : "{{ i18n "sb.path" }}" ]]<em v-if="map.rows.length > 1" style="font-style: normal; padding-inline-end: 44px">{{ i18n "sb.pingWindow" }}</em></span><span>{{ i18n "sb.exit" }}</span>
+                            <span style="grid-column: 5 / 7">[[ map.rows.some(r => !r.direct) ? "{{ i18n "sb.privateTunnel" }}" : "{{ i18n "sb.path" }}" ]]<em v-if="map.rows.some(r => !r.direct)" style="font-style: normal; padding-inline-end: 44px">{{ i18n "sb.pingWindow" }}</em></span><span>{{ i18n "sb.exit" }}</span>
                         </div>
                         <div class="ov-grid" :style="{ height: map.h + 'px' }">
                             <div class="ov-col">
-                                <a class="sb-node ov-users" href="{{ .base_path }}xui/clients" style="top: 50%"><b class="sb-num">[[ people.online ]]</b><small>[[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</small></a>
+                                {{ if .slim }}<div class="sb-node ov-users" style="top: 50%"><b class="sb-num">[[ passing ]]</b><small>{{ i18n "sb.connections" }}</small></div>{{ else }}<a class="sb-node ov-users" href="{{ .base_path }}xui/clients" style="top: 50%"><b class="sb-num">[[ people.online ]]</b><small>[[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</small></a>{{ end }}
                             </div>
                             <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="e in map.entries" :key="e.key" :d="wire(map.h / 2, e.y)" :class="{ 'is-bad': e.bad }"/></svg>
                             <div class="ov-col">
@@ -104,7 +105,7 @@
                             </div>
                         </div>
                         <div class="ov-list">
-                            <div class="ov-r">
+                            <div class="ov-r" v-if="!SLIM">
                                 <div><span class="sb-dot is-ok"></span><b>{{ i18n "sb.directRow" }}</b><i></i><b class="sb-cut">[[ selfName ]]</b><em>[[ people.online ]] [[ "{{ i18n "sb.ofOnline" }}".replace('{n}', people.total) ]]</em></div>
                             </div>
                             <div class="ov-r" v-for="r in map.rows.filter(r => !r.direct)" :key="'m' + r.key">
@@ -153,6 +154,12 @@
 
                 <aside class="sb-side">
                     <div class="sb-state-t"><h2 class="sb-h1">[[ selfName ]]</h2><p class="sb-cut">[[ selfRole ]]</p></div>
+                    {{ if .slim }}
+                    <div class="sb-sec">
+                        <b style="display: inline-flex; align-items: center; gap: 9px; font-weight: 600"><i class="sb-dot" :class="mainUp ? 'is-ok' : 'is-bad'"></i>[[ mainUp ? '{{ i18n "pages.nodes.connectedMain" }}' : '{{ i18n "pages.nodes.notConnectedMain" }}' ]]</b>
+                        <p class="sb-mute" style="margin: 0; font-size: 13px; line-height: 1.75">{{ i18n "sb.slimHint" }}</p>
+                    </div>
+                    {{ else }}
                     <div class="sb-sec">
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
                             <b style="display: inline-flex; align-items: center; gap: 9px; font-weight: 600"><i class="sb-dot" :class="xrayDot"></i>[[ xrayText ]]</b>
@@ -165,6 +172,7 @@
                             <button type="button" class="sb-btn is-grow is-bad" @click="stopXrayService"><svg class="sb-ic "><use href="#i-stop"/></svg>{{ i18n "pages.index.stopXray" }}</button>
                         </div>
                     </div>
+                    {{ end }}
                     <div class="sb-sec" style="gap: 17px">
                         <div class="sb-gauge" v-for="g in gauges" :key="g.key" :class="'is-' + g.level">
                             <div class="sb-gauge-h"><b>[[ g.label ]]</b><span>[[ g.detail ]]</span><strong>[[ Math.round(g.pct) ]]<small>%</small></strong></div>
@@ -173,8 +181,8 @@
                     </div>
                     <div class="sb-sec is-tight">
                         <div class="sb-kv"><span>{{ i18n "sb.load" }}</span><b class="sb-ltr sb-num">[[ status.loads.join('  ') ]]</b></div>
-                        <div class="sb-kv"><span>{{ i18n "sb.xrayUptime" }}</span><b class="sb-ltr">[[ formatSecond(status.appStats.uptime) ]]</b></div>
-                        <div class="sb-kv"><span>{{ i18n "sb.xrayMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.mem) ]]</b></div>
+                        {{ if not .slim }}<div class="sb-kv"><span>{{ i18n "sb.xrayUptime" }}</span><b class="sb-ltr">[[ formatSecond(status.appStats.uptime) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.xrayMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.mem) ]]</b></div>{{ end }}
                         <div class="sb-kv"><span>{{ i18n "pages.index.hostname" }}</span><b class="sb-ltr">[[ status.hostInfo.hostname ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv4"><span>IPv4</span><b class="sb-ltr">[[ status.hostInfo.ipv4 ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv6"><span>IPv6</span><b class="sb-ltr">[[ status.hostInfo.ipv6 ]]</b></div>
@@ -183,7 +191,7 @@
                     <div class="sb-sec" v-if="showAlert"><div class="sb-alert"><svg><use href="#i-warn"/></svg><span>{{ i18n "sb.noTls" }}</span></div></div>
                     <div class="sb-sec sb-foot" style="flex-flow: row wrap; justify-content: space-between; gap: 0 12px; padding-top: 8px">
                         <button type="button" class="sb-btn is-bare" @click="openLogs()"><svg class="sb-ic "><use href="#i-log"/></svg>{{ i18n "pages.index.logs" }}</button>
-                        <button type="button" class="sb-btn is-bare" @click="openConfig"><svg class="sb-ic "><use href="#i-cfg"/></svg>{{ i18n "pages.index.config" }}</button>
+                        {{ if not .slim }}<button type="button" class="sb-btn is-bare" @click="openConfig"><svg class="sb-ic "><use href="#i-cfg"/></svg>{{ i18n "pages.index.config" }}</button>{{ end }}
                         <button type="button" class="sb-btn is-bare" @click="openBackup"><svg class="sb-ic "><use href="#i-bak"/></svg>{{ i18n "sb.backup" }}</button>
                     </div>
                 </aside>
@@ -394,6 +402,9 @@
             links: [],
             roll: null,
             people: { online: 0, total: 0 },
+            SLIM: {{ if .slim }}true{{ else }}false{{ end }}, // passes connections on and has no configs
+            mainAgent: {},
+            netNow: 0,
             chartRange: 30,
         },
         computed: {
@@ -437,6 +448,8 @@
                 const r = this.view.member ? this.view.member.role : this.view.self && this.view.self.role;
                 return (this.multi ? this.roleName(r) + ' · ' : '') + '{{ i18n "pages.nodes.thisServerTitle" }}';
             },
+            mainUp() { const a = this.mainAgent; return !!a.lastOk && this.netNow - a.lastOk < 60; },
+            passing() { return this.map.rows.reduce((n, r) => n + (r.active || 0), 0); },
             multi() { return !!this.view.member || (this.view.nodes || []).length > 0; },
             // users, entries, routes and exits with the heights the drawing needs
             map() {
@@ -445,7 +458,7 @@
                 const node = id => nodes.find(n => n.id === id);
                 const online = n => n.self || (n.lastSeen && v.now - n.lastSeen < 70);
                 const grades = { good: ['{{ i18n "pages.nodes.gradeGood" }}', 'is-ok-t'], fair: ['{{ i18n "pages.nodes.gradeFair" }}', 'is-warn-t'], poor: ['{{ i18n "pages.nodes.gradePoor" }}', 'is-bad-t'], down: ['{{ i18n "pages.nodes.gradeDown" }}', 'is-bad-t'], unknown: ['{{ i18n "pages.nodes.gradeUnknown" }}', 'sb-mute'] };
-                const rows = [{ key: 'direct', direct: true, entry: 'direct', exit: 0, wire: '' }];
+                const rows = this.SLIM ? [] : [{ key: 'direct', direct: true, entry: 'direct', exit: 0, wire: '' }];
                 (member ? [] : v.relays || []).filter(r => r.enable).forEach(r => {
                     const a = node(r.entryNode), b = node(r.exitNode);
                     if (!a || !b) return;
@@ -493,7 +506,8 @@
             headline() {
                 if (!this.status.xray.state || this.missed > 2) return { text: '{{ i18n "sb.noAnswer" }}', sub: '{{ i18n "sb.noAnswerHint" }}', cls: 'is-warn-t' };
                 const st = this.status.xray.state, rs = this.map.rows.filter(r => !r.direct), down = rs.filter(r => r.down).length;
-                if (st === 'Stop' || st === 'Error') return { text: this.xrayText, sub: '{{ i18n "sb.xrayDownHint" }}', cls: 'is-bad-t' };
+                if (this.SLIM && !this.mainUp && this.netNow) return { text: '{{ i18n "pages.nodes.notConnectedMain" }}', sub: '{{ i18n "sb.slimAlone" }}', cls: 'is-bad-t' };
+                if (!this.SLIM && (st === 'Stop' || st === 'Error')) return { text: this.xrayText, sub: '{{ i18n "sb.xrayDownHint" }}', cls: 'is-bad-t' };
                 const lossy = rs.find(r => r.lost > 0);
                 const sub = lossy ? '{{ i18n "sb.lostPackets" }}'.replace('{name}', lossy.from).replace('{n}', lossy.lost).replace('{m}', lossy.count) : '{{ i18n "sb.upFor" }}'.replace('{t}', formatSecond(this.status.uptime));
                 if (down) return { text: '{{ i18n "sb.routesDown" }}'.replace('{n}', down).replace('{m}', rs.length), sub, cls: 'is-bad-t' };
@@ -513,9 +527,9 @@
             roleName(r) { return { entry: '{{ i18n "pages.nodes.roleEntry" }}', exit: '{{ i18n "pages.nodes.roleExit" }}', backup: '{{ i18n "pages.nodes.roleBackup" }}' }[r] || r || ''; },
             async loadNetwork() {
                 const q = u => HttpUtil.post(u, {}, { silent: true }).catch(() => null);
-                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', '/xui/clients/list', '/xui/inbound/onlines'].map(q));
+                const [v, l, r, i, o] = await Promise.all(['/xui/nodes/list', '/xui/nodes/links', '/xui/nodes/versions', ...(this.SLIM ? [] : ['/xui/clients/list', '/xui/inbound/onlines'])].map(q));
                 if (v && v.success && v.obj) this.view = v.obj;
-                if (l && l.success && l.obj) this.links = l.obj.links || [];
+                if (l && l.success && l.obj) { this.links = l.obj.links || []; this.mainAgent = l.obj.agent || {}; this.netNow = l.obj.now || 0; }
                 if (r && r.success) this.roll = r.obj;
                 if (i && i.success && o && o.success) this.people = countPeople(i.obj, o.obj);
             },

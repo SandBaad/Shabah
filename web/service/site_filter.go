@@ -261,7 +261,9 @@ func (s *SiteFilter) ChooseBySub(subID string, on bool) error {
 }
 
 // changed lets the core know soon, several changes at once.
-func (s *SiteFilter) changed() {
+func (s *SiteFilter) changed() { kickRules() }
+
+func kickRules() {
 	select {
 	case adsKick <- struct{}{}:
 	default:
@@ -285,6 +287,7 @@ func StartSiteFilters(ctx context.Context) {
 			if err := (&XrayService{}).applyFilters(); err != nil {
 				logger.Warning("site filters: ", err)
 			}
+			nightly(time.Now())
 			for _, s := range siteFilters {
 				if s.On() && s.readList() == nil {
 					s.mu.Lock()
@@ -324,6 +327,8 @@ func (s *SiteFilter) Update() error {
 	}
 	s.busy, s.err, s.last = true, "", time.Now()
 	go func() {
+		listWork <- struct{}{}
+		defer func() { <-listWork }()
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 		defer cancel()
 		err := s.fetch(ctx)

@@ -34,6 +34,7 @@ import (
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
+	"github.com/alireza0/x-ui/logger"
 
 	"gorm.io/gorm"
 )
@@ -793,6 +794,14 @@ func (s *ClusterService) Remove(id int) error {
 	}
 	// its control link is closed after the revocation reply had a chance to go out
 	go func() {
+		// its routes lead nowhere now
+		var routes []int
+		db.Model(&model.Relay{}).Where("entry_node = ? OR exit_node = ?", node.Id, node.Id).Pluck("id", &routes)
+		for _, r := range routes {
+			if err := (&RelayService{}).Delete(r); err != nil {
+				logger.Warning("server network: a route of a removed server stays: ", err)
+			}
+		}
 		time.Sleep(2 * time.Minute)
 		cleanupCtlLinks(database.GetDB())
 		(&TunnelService{}).ApplyCtlLinks()

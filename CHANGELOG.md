@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.19.0
+
+- Settings, Lists: every list that rules and filters go by in one place, with its age, one button that updates everything, and a switch to do it every night. New lists are taken over while everybody stays connected, and a damaged or half-empty list is refused. The other servers of the network update along.
+- Routing: with something typed in a field, all lists are searched (countries, companies, apps: about 1,800). New choices are malware, phishing, coin miners and adult sites.
+- Routing, Ready-made rules: close every connection to China or to Russia, as for Iran, and close harmful sites.
+- A server in Iran that belongs to a main panel only passes connections on. Its panel now shows just that: no configs, clients, rules or other pages, and neither Xray nor the subscription server runs there. The main panel can allow it configs of its own (Servers, tap the server). If it already has configs, they keep working and only new ones are refused.
+- Removing a server also removes its routes.
+
 ## 1.18.0
 
 - Ad blocking moved from the Clients page to Settings, Ads and children.

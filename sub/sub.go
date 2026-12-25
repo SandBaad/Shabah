@@ -121,7 +121,7 @@ func (s *Server) Start() (err error) {
 	if err != nil {
 		return err
 	}
-	if !subEnable {
+	if !subEnable || service.Slim() {
 		return nil
 	}
 

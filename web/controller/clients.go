@@ -32,7 +32,6 @@ func NewClientsController(g *gin.RouterGroup) *ClientsController {
 	g.POST("/filters/:kind/save", a.filter(func(f *service.SiteFilter, c *gin.Context) error {
 		return f.Save(c.PostForm("on") == "true", c.PostForm("all") == "true")
 	}))
-	g.POST("/filters/:kind/update", a.filter(func(f *service.SiteFilter, c *gin.Context) error { return f.Update() }))
 	g.POST("/:id/clear/:what", func(c *gin.Context) {
 		id, _ := strconv.Atoi(c.Param("id"))
 		a.reply(c, "saved", false, a.people.ClearRecords(id, c.Param("what")))

@@ -13,7 +13,8 @@ func NewCheckXrayRunningJob() *CheckXrayRunningJob {
 }
 
 func (j *CheckXrayRunningJob) Run() {
-	if j.xrayService.IsXrayRunning() {
+	service.LookSlim()
+	if j.xrayService.IsXrayRunning() || service.Slim() {
 		j.checkTime = 0
 		return
 	}

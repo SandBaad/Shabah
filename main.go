@@ -71,6 +71,14 @@ func runWebServer() {
 		logger.Error("the subscription server did not start:", err)
 	}
 
+	service.OnSlimChange(func() {
+		if s := global.GetSubServer(); s != nil {
+			if err := s.Reload(); err != nil {
+				logger.Warning("the subscription server:", err)
+			}
+		}
+	})
+
 	sigCh := make(chan os.Signal, 1)
 	// Trap shutdown signals
 	signal.Notify(sigCh, syscall.SIGHUP, syscall.SIGTERM, sys.SIGUSR1)

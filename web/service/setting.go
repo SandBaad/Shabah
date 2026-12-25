@@ -67,6 +67,9 @@ var defaultValueMap = map[string]string{
 	"adBlockAll":            "false",
 	"adultBlock":            "false",
 	"adultBlockAll":         "false",
+	"listsAuto":             "false",
+	"listsAsked":            "0",
+	"nodeOwn":               "",
 	"smtpEnable":            "false",
 	"smtpHost":              "",
 	"smtpPort":              "587",
@@ -671,7 +674,7 @@ func (s *SettingService) GetSubAnnounce() (string, error) { return s.getString("
 // publicSubPort is the port subscriptions are served on, or 0 when they are off
 // or only for a proxy on this server.
 func (s *SettingService) publicSubPort() int {
-	if on, err := s.GetSubEnable(); err != nil || !on {
+	if on, err := s.GetSubEnable(); err != nil || !on || Slim() {
 		return 0
 	}
 	listen, _ := s.GetSubListen()

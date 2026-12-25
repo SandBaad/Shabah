@@ -111,6 +111,10 @@
                 </a-tooltip>
             </template>
             <a-input v-model.trim="ruleModal.rule.ip"></a-input>
+            <a-select show-search :value="undefined" placeholder='{{ i18n "sb.fromLists" }}' style="width: 100%; margin-top: 8px" :filter-option="false" :dropdown-class-name="themeSwitcher.currentTheme" aria-label='{{ i18n "sb.fromLists" }}'
+                @focus="ruleModal.page().loadNames()" @search="q => ruleModal.find = q" @blur="ruleModal.find = ''" @change="v => ruleModal.fromList('ip', v)">
+                <a-select-option v-for="p in ruleModal.options('ip')" :key="p.value" :value="p.value">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option>
+            </a-select>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -122,6 +126,10 @@
                 </a-tooltip>
             </template>
             <a-input v-model.trim="ruleModal.rule.domain"></a-input>
+            <a-select show-search :value="undefined" placeholder='{{ i18n "sb.fromLists" }}' style="width: 100%; margin-top: 8px" :filter-option="false" :dropdown-class-name="themeSwitcher.currentTheme" aria-label='{{ i18n "sb.fromLists" }}'
+                @focus="ruleModal.page().loadNames()" @search="q => ruleModal.find = q" @blur="ruleModal.find = ''" @change="v => ruleModal.fromList('domain', v)">
+                <a-select-option v-for="p in ruleModal.options('site')" :key="p.value" :value="p.value">[[ p.label ]]<small v-if="p.n" class="rt-cnt">[[ p.n.toLocaleString('en') ]]</small></a-select-option>
+            </a-select>
         </a-form-item>
         <a-form-item>
             <template slot="label">
@@ -225,6 +233,17 @@
         outboundTags: [],
         users: [],
         balancerTag: [],
+        find: '',
+        page: () => routingRulesApp,
+        options(kind) {
+            const d = this.page().settingsData;
+            return this.page().listOptions(kind, kind === 'ip' ? d.IPsOptions : [...d.BlockOptions, ...d.ServicesOptions], [], this.find);
+        },
+        fromList(field, value) {
+            const have = this.rule[field].split(',').map(s => s.trim()).filter(Boolean);
+            if (value && !have.includes(value)) this.rule[field] = [...have, value].join(',');
+            this.find = '';
+        },
         ok() {
             newRule = ruleModal.getResult();
             ObjectUtil.execute(ruleModal.confirm, newRule, ruleModal.tag);

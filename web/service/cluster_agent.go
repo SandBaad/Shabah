@@ -569,6 +569,11 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		}
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
+		slim := Slim()
+		var lists *ListsReport
+		if !slim {
+			lists = listsReport()
+		}
 		info, _ := json.Marshal(map[string]any{
 			"uptime":   int64(time.Since(start).Seconds()),
 			"goMem":    ms.Sys,
@@ -578,6 +583,8 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"tunnels":  tunnels.Status(),
 			"update":   updater.report(),
 			"ports":    ownPorts(),
+			"slim":     slim,
+			"lists":    lists,
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
@@ -596,6 +603,10 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			confirmPanel()
 			reach.delivered(seen, resp.Reach, resp.Watch)
 			updater.obey(resp.Update, client, "https://"+id.Addr)
+			followOwn(resp.Own)
+			if !Slim() {
+				followLists(resp.Lists)
+			}
 			// only a complete plan (routes and tunnels) counts; anything else changes nothing
 			if resp.Relays != nil && resp.Tunnels != nil {
 				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) {
@@ -624,6 +635,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			tunnels.Apply(nil)
 			applyNodeCtl(nil)
 			_ = saveNodeCtl(nil)
+			forgetOwn()
 			if err := saveNodeRelays(id, nil, nil); err != nil {
 				logger.Warning("server network: cannot clear saved routes: ", err)
 			}

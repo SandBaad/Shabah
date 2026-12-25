@@ -46,6 +46,7 @@
         .ns-row.is-head, .ns-row > :nth-child(4), .ns-row > :nth-child(6) { display: none; }
         .ns-row > :nth-child(2) { grid-area: 1 / 2; font-size: 13px; color: var(--sb-mute); } .ns-row > :nth-child(3) { grid-area: 2 / 1; font-size: 13px; color: var(--sb-mute); padding-inline-start: 16px; } .ns-row > :nth-child(5) { grid-area: 2 / 2; font-size: 13px; }
     }
+    .nd-own { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; margin-top: 16px; font-size: 13px; } .nd-own b { font-weight: 500; }
     .nd-more { margin-top: 14px; } .nd-more summary { cursor: pointer; font-weight: 500; min-height: 32px; }
 </style>
 <body>
@@ -301,6 +302,10 @@
                 </a-radio-group>
             </template>
             <div v-else class="nd-muted" style="margin-top:8px">{{ i18n "pages.nodes.roleFixed" }}</div>
+            <template v-if="!detail.node.self && detail.node.role === 'entry'">
+                <label class="nd-own"><b>{{ i18n "sb.ownConfigs" }}</b><a-switch :checked="detail.node.own" @change="setOwn"></a-switch></label>
+                <div class="nd-muted">[[ detail.node.own ? '{{ i18n "sb.ownOn" }}' : detail.node.lastSeen && !ownSeen(detail.node) ? '{{ i18n "sb.ownStill" }}' : '{{ i18n "sb.ownOff" }}' ]]</div>
+            </template>
             <template v-if="!detail.node.self">
                 <div class="nd-lbl">{{ i18n "pages.nodes.publicIpManual" }}</div>
                 <a-input v-model.trim="detail.endpoint" dir="ltr" :placeholder="detail.node.publicIp || ''"></a-input>
@@ -712,6 +717,12 @@
                 const node = p.self ? { ...p } : this.view.nodes.find(n => n.id === p.id);
                 if (!node) return;
                 this.detail = { visible: true, node: { ...node, self: p.self }, name: node.name, role: node.role, host: this.view.host, endpoint: node.endpoint || '' };
+            },
+            // does it already run without anything of its own
+            ownSeen(n) { try { return !!JSON.parse(n.info || '{}').slim; } catch (e) { return false; } },
+            async setOwn(on) {
+                const n = this.detail.node, msg = await HttpUtil.post('/xui/nodes/own', { id: n.id, on });
+                if (msg.success) { this.detail.node = { ...n, own: on }; this.load(true); }
             },
             async saveNode() {
                 const d = this.detail;

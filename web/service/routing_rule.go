@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
@@ -133,7 +134,7 @@ func (s *RoutingRuleService) SaveAllRules(rules []*model.RoutingRule) (bool, err
 	}
 
 	needRestart := false
-	iran, look := iranClosed(), sniffingWanted()
+	closed, look := closedIPs(adminRules()), sniffingWanted()
 	// while a routing script is set the rules are not part of the running
 	// config, so they are only stored
 	meta, _ := s.GetRoutingMeta()
@@ -154,7 +155,7 @@ func (s *RoutingRuleService) SaveAllRules(rules []*model.RoutingRule) (bool, err
 			}
 		}
 		for _, ruleJSON := range ruleJSONs {
-			if err := s.xrayApi.AddRule(ruleJSON, true); err != nil {
+			if err := s.xrayApi.AddRule(pinRule(ruleJSON), true); err != nil {
 				// xray rejected the rule: keep the database untouched and ask for a
 				// restart so the previous (still stored) rules get restored.
 				isNeedXrayRestart.Store(true)
@@ -178,9 +179,9 @@ func (s *RoutingRuleService) SaveAllRules(rules []*model.RoutingRule) (bool, err
 	if err != nil {
 		return true, err
 	}
-	// closing Iran also changes the outbounds, and what is looked at in a
+	// closing a country also changes the outbounds, and what is looked at in a
 	// connection; the core takes neither while it runs
-	if iranClosed() != iran || sniffingWanted() != look && needsSniffing() {
+	if !slices.Equal(closedIPs(adminRules()), closed) || sniffingWanted() != look && needsSniffing() {
 		needRestart = true
 	}
 	return needRestart, nil
@@ -223,7 +224,13 @@ func (s *RoutingRuleService) ReplaceBalancerTag(oldTag, newTag string) error {
 	return nil
 }
 
+// BuildDbRulesArray returns the rules the way the core gets them.
 func (s *RoutingRuleService) BuildDbRulesArray() ([]interface{}, error) {
+	rules, err := s.dbRules()
+	return pinRules(rules), err
+}
+
+func (s *RoutingRuleService) dbRules() ([]interface{}, error) {
 	rules, err := s.GetAllRules()
 	if err != nil {
 		return nil, err

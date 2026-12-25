@@ -24,7 +24,7 @@ func NewXUIController(g *gin.RouterGroup) *XUIController {
 
 func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g = g.Group("/xui")
-	g.Use(a.checkLogin, tellVersion)
+	g.Use(a.checkLogin, tellVersion, entryOnly)
 
 	for _, p := range PageList {
 		if sub, ok := strings.CutPrefix(p.Path, "xui"); ok {
@@ -42,4 +42,5 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	NewLiveController(g)
 	NewUpdateController(g)
 	NewReachController(g)
+	NewListsController(g)
 }

@@ -76,6 +76,7 @@ func TestRulesNameTheNewestList(t *testing.T) {
 
 func TestEntryServerIsSlim(t *testing.T) {
 	newTestDB(t)
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
 	db := database.GetDB()
 	db.Where("1 = 1").Delete(&model.Inbound{})
 	join := func(role string) {
@@ -90,9 +91,6 @@ func TestEntryServerIsSlim(t *testing.T) {
 		t.Error("a server on its own is slim")
 	}
 	join("entry")
-	if LoadNodeIdentity() == nil {
-		t.Skip("the identity is stored elsewhere")
-	}
 	if followOwn(nil); Slim() {
 		t.Error("an older main panel said nothing, yet the panel is slim")
 	}

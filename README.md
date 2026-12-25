@@ -64,11 +64,12 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 All changes, version by version: [CHANGELOG](./CHANGELOG.md).
 
+<p align="center"><img src="./media/shabah-overview.jpg" alt="Overview" width="100%"></p>
 <p align="center">
-  <img src="./media/preview-dashboard.jpg" alt="Overview" width="49%">
-  <img src="./media/preview-security.jpg" alt="Security settings" width="49%">
+  <img src="./media/shabah-servers.jpg" alt="Servers, smart tunnels and a backup" width="49%">
+  <img src="./media/shabah-entry-server.jpg" alt="The page of an entry server" width="49%">
 </p>
-<p align="center"><img src="./media/preview-mobile.jpg" alt="On a phone" width="90%"></p>
+<p align="center"><img src="./media/shabah-phone.jpg" alt="On a phone, dark and light, English and Persian" width="100%"></p>
 
 ## Quick Overview
 | Features                               |      Enable?       |

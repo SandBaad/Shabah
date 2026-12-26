@@ -3,6 +3,12 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.22.1
+
+- `shabah move-3x`: where 3x-ui writes a fixed address into the links of an inbound, that address comes along. 1.22.0 noticed the difference and stopped without changing anything.
+- XHTTP settings of an inbound that came from 3x-ui (padding, xmux and the like) are part of its links, so clients can go on connecting.
+- The comparison is stricter with XHTTP, and it names what differs more precisely.
+
 ## 1.22.0
 
 - New: `shabah move-3x` takes over from the 3x-ui on the same server. Inbounds, keys, clients, ports, the panel's path, the login, the subscription address, outbounds and routing stay what they are, so nobody has to change anything.

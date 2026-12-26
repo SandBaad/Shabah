@@ -271,6 +271,9 @@ func (s *SubService) genVmessLink(inbound *model.Inbound, email string) string {
 		obj["mode"] = stringAt(xhttp, "mode")
 		if xExtra := buildXhttpExtraForShare(xhttp); xExtra != nil {
 			obj["extra"] = xExtra
+			if v := stringAt(xExtra, "xPaddingBytes"); v != "" {
+				obj["x_padding_bytes"] = v
+			}
 		}
 	}
 
@@ -474,6 +477,9 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 		if xExtra := buildXhttpExtraForShare(xhttp); xExtra != nil {
 			if xExtraJSON, err := json.Marshal(xExtra); err == nil {
 				params["extra"] = string(xExtraJSON)
+			}
+			if v := stringAt(xExtra, "xPaddingBytes"); v != "" {
+				params["x_padding_bytes"] = v // the name apps built on sing-box know
 			}
 		}
 	}
@@ -721,6 +727,9 @@ func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string 
 			if xExtraJSON, err := json.Marshal(xExtra); err == nil {
 				params["extra"] = string(xExtraJSON)
 			}
+			if v := stringAt(xExtra, "xPaddingBytes"); v != "" {
+				params["x_padding_bytes"] = v // the name apps built on sing-box know
+			}
 		}
 	}
 	addFinalMaskParam(params, stream)
@@ -962,6 +971,9 @@ func (s *SubService) genShadowsocksLink(inbound *model.Inbound, email string) st
 		if xExtra := buildXhttpExtraForShare(xhttp); xExtra != nil {
 			if xExtraJSON, err := json.Marshal(xExtra); err == nil {
 				params["extra"] = string(xExtraJSON)
+			}
+			if v := stringAt(xExtra, "xPaddingBytes"); v != "" {
+				params["x_padding_bytes"] = v // the name apps built on sing-box know
 			}
 		}
 	}
@@ -1407,11 +1419,55 @@ func addFinalMaskParam(params map[string]string, stream map[string]interface{}) 
 	}
 }
 
+// xhttpClientSettings picks what a client has to know from XHTTP settings that
+// are written beside path and mode instead of under "extra", as 3x-ui does. The
+// core reads both. What is the core's default anyway is left out.
+func xhttpClientSettings(xhttp map[string]interface{}) map[string]interface{} {
+	out := map[string]interface{}{}
+	for _, k := range []string{"xPaddingBytes", "scMaxEachPostBytes", "scMinPostsIntervalMs", "sessionIDLength",
+		"uplinkHTTPMethod", "sessionIDPlacement", "sessionIDKey", "sessionIDTable", "seqPlacement", "seqKey",
+		"uplinkDataPlacement", "uplinkDataKey", "uplinkChunkSize", "noGRPCHeader", "xmux", "downloadSettings"} {
+		if v, ok := xhttp[k]; ok {
+			out[k] = v
+		}
+	}
+	for k, v := range map[string]string{"scMaxEachPostBytes": "1000000", "scMinPostsIntervalMs": "30"} {
+		if stringAt(out, k) == v {
+			delete(out, k)
+		}
+	}
+	for old, name := range map[string]string{"sessionPlacement": "sessionIDPlacement", "sessionKey": "sessionIDKey"} {
+		if v := stringAt(xhttp, old); v != "" && stringAt(out, name) == "" {
+			out[name] = v
+		}
+	}
+	if on, _ := xhttp["xPaddingObfsMode"].(bool); on {
+		for _, k := range []string{"xPaddingObfsMode", "xPaddingKey", "xPaddingHeader", "xPaddingPlacement", "xPaddingMethod"} {
+			if v, ok := xhttp[k]; ok {
+				out[k] = v
+			}
+		}
+	}
+	if h, _ := xhttp["headers"].(map[string]interface{}); len(h) > 0 {
+		rest := map[string]interface{}{}
+		for k, v := range h {
+			if !strings.EqualFold(k, "host") {
+				rest[k] = v
+			}
+		}
+		out["headers"] = rest
+	}
+	return out
+}
+
 func buildXhttpExtraForShare(xhttp map[string]interface{}) map[string]interface{} {
 	if xhttp == nil {
 		return nil
 	}
 	extra, _ := xhttp["extra"].(map[string]interface{})
+	if len(extra) == 0 {
+		extra = xhttpClientSettings(xhttp)
+	}
 	if len(extra) == 0 {
 		return nil
 	}

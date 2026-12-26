@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -65,7 +64,7 @@ func TestImport3x(t *testing.T) {
 	src := old3x(t)
 	before, _ := os.ReadFile(src)
 	dst := filepath.Join(t.TempDir(), "new", "x-ui.db")
-	rep, err := Import3x(src, dst)
+	rep, err := Import3x(src, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,37 +154,72 @@ func TestImport3x(t *testing.T) {
 			t.Error("a value is shown:", s)
 		}
 	}
-	if _, err := Import3x(src, dst); err == nil {
+	named := filepath.Join(t.TempDir(), "named.db")
+	if _, err := Import3x(src, named, map[int]string{4431: "203.0.113.9", 4432: "203.0.113.9"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := sql.Open("sqlite3", named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for port, want := range map[int]string{4431: "203.0.113.9", 4432: "198.51.100.20"} { // what is set under Hosts stays
+		var stream string
+		if err := d.QueryRow("SELECT stream_settings FROM inbounds WHERE port = ?", port).Scan(&stream); err != nil {
+			t.Fatal(err)
+		}
+		if eps, _ := rawSettings(stream)["externalProxy"].([]any); len(eps) != 1 || str(eps[0].(map[string]any), "dest") != want {
+			t.Error(port, eps)
+		}
+	}
+	if _, err := Import3x(src, dst, nil); err == nil {
 		t.Error("an existing database was overwritten")
 	}
-	if _, err := Import3x(dst, filepath.Join(t.TempDir(), "x.db")); err != nil {
+	if _, err := Import3x(dst, filepath.Join(t.TempDir(), "x.db"), nil); err != nil {
 		t.Error("any x-ui of the family can be read:", err)
 	}
 	_ = xray.ClientTraffic{}
 }
 
 func TestLinkFace(t *testing.T) {
-	base := "vless://u1@h.example.org:443?type=tcp&security=reality&pbk=p&sni=a&sid=ab&spx=%2Fx"
-	same := []string{base + "#x", strings.Replace(base, "sid=ab", "sid=cd", 1) + "&support-x25519mlkem768=true#other-name", base + "&host="}
-	for _, l := range same {
-		if linkFace(l) != linkFace(base) {
+	base := "vless://u1@h.example.org:443?type=xhttp&security=reality&pbk=p&sni=a&sid=ab&spx=%2Fx"
+	face := func(l string) []map[string]string { return []map[string]string{linkFace(l)} }
+	for _, l := range []string{base + "#x", strings.Replace(base, "sid=ab", "sid=cd", 1) + "&support-x25519mlkem768=true#other-name", base + "&host=",
+		base + "&x_padding_bytes=100-1000&extra=%7B%22mode%22%3A%22auto%22%2C%22xPaddingBytes%22%3A%22100-1000%22%7D"} {
+		if !sameLinks(face(l), face(base)) {
 			t.Error("should count as the same:", l)
 		}
 	}
-	for from, to := range map[string]string{"u1@": "u2@", ":443": ":444", "pbk=p": "pbk=q", "h.example": "i.example", "sni=a": "sni=b"} {
+	for from, to := range map[string]string{"u1@": "u2@", ":443": ":444", "pbk=p": "pbk=q", "h.example": "i.example", "sni=a": "sni=b",
+		"&spx": "&extra=%7B%22xPaddingBytes%22%3A%22200-300%22%7D&spx"} {
 		l := strings.Replace(base, from, to, 1)
-		if linkFace(l) == linkFace(base) {
+		if sameLinks(face(l), face(base)) {
 			t.Error("not noticed:", l)
 		}
-		if d := linkDiff([]string{linkFace(base)}, []string{linkFace(l)}); d == "" || strings.Contains(d, "example") {
+		if d := linkDiff(face(base), face(l)); d == "" || strings.ContainsAny(d, ", .") {
 			t.Error("named as", d)
 		}
 	}
-	a, b := linkFace("ss://m:p%3D@h:1#a"), linkFace("ss://bTpwPQ==@h:1#b")
-	if a != b {
+	if a, b := face("ss://m:p%3D@h:1#a"), face("ss://bTpwPQ==@h:1#b"); !sameLinks(a, b) {
 		t.Error(a, b)
 	}
-	if got := linksOf([]byte("dmxlc3M6Ly91QGg6MQp2bGVzczovL3dAaDoy")); len(got) != 2 || !slices.IsSorted(got) {
+	if got := linksOf([]byte("dmxlc3M6Ly91QGg6MQp2bGVzczovL3dAaDoy")); len(got) != 2 {
 		t.Error(got)
+	}
+
+	// the address is learned per port, whatever order the links come in
+	was := linksOf([]byte("vless://u1@203.0.113.9:1?type=tcp&pbk=p\nvless://u1@198.51.100.2:2?type=xhttp&path=x\nvless://u1@h:3?type=ws"))
+	now := linksOf([]byte("vless://u1@h:1?type=tcp&pbk=p\nvless://u1@h:2?type=xhttp&path=x\nvless://u1@h:3?type=ws"))
+	if d := linkDiff(was, now); d != "address" {
+		t.Error("differs in", d)
+	}
+	got := map[int]string{}
+	learnAddresses(was, now, got)
+	if len(got) != 2 || got[1] != "203.0.113.9" || got[2] != "198.51.100.2" {
+		t.Error("learned", got)
+	}
+	learnAddresses(linksOf([]byte("vless://u2@203.0.113.8:1?type=tcp&pbk=p")), linksOf([]byte("vless://u2@h:1?type=tcp&pbk=p")), got)
+	if got[1] != "" {
+		t.Error("two addresses on one port must not become one")
 	}
 }

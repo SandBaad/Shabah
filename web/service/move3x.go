@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +55,7 @@ type Move3x struct {
 	// database that is open; the subscription service sits above this package.
 	Render func(subId, host, names string) ([]string, error)
 	wait   time.Duration
+	addr   map[int]string // learned from 3x-ui's own links
 }
 
 func NewMove3x(out io.Writer) *Move3x {
@@ -128,8 +128,9 @@ func cut3x(d *sql.DB) map[string]bool {
 	return out
 }
 
-// Import3x writes a new database at dst from the one of 3x-ui at src.
-func Import3x(src, dst string) (*Moved3x, error) {
+// Import3x writes a new database at dst from the one of 3x-ui at src. addr says,
+// by port, which address links of an inbound carry if it is not the asked one.
+func Import3x(src, dst string, addr map[int]string) (*Moved3x, error) {
 	if _, err := os.Stat(src); err != nil {
 		return nil, err
 	}
@@ -253,7 +254,20 @@ func Import3x(src, dst string) (*Moved3x, error) {
 			rep.Notes = append(rep.Notes, fmt.Sprintf("Inbound %q (%s, port %d) was left out: make it again in Shabah.", in.Remark, proto, in.Port))
 			continue
 		}
-		if list, ok := hosts[in.Id]; ok {
+		list, ok := hosts[in.Id]
+		if a := addr[in.Port]; a != "" && len(list) == 0 && !hasProxy(in.StreamSettings) {
+			list, ok = []map[string]any{{"forceTls": "same", "dest": a, "port": in.Port, "remark": ""}}, true
+		}
+		for _, ep := range list {
+			p, _ := ep["port"].(int)
+			if p == 0 {
+				p = in.Port
+			}
+			if ep["dest"] == "" {
+				ep["dest"] = addr[p]
+			}
+		}
+		if ok {
 			if in.StreamSettings, err = withHosts(in, list); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("inbound %q: %w", in.Remark, err)
@@ -265,9 +279,9 @@ func Import3x(src, dst string) (*Moved3x, error) {
 			rows.Close()
 			return nil, fmt.Errorf("inbound %q: %w", in.Remark, err)
 		}
-		list, _ := s["clients"].([]any)
+		all, _ := s["clients"].([]any)
 		out := []any{}
-		for _, x := range list {
+		for _, x := range all {
 			c, ok := x.(map[string]any)
 			if !ok {
 				continue
@@ -305,7 +319,7 @@ func Import3x(src, dst string) (*Moved3x, error) {
 			out = append(out, keep)
 			stats = append(stats, t)
 		}
-		if list != nil {
+		if all != nil {
 			s["clients"] = out
 		}
 		b, err := json.MarshalIndent(s, "", "  ")
@@ -447,6 +461,11 @@ func hostsOf3x(from *sql.DB, rep *Moved3x) (map[int][]map[string]any, error) {
 	return out, rows.Err()
 }
 
+func hasProxy(stream string) bool {
+	eps, _ := rawSettings(stream)["externalProxy"].([]any)
+	return len(eps) > 0
+}
+
 // withHosts writes those addresses into the inbound.
 func withHosts(in model.Inbound, list []map[string]any) (string, error) {
 	var st map[string]any
@@ -457,9 +476,6 @@ func withHosts(in model.Inbound, list []map[string]any) (string, error) {
 	for _, ep := range list {
 		if ep["port"] == 0 {
 			ep["port"] = in.Port
-		}
-		if ep["dest"] == "" { // only the other settings differ: Shabah needs the address
-			return "", errors.New("under Hosts there is an entry without an address")
 		}
 		eps = append(eps, ep)
 	}
@@ -537,6 +553,10 @@ func inboundFace(listen string, port any, protocol string, settings, stream any)
 	walk = func(p string, v any) {
 		if m, ok := v.(map[string]any); ok {
 			for k, x := range m {
+				switch p + "." + k {
+				case "stream.xhttpSettings.xmux", "stream.xhttpSettings.scMinPostsIntervalMs", "stream.xhttpSettings.downloadSettings":
+					continue // only clients use these; the links are compared for them
+				}
 				walk(p+"."+k, x)
 			}
 			return
@@ -661,97 +681,6 @@ func compareCores(old, now []byte, stored map[string]string) ([]string, int, err
 	return diff, len(b), nil
 }
 
-// linkFace is a share link without what may differ from one fetch to the next
-// or only names it: the title, one of several short ids, the spider path and
-// hints newer apps work out themselves.
-func linkFace(l string) string {
-	l = strings.TrimSpace(l)
-	if rest, ok := strings.CutPrefix(l, "vmess://"); ok {
-		b, err := base64.StdEncoding.DecodeString(rest)
-		var m map[string]any
-		if err != nil || json.Unmarshal(b, &m) != nil {
-			return l
-		}
-		for _, k := range []string{"ps", "v", "sid", "spx"} {
-			delete(m, k)
-		}
-		for k, v := range m {
-			if m[k] = fmt.Sprint(v); m[k] == "" || k == "scy" && m[k] == "auto" {
-				delete(m, k)
-			}
-		}
-		b, _ = json.Marshal(m)
-		return "vmess " + string(b)
-	}
-	u, err := url.Parse(l)
-	if err != nil {
-		return l
-	}
-	q := u.Query()
-	for k := range q {
-		if q.Get(k) == "" {
-			q.Del(k)
-		}
-	}
-	for _, k := range []string{"sid", "spx", "support-x25519mlkem768", "extra", "x_padding_bytes"} {
-		q.Del(k)
-	}
-	if q.Get("headerType") == "none" {
-		q.Del("headerType")
-	}
-	host, port := u.Hostname(), u.Port()
-	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
-		host = "this server"
-	}
-	who := u.User.String()
-	if _, two := u.User.Password(); u.Scheme == "ss" && !two { // may be written plain or as base64
-		if b, err := base64.StdEncoding.DecodeString(u.User.Username()); err == nil {
-			who = string(b)
-		} else if b, err := base64.RawURLEncoding.DecodeString(u.User.Username()); err == nil {
-			who = string(b)
-		}
-	} else if u.Scheme == "ss" {
-		pass, _ := u.User.Password()
-		who = u.User.Username() + ":" + pass
-	}
-	return fmt.Sprintf("%s %s@%s:%s %s", u.Scheme, who, host, port, q.Encode())
-}
-
-func linksOf(body []byte) []string {
-	out := []string{}
-	for _, l := range rawLinks(body) {
-		out = append(out, linkFace(l))
-	}
-	sort.Strings(out)
-	return out
-}
-
-func namesOf(links []string) map[string]int {
-	out := map[string]int{}
-	for _, l := range links {
-		if u, err := url.Parse(l); err == nil && u.Scheme != "vmess" {
-			out[u.Fragment]++
-		}
-	}
-	return out
-}
-
-func rawLinks(body []byte) []string {
-	text := strings.TrimSpace(string(body))
-	if b, err := base64.StdEncoding.DecodeString(text); err == nil {
-		text = string(b)
-	} else if b, err := base64.RawStdEncoding.DecodeString(text); err == nil {
-		text = string(b)
-	}
-	out := []string{}
-	for _, l := range strings.Split(text, "\n") {
-		if strings.Contains(l, "://") {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 // subOf is what the subscription service answers, asked as people's apps do.
 type subPlace struct {
 	at, path, host string
@@ -789,40 +718,6 @@ func (s subPlace) fetch(id string) ([]byte, error) {
 // MoveCheckAgent marks our own reading of subscriptions, which is no device.
 const MoveCheckAgent = " shabah-move"
 
-// linkDiff names what differs between two lists of links, without the values.
-func linkDiff(a, b []string) string {
-	if len(a) != len(b) {
-		return fmt.Sprintf("%d configs instead of %d", len(b), len(a))
-	}
-	names := map[string]bool{}
-	for i := range a {
-		x, y := strings.SplitN(a[i], " ", 3), strings.SplitN(b[i], " ", 3)
-		if x[0] != y[0] || len(x) != len(y) || len(x) < 3 {
-			names["kind"] = a[i] != b[i]
-			continue
-		}
-		if x[1] != y[1] {
-			names["address"] = true
-		}
-		p, _ := url.ParseQuery(x[2])
-		q, _ := url.ParseQuery(y[2])
-		for k := range p {
-			names[k] = names[k] || p.Get(k) != q.Get(k)
-		}
-		for k := range q {
-			names[k] = names[k] || p.Get(k) != q.Get(k)
-		}
-	}
-	var out []string
-	for k, v := range names {
-		if v {
-			out = append(out, k)
-		}
-	}
-	sort.Strings(out)
-	return strings.Join(out, ", ")
-}
-
 // ---------- the move ----------
 
 func (m *Move3x) dir() string   { return filepath.Join(config.GetDBFolderPath(), "move-3x") }
@@ -849,13 +744,14 @@ func unitRuns(unit string) bool {
 }
 
 type movePlan struct {
-	rep   *Moved3x
-	subs  map[string][]string
-	place subPlace
-	web   string          // where the panel will listen
-	ports []string        // where inbounds will
-	names string          // how configs are named
-	off   map[string]bool // subscriptions with a client that is switched off
+	rep     *Moved3x
+	subs    map[string][]map[string]string
+	place   subPlace
+	web     string          // where the panel will listen
+	ports   []string        // where inbounds will
+	names   string          // how configs are named
+	learned map[int]string  // addresses to look again with
+	off     map[string]bool // subscriptions with a client that is switched off
 }
 
 // Look brings everything over into a database on the side and compares. It
@@ -865,7 +761,7 @@ func (m *Move3x) look(names string) (*movePlan, string, error) {
 	for _, s := range []string{"", "-wal", "-shm", "-journal"} {
 		_ = os.Remove(db + s)
 	}
-	rep, err := Import3x(m.oldDB(), db)
+	rep, err := Import3x(m.oldDB(), db, m.addr)
 	if err != nil {
 		return nil, "", err
 	}
@@ -873,7 +769,7 @@ func (m *Move3x) look(names string) (*movePlan, string, error) {
 		return nil, "", err
 	}
 	defer database.CloseDB()
-	plan := &movePlan{rep: rep, subs: map[string][]string{}, off: map[string]bool{}}
+	plan := &movePlan{rep: rep, subs: map[string][]map[string]string{}, off: map[string]bool{}}
 	cfg, err := (&XrayService{}).GetXrayConfig()
 	if err != nil {
 		return nil, "", err
@@ -1019,6 +915,15 @@ func (m *Move3x) Check() (*movePlan, error) {
 	if err := m.compareSubs(plan); err != nil {
 		return nil, err
 	}
+	if len(plan.learned) > 0 { // once more from the start, with the addresses people have now
+		m.addr = plan.learned
+		if plan, _, err = m.look(""); err != nil {
+			return nil, err
+		}
+		if err := m.compareSubs(plan); err != nil {
+			return nil, err
+		}
+	}
 	return plan, nil
 }
 
@@ -1034,7 +939,7 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 	defer database.CloseDB()
 	empty, off := 0, 0
 	what := map[string]int{}
-	named, match := 0, map[string]int{}
+	named, match, learned := 0, map[string]int{}, map[int]string{}
 	for id := range plan.subs {
 		body, err := plan.place.fetch(id)
 		was := linksOf(body)
@@ -1058,11 +963,13 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 			}
 		}
 		now := linksOf([]byte(strings.Join(links, "\n")))
-		if slices.Equal(was, now) {
+		if sameLinks(was, now) {
 			continue
 		}
 		if plan.off[id] { // 3x-ui hands out configs that are off, Shabah does not
-			extra := slices.DeleteFunc(slices.Clone(now), func(l string) bool { return slices.Contains(was, l) })
+			extra := slices.DeleteFunc(slices.Clone(now), func(l map[string]string) bool {
+				return slices.ContainsFunc(was, func(x map[string]string) bool { return maps.Equal(x, l) })
+			})
 			if len(extra) == 0 {
 				if plan.subs[id] = now; len(now) == 0 {
 					delete(plan.subs, id)
@@ -1072,6 +979,11 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 			}
 		}
 		what[linkDiff(was, now)]++
+		learnAddresses(was, now, learned)
+	}
+	if len(what) > 0 && m.addr == nil && len(learned) > 0 {
+		plan.learned = learned
+		return nil
 	}
 	if len(what) > 0 {
 		for w, n := range what {
@@ -1171,7 +1083,7 @@ func (m *Move3x) Go(plan *movePlan) error {
 				return fmt.Errorf("a subscription does not answer: %w", err)
 			}
 			now := linksOf(body)
-			if !slices.Equal(was, now) {
+			if !sameLinks(was, now) {
 				return fmt.Errorf("a subscription is not what it was (%s)", linkDiff(was, now))
 			}
 		}

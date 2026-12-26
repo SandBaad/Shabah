@@ -2755,6 +2755,7 @@ class Inbound extends XrayCommonClass {
                 params.set("mode", xhttp.mode);
                 const xhttpExtra = this.getXhttpExtraForShare();
                 if (xhttpExtra) params.set("extra", JSON.stringify(xhttpExtra));
+                if (xhttpExtra?.xPaddingBytes) params.set("x_padding_bytes", xhttpExtra.xPaddingBytes);
                 break;
         }
 
@@ -2889,6 +2890,7 @@ class Inbound extends XrayCommonClass {
                 params.set("mode", xhttp.mode);
                 const xhttpExtra = this.getXhttpExtraForShare();
                 if (xhttpExtra) params.set("extra", JSON.stringify(xhttpExtra));
+                if (xhttpExtra?.xPaddingBytes) params.set("x_padding_bytes", xhttpExtra.xPaddingBytes);
                 break;
         }
 
@@ -2999,6 +3001,7 @@ class Inbound extends XrayCommonClass {
                 params.set("mode", xhttp.mode);
                 const xhttpExtra = this.getXhttpExtraForShare();
                 if (xhttpExtra) params.set("extra", JSON.stringify(xhttpExtra));
+                if (xhttpExtra?.xPaddingBytes) params.set("x_padding_bytes", xhttpExtra.xPaddingBytes);
                 break;
         }
 

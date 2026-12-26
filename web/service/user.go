@@ -1,13 +1,14 @@
 package service
 
 import (
+	"crypto/subtle"
 	"errors"
+	"golang.org/x/crypto/bcrypt"
+	"strings"
 
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
-
-	"gorm.io/gorm"
 )
 
 type UserService struct{}
@@ -30,18 +31,26 @@ func (s *UserService) GetFirstUser() (*model.User, error) {
 func (s *UserService) CheckUser(username string, password string) (*model.User, error) {
 	db := database.GetDB()
 
-	user := &model.User{}
-	err := db.Model(model.User{}).
-		Where("username = ? and password = ?", username, password).
-		First(user).
-		Error
-	if err == gorm.ErrRecordNotFound {
-		return nil, nil
-	} else if err != nil {
+	users := []model.User{}
+	if err := db.Where("username = ?", username).Find(&users).Error; err != nil {
 		logger.Warning("check user err:", err)
 		return nil, err
 	}
-	return user, nil
+	for i := range users {
+		if SamePassword(users[i].Password, password) {
+			return &users[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// SamePassword compares a password with the stored one, which is a bcrypt hash
+// if the login came over from 3x-ui.
+func SamePassword(stored, password string) bool {
+	if strings.HasPrefix(stored, "$2") && len(stored) == 60 {
+		return bcrypt.CompareHashAndPassword([]byte(stored), []byte(password)) == nil
+	}
+	return subtle.ConstantTimeCompare([]byte(stored), []byte(password)) == 1
 }
 
 func (s *UserService) UpdateUser(id int, username string, password string) error {

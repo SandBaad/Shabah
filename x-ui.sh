@@ -1354,6 +1354,7 @@ show_usage() {
     echo "shabah firewall     - Smart firewall (close unused ports)"
     echo "shabah access       - Hide the panel, use a domain, or make it public"
     echo "shabah node         - Join a server network: node join <code> | status | leave"
+    echo "shabah move-3x      - Take over from the 3x-ui on this server: move-3x [check] | back | log"
     echo "shabah help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -1522,6 +1523,9 @@ if [[ $# > 0 ]]; then
         ;;
     "node")
         check_install 0 && /usr/local/shabah/shabah node "${@:2}" && [[ "$2" == "join" || "$2" == "leave" ]] && restart 0
+        ;;
+    "move-3x")
+        check_install 0 && cd /usr/local/shabah && ./shabah move-3x "${@:2}"
         ;;
     "access")
         if check_install 0; then

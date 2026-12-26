@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -167,6 +168,9 @@ func showSetting(show bool) {
 
 		fmt.Println("current panel settings as follows:")
 		fmt.Println("username:", username)
+		if strings.HasPrefix(userpasswd, "$2") && len(userpasswd) == 60 {
+			userpasswd = "(the one you had in 3x-ui)"
+		}
 		fmt.Println("password:", userpasswd)
 		fmt.Println("port:", port)
 		if listen, _ := settingService.GetListen(); listen != "" {
@@ -527,6 +531,88 @@ func getPanelURI() {
 	}
 }
 
+// move3x takes over from the 3x-ui on this server, or gives back to it.
+func move3x(args []string) {
+	what := ""
+	if len(args) > 0 {
+		what = args[0]
+	}
+	dir := filepath.Join(config.GetDBFolderPath(), "move-3x")
+	logFile := filepath.Join(dir, "log.txt")
+	if what == "log" {
+		b, err := os.ReadFile(logFile)
+		if err != nil {
+			fmt.Println("There was no move yet.")
+			return
+		}
+		fmt.Print(string(b))
+		return
+	}
+	// whoever does this may be connected through the very server that stops for
+	// a moment: the end of the terminal must not be the end of the move
+	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	out := io.Writer(os.Stdout)
+	if f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		defer f.Close()
+		fmt.Fprintln(f, "\n---", time.Now().Format("2006-01-02 15:04:05"), what)
+		out = both{f, os.Stdout}
+	}
+	m := service.NewMove3x(out)
+	m.Render = func(id, host, names string) ([]string, error) {
+		links, _, err := sub.NewSubService(false, names).GetSubs(id, service.ShareHost(host))
+		return links, err
+	}
+	fail := func(err error) {
+		fmt.Fprintln(out, "Stopped:", err)
+		os.Exit(1)
+	}
+	switch what {
+	case "back":
+		if err := m.Back(); err != nil {
+			fail(err)
+		}
+	case "", "check", "yes":
+		plan, err := m.Check()
+		if err != nil {
+			fail(err)
+		}
+		if what == "check" {
+			fmt.Fprintln(out, "This was only a look; nothing was changed. To move: shabah move-3x")
+			return
+		}
+		if what == "" {
+			fmt.Print("Clients are cut off for some seconds. Move now? [y/N]: ")
+			var a string
+			_, _ = fmt.Scanln(&a)
+			if a != "y" && a != "Y" {
+				fmt.Println("Nothing was changed.")
+				return
+			}
+		}
+		signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGTSTP) // no way out half way
+		if err := m.Go(plan); err != nil {
+			fail(err)
+		}
+		fmt.Fprintln(out, "Done. The panel has the address, name and password it had in 3x-ui.")
+		fmt.Fprintln(out, "3x-ui is off but still here. To go back to it: shabah move-3x back")
+	default:
+		fmt.Println("shabah move-3x [check|back|log]")
+	}
+}
+
+// both writes to the log first; the terminal may be gone.
+type both struct{ file, term io.Writer }
+
+func (b both) Write(p []byte) (int, error) {
+	_, _ = b.file.Write(p)
+	_, _ = b.term.Write(p)
+	return len(p), nil
+}
+
 func migrateDb() {
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
@@ -613,6 +699,7 @@ func main() {
 		fmt.Println("    run            Run web panel")
 		fmt.Println("    uri            Show panel URI")
 		fmt.Println("    migrate        Migrate form other/old x-ui")
+		fmt.Println("    move-3x        Take over from the 3x-ui on this server (check, back, log)")
 		fmt.Println("    setting        Set settings")
 	}
 
@@ -637,6 +724,8 @@ func main() {
 		nodeCommand(nodeCmd.Args())
 	case "migrate":
 		migrateDb()
+	case "move-3x":
+		move3x(os.Args[2:])
 	case "setting":
 		err := settingCmd.Parse(os.Args[2:])
 		if err != nil {

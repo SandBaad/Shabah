@@ -3,6 +3,13 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.22.0
+
+- New: `shabah move-3x` takes over from the 3x-ui on the same server. Inbounds, keys, clients, ports, the panel's path, the login, the subscription address, outbounds and routing stay what they are, so nobody has to change anything.
+- It looks first, while 3x-ui goes on running: the core config Shabah would run is compared with the one that runs, and every subscription with the one 3x-ui gives out. If anything would change, it says what, and does nothing. `shabah move-3x check` only looks.
+- The change itself takes a few seconds. Afterwards ports and subscriptions are compared again, and if something is off, 3x-ui is started again by itself. `shabah move-3x back` returns to it at any later time; its files are only read.
+- Nothing else changes in this version. If you do not use 3x-ui, there is no hurry to update.
+
 ## 1.21.1
 
 - Clients who come in through an entry server keep their own address. Until now the panel showed the entry server for all of them. The entry tells the exit who each connection belongs to, sealed, so nobody on the way can read it. Addresses, blocking an address, the limit of addresses per client and the last address of a device now work behind a route as they do without one.

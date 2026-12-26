@@ -3,6 +3,10 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.22.2
+
+- `shabah move-3x`: a REALITY inbound with several server names gives out one of them at random, in 3x-ui as in Shabah. The comparison took that for a difference and stopped. Now it checks that both give out names the server knows, and that 3x-ui does not always give the same one.
+
 ## 1.22.1
 
 - `shabah move-3x`: where 3x-ui writes a fixed address into the links of an inbound, that address comes along. 1.22.0 noticed the difference and stopped without changing anything.

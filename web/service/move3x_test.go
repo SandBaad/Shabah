@@ -223,3 +223,29 @@ func TestLinkFace(t *testing.T) {
 		t.Error("two addresses on one port must not become one")
 	}
 }
+
+func TestLinksWithSeveralNames(t *testing.T) {
+	p := &movePlan{snis: map[string][]string{}}
+	p.addNames(`{"realitySettings":{"serverNames":["a.example","b.example"],"settings":{"publicKey":"p"}}}`)
+	p.addNames(`{"realitySettings":{"serverNames":["only.example"],"settings":{"publicKey":"q"}}}`)
+	get := func(pbk, sni string) []map[string]string {
+		l, _ := p.links([]byte("vless://u@h:1?security=reality&pbk=" + pbk + "&sni=" + sni))
+		return l
+	}
+	if !sameLinks(get("p", "a.example"), get("p", "b.example")) {
+		t.Error("one of several names, chosen at random, is no difference")
+	}
+	if sameLinks(get("p", "a.example"), get("p", "c.example")) || sameLinks(get("q", "only.example"), get("q", "a.example")) {
+		t.Error("a name the server does not know was not noticed")
+	}
+	n := 0
+	got := choices(func() ([]byte, error) {
+		n++
+		return []byte("vless://u@h:1?pbk=p&sni=" + []string{"a", "b"}[n%2]), nil
+	})
+	for _, names := range got {
+		if len(got) != 1 || len(names) != 2 {
+			t.Error(got)
+		}
+	}
+}

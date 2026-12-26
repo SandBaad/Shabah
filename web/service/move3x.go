@@ -747,11 +747,12 @@ type movePlan struct {
 	rep     *Moved3x
 	subs    map[string][]map[string]string
 	place   subPlace
-	web     string          // where the panel will listen
-	ports   []string        // where inbounds will
-	names   string          // how configs are named
-	learned map[int]string  // addresses to look again with
-	off     map[string]bool // subscriptions with a client that is switched off
+	web     string              // where the panel will listen
+	ports   []string            // where inbounds will
+	names   string              // how configs are named
+	learned map[int]string      // addresses to look again with
+	snis    map[string][]string // the names a REALITY key answers to
+	off     map[string]bool     // subscriptions with a client that is switched off
 }
 
 // Look brings everything over into a database on the side and compares. It
@@ -769,7 +770,7 @@ func (m *Move3x) look(names string) (*movePlan, string, error) {
 		return nil, "", err
 	}
 	defer database.CloseDB()
-	plan := &movePlan{rep: rep, subs: map[string][]map[string]string{}, off: map[string]bool{}}
+	plan := &movePlan{rep: rep, subs: map[string][]map[string]string{}, off: map[string]bool{}, snis: map[string][]string{}}
 	cfg, err := (&XrayService{}).GetXrayConfig()
 	if err != nil {
 		return nil, "", err
@@ -834,6 +835,7 @@ func (m *Move3x) look(names string) (*movePlan, string, error) {
 			return nil, "", err
 		}
 		for _, in := range ins {
+			plan.addNames(in.StreamSettings)
 			for _, c := range rawClients(rawSettings(in.Settings)) {
 				if id := str(c, "subId"); id != "" {
 					plan.subs[id] = nil
@@ -849,6 +851,54 @@ func (m *Move3x) look(names string) (*movePlan, string, error) {
 		}
 	}
 	return plan, string(now), nil
+}
+
+func (p *movePlan) addNames(stream string) {
+	re, _ := rawSettings(stream)["realitySettings"].(map[string]any)
+	se, _ := re["settings"].(map[string]any)
+	list, _ := re["serverNames"].([]any)
+	for _, x := range list {
+		if n, _ := x.(string); n != "" && !slices.Contains(p.snis[str(se, "publicKey")], n) {
+			p.snis[str(se, "publicKey")] = append(p.snis[str(se, "publicKey")], n)
+		}
+	}
+}
+
+const anyName = "(one of the server's names)"
+
+// links reads a subscription. A REALITY inbound with several names gives out
+// one of them at random each time, in both panels: any of them is the same.
+func (p *movePlan) links(body []byte) (list []map[string]string, loose bool) {
+	list = linksOf(body)
+	for _, l := range list {
+		if names := p.snis[l["pbk"]]; len(names) > 1 && slices.Contains(names, l["sni"]) {
+			l["sni"], loose = anyName, true
+		}
+	}
+	sortLinks(list)
+	return list, loose
+}
+
+// choices collects which names a subscription gives out for each config when
+// it is asked again and again.
+func choices(ask func() ([]byte, error)) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for range 40 {
+		body, err := ask()
+		if err != nil {
+			continue
+		}
+		for _, l := range linksOf(body) {
+			sni := l["sni"]
+			delete(l, "sni")
+			k := faceKey(l)
+			if out[k] == nil {
+				out[k] = map[string]bool{}
+			}
+			out[k][sni] = true
+		}
+	}
+	return out
 }
 
 // onTCP tells whether a plain connection to the port shows that it is open.
@@ -937,12 +987,12 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 		return err
 	}
 	defer database.CloseDB()
-	empty, off := 0, 0
-	what := map[string]int{}
+	empty, off, sampled := 0, 0, 0
+	what, hint := map[string]int{}, ""
 	named, match, learned := 0, map[string]int{}, map[int]string{}
 	for id := range plan.subs {
 		body, err := plan.place.fetch(id)
-		was := linksOf(body)
+		was, loose := plan.links(body)
 		if err != nil || len(was) == 0 {
 			delete(plan.subs, id) // a client that is off, for one
 			empty++
@@ -962,8 +1012,21 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 				}
 			}
 		}
-		now := linksOf([]byte(strings.Join(links, "\n")))
+		now, _ := plan.links([]byte(strings.Join(links, "\n")))
 		if sameLinks(was, now) {
+			if loose && sampled < 3 { // at random on both sides, or always the same one in 3x-ui?
+				sampled++
+				theirs := choices(func() ([]byte, error) { return plan.place.fetch(id) })
+				ours := choices(func() ([]byte, error) {
+					l, err := m.Render(id, plan.place.host, move3xNames[0])
+					return []byte(strings.Join(l, "\n")), err
+				})
+				for k, names := range theirs {
+					if len(names) == 1 && len(ours[k]) > 1 {
+						what["sni (always the same one in 3x-ui)"]++
+					}
+				}
+			}
 			continue
 		}
 		if plan.off[id] { // 3x-ui hands out configs that are off, Shabah does not
@@ -979,6 +1042,11 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 			}
 		}
 		what[linkDiff(was, now)]++
+		pairLinks(was, now, func(x, y map[string]string, diff []string) {
+			if slices.Contains(diff, "sni") {
+				hint = fmt.Sprintf("the server has %d names; the one of 3x-ui is among them: %v, the one of Shabah: %v", len(plan.snis[x["pbk"]]), x["sni"] == anyName || slices.Contains(plan.snis[x["pbk"]], x["sni"]), y["sni"] == anyName || slices.Contains(plan.snis[y["pbk"]], y["sni"]))
+			}
+		})
 		learnAddresses(was, now, learned)
 	}
 	if len(what) > 0 && m.addr == nil && len(learned) > 0 {
@@ -988,6 +1056,9 @@ func (m *Move3x) compareSubs(plan *movePlan) error {
 	if len(what) > 0 {
 		for w, n := range what {
 			m.say("  %d subscriptions differ in: %s", n, w)
+		}
+		if hint != "" {
+			m.say("  about sni: %s", hint)
 		}
 		return errors.New("the subscriptions would not stay the same, so nothing was changed")
 	}
@@ -1082,7 +1153,7 @@ func (m *Move3x) Go(plan *movePlan) error {
 			if err != nil {
 				return fmt.Errorf("a subscription does not answer: %w", err)
 			}
-			now := linksOf(body)
+			now, _ := plan.links(body)
 			if !sameLinks(was, now) {
 				return fmt.Errorf("a subscription is not what it was (%s)", linkDiff(was, now))
 			}

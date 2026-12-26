@@ -123,8 +123,12 @@ func linksOf(body []byte) []map[string]string {
 	for _, l := range rawLinks(body) {
 		out = append(out, linkFace(l))
 	}
-	sort.Slice(out, func(i, j int) bool { return faceKey(out[i]) < faceKey(out[j]) })
+	sortLinks(out)
 	return out
+}
+
+func sortLinks(l []map[string]string) {
+	sort.Slice(l, func(i, j int) bool { return faceKey(l[i]) < faceKey(l[j]) })
 }
 
 func faceKey(f map[string]string) string {

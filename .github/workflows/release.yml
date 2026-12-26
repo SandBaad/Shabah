@@ -77,6 +77,16 @@ jobs:
             echo "END_OF_NOTES"
           } >> "$GITHUB_OUTPUT"
           echo "New release tag: ${tag:-none} (dev: $dev)"
+      - name: Setup Go
+        if: steps.v.outputs.tag != ''
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      # nothing is announced that cannot be built
+      - name: Check that it builds
+        if: steps.v.outputs.tag != ''
+        run: go build -o /dev/null .
       # The builds finish at the same moment. Each of them would make a release of
       # its own if there were none yet, and people would find half the files.
       - name: Open the release

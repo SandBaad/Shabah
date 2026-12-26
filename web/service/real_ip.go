@@ -421,7 +421,9 @@ type doorSet struct {
 	opened  func() // the firewall has to know
 }
 
-var doors = &doorSet{run: map[int]*door{}, leadsTo: doorLeadsTo, opened: func() { (&FirewallService{}).SyncAsync() }}
+var doors = &doorSet{run: map[int]*door{}, leadsTo: doorLeadsTo}
+
+func init() { doors.opened = func() { (&FirewallService{}).SyncAsync() } }
 
 func (s *doorSet) apply(cs []CarrySpec) {
 	s.mu.Lock()

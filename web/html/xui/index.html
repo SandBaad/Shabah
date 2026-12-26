@@ -176,7 +176,8 @@
                     <div class="sb-sec is-tight">
                         <div class="sb-kv"><span>{{ i18n "sb.load" }}</span><b class="sb-ltr sb-num">[[ status.loads.join('  ') ]]</b></div>
                         <div class="sb-kv"><span>{{ i18n "sb.xrayUptime" }}</span><b class="sb-ltr">[[ formatSecond(status.appStats.uptime) ]]</b></div>
-                        <div class="sb-kv"><span>{{ i18n "sb.xrayMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.mem) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.xrayMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.xrayMem) ]]</b></div>
+                        <div class="sb-kv"><span>{{ i18n "sb.panelMemory" }}</span><b class="sb-ltr">[[ sizeFormat(status.appStats.mem) ]]</b></div>
                         <div class="sb-kv"><span>{{ i18n "pages.index.hostname" }}</span><b class="sb-ltr">[[ status.hostInfo.hostname ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv4"><span>IPv4</span><b class="sb-ltr">[[ status.hostInfo.ipv4 ]]</b></div>
                         <div class="sb-kv" v-if="status.hostInfo.ipv6"><span>IPv6</span><b class="sb-ltr">[[ status.hostInfo.ipv6 ]]</b></div>
@@ -283,7 +284,7 @@
             this.udpCount = 0;
             this.uptime = 0;
             this.appUptime = 0;
-            this.appStats = {threads: 0, mem: 0, uptime: 0};
+            this.appStats = {threads: 0, mem: 0, xrayMem: 0, uptime: 0};
             this.hostInfo = {hostname:"", ipv4: "", ipv6: ""};
             this.xray = {state: '', errorMsg: "", version: "", color: ""};
 

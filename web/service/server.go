@@ -72,7 +72,8 @@ type Status struct {
 	} `json:"netTraffic"`
 	AppStats struct {
 		Threads uint32 `json:"threads"`
-		Mem     uint64 `json:"mem"`
+		Mem     uint64 `json:"mem"`     // of the panel
+		XrayMem uint64 `json:"xrayMem"` // of all cores, the tunnels' too
 		Uptime  uint64 `json:"uptime"`
 	} `json:"appStats"`
 	HostInfo struct {
@@ -178,10 +179,11 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	}
 	status.Xray.Version = s.xrayService.GetXrayVersion()
 
-	var rtm runtime.MemStats
-	runtime.ReadMemStats(&rtm)
-
-	status.AppStats.Mem = rtm.Sys
+	status.AppStats.Mem = sys.MemoryOf(os.Getpid())
+	status.AppStats.XrayMem = 0
+	for _, pid := range corePids() {
+		status.AppStats.XrayMem += sys.MemoryOf(pid)
+	}
 	status.AppStats.Threads = uint32(runtime.NumGoroutine())
 	status.CpuCount = runtime.NumCPU()
 	if p != nil && p.IsRunning() {

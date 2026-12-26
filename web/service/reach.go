@@ -684,6 +684,11 @@ func HearStrangers() {
 		if err == nil && doorTest.heard(a.Port()) {
 			return
 		}
+		if err == nil {
+			if r, err := netip.ParseAddr(RealAddr(a.Addr().String())); err == nil {
+				a = netip.AddrPortFrom(r, a.Port())
+			}
+		}
 		if err != nil || a.Addr().IsLoopback() {
 			return
 		}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alireza0/x-ui/logger"
@@ -187,6 +188,26 @@ var wayBinary = xray.GetBinaryPath // the core to run; another one in tests
 type wayCore struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	pid    atomic.Int64
+}
+
+// corePids lists the cores this panel runs: the one for clients and the tunnels'.
+func corePids() []int {
+	out := []int{}
+	if p != nil {
+		if pid := p.Pid(); pid > 0 {
+			out = append(out, pid)
+		}
+	}
+	for _, c := range carries.all() {
+		c.mu.Lock()
+		core := c.core
+		c.mu.Unlock()
+		if core != nil && core.pid.Load() > 0 {
+			out = append(out, int(core.pid.Load()))
+		}
+	}
+	return out
 }
 
 func startWayCore(conf []byte, name string) *wayCore {
@@ -203,7 +224,12 @@ func startWayCore(conf []byte, name string) *wayCore {
 			var said bytes.Buffer
 			cmd.Stdout = &tail{b: &said}
 			start := time.Now()
-			err := cmd.Run()
+			err := cmd.Start()
+			if err == nil {
+				c.pid.Store(int64(cmd.Process.Pid))
+				err = cmd.Wait()
+				c.pid.Store(0)
+			}
 			if ctx.Err() != nil {
 				return
 			}

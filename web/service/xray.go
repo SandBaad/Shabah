@@ -240,6 +240,7 @@ func (s *XrayService) readCounters() ([]xray.OnlineUserInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	realUsers(users)
 	seen := make(map[string][2]int64, len(users))
 	for i := range users {
 		seen[users[i].Email] = [2]int64{users[i].Up, users[i].Down}

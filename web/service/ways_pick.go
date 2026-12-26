@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	mrand "math/rand"
@@ -16,11 +18,12 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-// Choosing the way. The one in use is checked every few seconds and the ones
-// standing by less often. Two failed checks, each with an answer of its own to
-// wait for, end it: new connections take the best of the others at once, and
-// the ones hanging in the dead way are closed, so that the apps open them
-// again instead of waiting. A way that only got worse is left without cutting
+// Choosing the way. The one in use is checked every second and the ones
+// standing by less often. A check without an answer is followed by three more
+// almost at once, and when none of those comes back either, the way is lost:
+// new connections take the best of the others that answered just now, and the
+// ones hanging in the dead way are closed, so that the apps open them again
+// instead of waiting. A way that only got worse is left without cutting
 // anybody. The former way gets its place back once it has done well for a
 // while, and each time it fails again that takes longer.
 
@@ -56,6 +59,8 @@ type wayLive struct {
 	restAt  time.Time // not before, after it failed in use
 	strikes int
 	nextAsk time.Time
+	okAt    time.Time
+	asking  bool
 	flows   []bool // of the last connections: did anything come back
 	trace   []int  // the last checks in 0.1 ms, -1 = lost
 }
@@ -73,7 +78,7 @@ func (w *wayLive) calm() float64 {
 func (w *wayLive) rank() int { return slices.Index(wayKinds, w.kind) }
 
 const (
-	wayAskEvery   = 2 * time.Second
+	wayAskEvery   = time.Second
 	wayIdleEvery  = 15 * time.Second
 	wayAskLimit   = 2200 * time.Millisecond
 	wayHomeAfter  = 10 * time.Minute // a preferred way does well this long before it is used again
@@ -87,21 +92,29 @@ const (
 
 // carry is one tunnel's ways on this server.
 type carry struct {
-	side     string
-	mu       sync.Mutex
-	spec     CarrySpec
-	core     *wayCore
-	tryAt    time.Time // when a port that was taken is looked at again
-	door     int
-	pass     string
-	ways     map[string]*wayLive
-	cur      string
-	switches []WaySwitch
-	conns    map[string]map[net.Conn]struct{}
-	cancel   context.CancelFunc
-	target   string // an inbound behind this tunnel, for servers that answer no checks
-	bulkAt   time.Time
-	muteAt   time.Time
+	side      string
+	mu        sync.Mutex
+	spec      CarrySpec
+	core      *wayCore
+	tryAt     time.Time // when a port that was taken is looked at again
+	door      int
+	pass      string
+	ways      map[string]*wayLive
+	cur       string
+	switches  []WaySwitch
+	conns     map[string]map[net.Conn]struct{}
+	cancel    context.CancelFunc
+	target    string // an inbound behind this tunnel, for servers that answer no checks
+	bulkAt    time.Time
+	muteAt    time.Time
+	round     time.Time // when the present checks began
+	busy      bool      // measuring, or asking for the door
+	theirs    exitDoor
+	deaf      int      // looks in a row at a door that hears no notes
+	line      net.Conn // stays open for checks
+	lineWay   string
+	lineAsked int
+	short     bool // the exit answers one question per connection
 }
 
 type carrySet struct {
@@ -124,6 +137,7 @@ func (s *carrySet) Apply(cs []CarrySpec) {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 	s.echoes.apply(cs)
+	doors.apply(cs)
 	want := map[int]CarrySpec{}
 	for _, c := range cs {
 		want[c.Pair] = c
@@ -320,53 +334,203 @@ func (c *carry) move(to, why string, cut bool) {
 
 // watch checks the ways until the tunnel goes.
 func (c *carry) watch(ctx context.Context) {
-	for {
-		var wg sync.WaitGroup
+	defer c.hangUp()
+	for n := 0; ; n++ {
+		var others sync.WaitGroup
 		c.mu.Lock()
 		now := time.Now()
-		doubt := c.ways[c.cur] == nil || !c.ways[c.cur].up()
+		c.round = now
+		cur := c.ways[c.cur]
+		doubt := cur == nil || !cur.up()
 		for kind, l := range c.ways {
-			if l.err != "" || kind != c.cur && !doubt && now.Before(l.nextAsk) {
+			if l.err != "" || kind == c.cur || l.asking || !doubt && now.Before(l.nextAsk) {
 				continue
 			}
 			l.nextAsk = now.Add(wayIdleEvery + time.Duration(mrand.Int63n(int64(5*time.Second))))
 			if !l.seen && l.bad < 15 {
 				l.nextAsk = now // just started: it takes a moment until the exit has called
 			}
-			wg.Go(func() {
-				rtt, err := c.check(ctx, kind)
+			l.asking = true
+			others.Go(func() {
+				rtt, err := c.check(ctx, kind, wayAskLimit)
+				c.mu.Lock()
+				l.asking = false
+				c.mu.Unlock()
 				if ctx.Err() == nil {
 					c.note(kind, rtt, err)
 				}
 			})
 		}
+		kind, sure, patience := c.cur, cur != nil && cur.bad > 0, wayAskLimit
+		if cur != nil {
+			patience = cur.patience()
+		}
+		ask := cur != nil && cur.err == ""
 		c.mu.Unlock()
-		wg.Wait()
+		if ask {
+			var rtt time.Duration
+			var err error
+			if sure {
+				rtt, err = c.surely(ctx, kind, patience)
+			} else {
+				rtt, err = c.askLine(ctx, kind, patience, n%5 == 0)
+			}
+			if ctx.Err() == nil {
+				c.note(kind, rtt, err)
+			}
+		}
 		if ctx.Err() != nil {
 			return
 		}
-		c.decide(time.Now())
-		c.measure(ctx)
-		wait := wayAskEvery + time.Duration(mrand.Int63n(int64(time.Second)))
 		c.mu.Lock()
-		if l := c.ways[c.cur]; l != nil && l.bad == 1 {
-			wait = 700 * time.Millisecond // make sure quickly
-		}
+		lost := cur == nil || cur.bad > 0 || cur.err != ""
+		first := cur != nil && cur.bad == 1
 		c.mu.Unlock()
+		if lost && !first { // who else is there? they were asked at the same time
+			all := make(chan struct{})
+			go func() { others.Wait(); close(all) }()
+			select {
+			case <-all:
+			case <-time.After(700 * time.Millisecond):
+			}
+		}
+		c.decide(time.Now())
+		c.aside(ctx)
+		if first {
+			continue // make sure at once
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-time.After(wayAskEvery + time.Duration(mrand.Int63n(int64(wayAskEvery/3)))):
 		}
 	}
 }
 
-// check asks the exit for a sign of life over one way.
-func (c *carry) check(ctx context.Context, kind string) (time.Duration, error) {
+// aside does what may take longer, without holding the checks up.
+func (c *carry) aside(ctx context.Context) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.busy {
+		return
+	}
+	c.busy = true
+	go func() {
+		c.askDoor(ctx)
+		c.measure(ctx)
+		c.mu.Lock()
+		c.busy = false
+		c.mu.Unlock()
+	}()
+}
+
+// patience is how long an answer over this way may take. Where packets get
+// lost anyway (more than the one just now), one that comes late says little.
+func (w *wayLive) patience() time.Duration {
+	if w.rtt < 0 || w.loss > .12 {
+		return wayAskLimit
+	}
+	return min(max(time.Duration(w.rtt*4)*time.Millisecond+500*time.Millisecond, 900*time.Millisecond), wayAskLimit)
+}
+
+// askLine checks the way in use over a line that stays open, which costs two
+// small packets; now and then over a new one, as clients open them.
+func (c *carry) askLine(ctx context.Context, kind string, limit time.Duration, fresh bool) (time.Duration, error) {
+	c.mu.Lock()
+	sp, line, short := c.spec, c.line, c.short
+	if fresh || c.lineWay != kind || short {
+		line = nil
+	}
+	c.mu.Unlock()
+	if line != nil {
+		_, took, err := askExit(line, sp.Key, askEcho, 1, limit)
+		if err == nil {
+			c.mu.Lock()
+			c.lineAsked++
+			c.mu.Unlock()
+			return took, nil
+		}
+		c.hangUp()
+		if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, net.ErrClosed) {
+			return 0, err
+		}
+		c.mu.Lock()
+		c.short = c.lineAsked == 0 // an older exit answers once and hangs up
+		short = c.short
+		c.mu.Unlock()
+	}
+	if short || fresh {
+		return c.check(ctx, kind, limit)
+	}
+	dctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	conn, err := c.dial(dctx, kind, net.JoinHostPort(sp.Exit, strconv.Itoa(sp.Echo)))
+	if err == nil {
+		var took time.Duration
+		if _, took, err = askExit(conn, sp.Key, askEcho, 1, limit); err == nil {
+			c.hangUp()
+			c.mu.Lock()
+			c.line, c.lineWay, c.lineAsked = conn, kind, 0
+			c.mu.Unlock()
+			return took, nil
+		}
+		conn.Close()
+	}
+	if kind == wayGRE { // nothing may answer checks there; the inbound does
+		return c.check(ctx, kind, limit)
+	}
+	return 0, err
+}
+
+func (c *carry) hangUp() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.line != nil {
+		c.line.Close()
+		c.line = nil
+	}
+}
+
+// surely asks three times, almost at once, and one answer is enough: a lost
+// packet must not look like a lost way.
+func (c *carry) surely(ctx context.Context, kind string, limit time.Duration) (time.Duration, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type res struct {
+		d   time.Duration
+		err error
+	}
+	waits := []time.Duration{0, 100 * time.Millisecond, 250 * time.Millisecond}
+	ch := make(chan res, len(waits))
+	for _, w := range waits {
+		go func() {
+			select {
+			case <-ctx.Done():
+				ch <- res{0, ctx.Err()}
+				return
+			case <-time.After(w):
+			}
+			d, err := c.check(ctx, kind, limit)
+			ch <- res{d, err}
+		}()
+	}
+	var last error
+	for range waits {
+		r := <-ch
+		if r.err == nil {
+			return r.d, nil
+		}
+		last = r.err
+	}
+	return 0, last
+}
+
+// check asks the exit for a sign of life over one way, on a new connection.
+func (c *carry) check(ctx context.Context, kind string, limit time.Duration) (time.Duration, error) {
 	c.mu.Lock()
 	sp, target := c.spec, c.target
 	c.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, wayAskLimit)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	one := func() (time.Duration, error) {
 		conn, err := c.dial(ctx, kind, net.JoinHostPort(sp.Exit, strconv.Itoa(sp.Echo)))
@@ -374,7 +538,8 @@ func (c *carry) check(ctx context.Context, kind string) (time.Duration, error) {
 			return 0, err
 		}
 		defer conn.Close()
-		_, took, err := askExit(conn, sp.Key, askEcho, 1, wayAskLimit)
+		defer context.AfterFunc(ctx, func() { conn.Close() })()
+		_, took, err := askExit(conn, sp.Key, askEcho, 1, limit)
 		return took, err
 	}
 	if kind != wayGRE || target == "" {
@@ -429,6 +594,7 @@ func (c *carry) note(kind string, rtt time.Duration, err error) {
 		}
 		l.good++
 		l.bad = 0
+		l.okAt = time.Now()
 		ms := float64(rtt.Microseconds()) / 1000
 		if l.rtt < 0 {
 			l.rtt = ms
@@ -448,6 +614,10 @@ func (c *carry) best(now time.Time) *wayLive {
 	var out *wayLive
 	for _, l := range c.ways {
 		if l.kind == c.cur || !l.up() {
+			continue
+		}
+		// its last answer may be older than what stopped the present way
+		if cur := c.ways[c.cur]; l.okAt.Before(c.round) && cur != nil && cur.err == "" && cur.bad > 0 && cur.bad < 4 {
 			continue
 		}
 		if out == nil {
@@ -498,7 +668,7 @@ func (c *carry) decide(now time.Time) {
 			l.loss = 0
 			c.move(l.kind, "back", false)
 			return
-		case cur.loss > .15 && cur.good < 60 && well > time.Minute && l.calm() < cur.cost()*.6:
+		case cur.loss > .15 && cur.good < 130 && well > time.Minute && l.calm() < cur.cost()*.6:
 			c.fail(cur, now)
 			c.move(l.kind, "worse", false)
 			return
@@ -746,7 +916,7 @@ func TryLink(name string) Trial {
 			if way == "" {
 				return Trial{}
 			}
-			one = func() (time.Duration, error) { return c.check(context.Background(), way) }
+			one = func() (time.Duration, error) { return c.check(context.Background(), way, wayAskLimit) }
 		}
 	}
 	if one == nil {

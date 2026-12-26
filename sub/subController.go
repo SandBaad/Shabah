@@ -171,6 +171,9 @@ func requestIP(c *gin.Context) string {
 	if err != nil {
 		host = c.Request.RemoteAddr
 	}
+	if real := service.RealAddr(host); real != host {
+		return real // came in over one of our tunnels; such a client may write what it likes in headers
+	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 		list := strings.Split(c.GetHeader("X-Forwarded-For"), ",")
 		if last := strings.TrimSpace(list[len(list)-1]); net.ParseIP(last) != nil {

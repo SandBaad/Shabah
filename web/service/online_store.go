@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -265,12 +266,21 @@ func (s *InboundService) syncIpLimitStore(updates []IpLimitClientUpdate, removeE
 	applyIpLimitMemoryChanges(updates, removeEmails)
 }
 
+// blockIP keeps an address from a port, also when it comes in over a tunnel.
+func blockIP(ip string, port uint16) error {
+	err := ipLimitFw.Block(iplimit.BlockKey{IP: ip, Port: port})
+	if s := standInFor(ip); s != "" && RealAddr(s) != s {
+		err = errors.Join(err, ipLimitFw.Block(iplimit.BlockKey{IP: s, Port: port}))
+	}
+	return err
+}
+
 func blockIPsForPort(ips []string, port uint16) {
 	if len(ips) == 0 || !ipBlockAfterRemove || !ipLimitEnabled() {
 		return
 	}
 	for _, ip := range ips {
-		if err := ipLimitFw.Block(iplimit.BlockKey{IP: ip, Port: port}); err != nil {
+		if err := blockIP(ip, port); err != nil {
 			logger.Debug("block ip failed:", err)
 		}
 	}
@@ -392,7 +402,7 @@ func reapplyBlocks() {
 			delete(blockedIPs, key)
 			continue
 		}
-		if err := ipLimitFw.Block(iplimit.BlockKey{IP: key.IP, Port: key.Port}); err != nil {
+		if err := blockIP(key.IP, key.Port); err != nil {
 			logger.Debug("block ip limit failed:", err)
 		}
 	}

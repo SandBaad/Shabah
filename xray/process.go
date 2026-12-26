@@ -80,6 +80,16 @@ func newProcess(config *Config) *process {
 	}
 }
 
+// Pid is the core's process, 0 while there is none.
+func (p *process) Pid() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.running || p.cmd == nil || p.cmd.Process == nil {
+		return 0
+	}
+	return p.cmd.Process.Pid
+}
+
 func (p *process) IsRunning() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

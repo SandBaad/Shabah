@@ -428,6 +428,9 @@ func blockedIPRules() []any {
 			order = append(order, ip.PersonId)
 		}
 		by[ip.PersonId] = append(by[ip.PersonId], ip.IP)
+		if s := standInFor(ip.IP); s != "" { // the same address, behind an entry server
+			by[ip.PersonId] = append(by[ip.PersonId], s)
+		}
 	}
 	rules := []any{}
 	for _, id := range order {
@@ -520,8 +523,18 @@ func (s *PersonService) Details(id int) (*PersonDetails, error) {
 	}
 	own := ownServers()
 	lookupNets(ips, own)
+	newest := int64(0) // of the addresses that are the person's own
 	for _, ip := range ips {
-		d.IPs = append(d.IPs, PersonIPView{ip, own(ip.IP)})
+		if own(ip.IP) == "" {
+			newest = max(newest, ip.LastSeen)
+		}
+	}
+	for _, ip := range ips {
+		via := own(ip.IP)
+		if via != "" && !ip.Blocked && ip.LastSeen < newest {
+			continue // from before our servers told whose connections they pass on
+		}
+		d.IPs = append(d.IPs, PersonIPView{ip, via})
 	}
 	from := time.Now().Add(-30 * 24 * time.Hour).Format("2006-01-02")
 	err := db.Where("person_id = ? AND day >= ?", id, from).Order("day").Find(&d.Days).Error
@@ -559,8 +572,9 @@ func ownServers() func(ip string) string {
 	var pairs []model.TunnelPair
 	db.Find(&pairs)
 	for _, p := range pairs {
-		if e, _, err := pairAddrs(p.Net); err == nil && byID[p.EntryNode] != "" {
-			names[e] = byID[p.EntryNode]
+		if e, x, err := pairAddrs(p.Net); err == nil && byID[p.EntryNode] != "" {
+			// over GRE it is the entry's end that is seen, over the other ways our own
+			names[e], names[x] = byID[p.EntryNode], byID[p.EntryNode]
 		}
 	}
 	return func(ip string) string { return names[ip] }

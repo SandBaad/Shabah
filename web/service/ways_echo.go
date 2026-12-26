@@ -26,6 +26,7 @@ const (
 	askPort = 'T' // does something answer at your port n
 	askBulk = 'B' // send me n bytes
 	askWake = 'W' // the main server is lost: take its users, for n seconds
+	askDoor = 'D' // where do clients' connections come in, and did test note n get there
 
 	askLen     = 32
 	askMaxBulk = 4 << 20
@@ -133,18 +134,27 @@ func (s *echoAnswer) close() {
 	<-s.done
 }
 
+// answer takes one question after the other: an entry keeps a line open.
 func (s *echoAnswer) answer(c net.Conn, ip string) {
 	defer c.Close()
+	for s.one(c, ip) {
+	}
+}
+
+func (s *echoAnswer) one(c net.Conn, ip string) (more bool) {
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 	m := make([]byte, askLen)
 	if _, err := io.ReadFull(c, m); err != nil {
-		return
+		return false
 	}
 	if m[0] != 'S' || !hmac.Equal(m[16:], askSign(s.key, m, false)) {
-		return
+		return false
 	}
 	n := binary.BigEndian.Uint32(m[4:])
-	reply := func(n uint32) { _, _ = c.Write(askFrame(s.key, m[2], 0, n, m[8:16], true)) }
+	reply := func(n uint32) {
+		_, err := c.Write(askFrame(s.key, m[2], 0, n, m[8:16], true))
+		more = err == nil
+	}
 	switch m[2] {
 	case askEcho:
 		reply(n)
@@ -160,6 +170,8 @@ func (s *echoAnswer) answer(c net.Conn, ip string) {
 		} else {
 			reply(0)
 		}
+	case askDoor:
+		reply(doors.ask(ip, uint16(n)))
 	case askBulk:
 		n = min(n, askMaxBulk)
 		reply(n)
@@ -168,11 +180,12 @@ func (s *echoAnswer) answer(c net.Conn, ip string) {
 		for n > 0 {
 			k := min(n, uint32(len(b)))
 			if _, err := c.Write(b[:k]); err != nil {
-				return
+				return false
 			}
 			n -= k
 		}
 	}
+	return more
 }
 
 func answersAt(addr string) bool {

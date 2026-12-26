@@ -249,6 +249,9 @@ func StartReach(ctx context.Context) {
 		own := map[string]bool{}
 		var ownAt time.Time
 		tell := func(c connLook, v verdict) {
+			if c.from.Unmap().IsLoopback() {
+				return // passed on by an entry server, which sees to it itself
+			}
 			ip := c.from.String()
 			o, ok := own[ip]
 			if !ok {

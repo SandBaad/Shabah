@@ -1285,7 +1285,7 @@ func (s *InboundService) collectClientOnlineIPs(email string) []string {
 	}
 	ips := make([]string, 0, len(ipMap))
 	for ip := range ipMap {
-		ips = append(ips, ip)
+		ips = append(ips, RealAddr(ip))
 	}
 	return ips
 }

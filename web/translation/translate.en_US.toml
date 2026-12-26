@@ -1918,3 +1918,4 @@
 "svBackupBar" = "Backup"
 "loginBusy" = "The panel is busy right now and could not check the password. Try again in a moment."
 "loginNoAnswer" = "No answer from the panel. The connection may have dropped; try again."
+"panelMemory" = "Panel memory"

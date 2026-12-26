@@ -98,7 +98,10 @@ func markSpliced(users []xray.OnlineUserInfo, ports map[uint16]bool) {
 		return
 	}
 	socketsRead = time.Now()
-	busy := busyAddresses(ports)
+	busy := map[string]bool{}
+	for ip := range busyAddresses(ports) {
+		busy[RealAddr(ip)] = true
+	}
 	for i := range users {
 		for ip := range users[i].IPs {
 			if holders[ip] == 1 && busy[strings.Trim(ip, "[]")] {

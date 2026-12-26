@@ -45,11 +45,12 @@ func cutOff(ips []string, ports string) bool {
 	for _, ip := range ips {
 		want[strings.Trim(ip, "[]")] = false
 	}
-	if err := closeConnections(want, parsePorts(ports)); err != nil {
+	found := withStandIns(want)
+	if err := closeConnections(found, parsePorts(ports)); err != nil {
 		return false
 	}
-	for _, closed := range want {
-		if !closed {
+	for ip := range want {
+		if !found[ip] && !found[standInFor(ip)] {
 			return false
 		}
 	}

@@ -4,71 +4,75 @@
 package sys
 
 import (
-	"bytes"
-	"fmt"
-	"io"
+	"bufio"
 	"os"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
 var SIGUSR1 = syscall.SIGUSR1
 
-func getLinesNum(filename string) (int, error) {
-	file, err := os.Open(filename)
+// countSockets counts the lines of one of the kernel's lists that say yes. The
+// lists also hold what waits for connections, what was closed a minute ago and
+// what only talks within this machine; none of that is an open connection.
+func countSockets(name string, yes func(localPort, remotePort uint16, state string) bool) (int, error) {
+	file, err := os.Open(HostProc("net", name))
 	if err != nil {
 		return 0, err
 	}
 	defer file.Close()
-
-	sum := 0
-	buf := make([]byte, 8192)
-	for {
-		n, err := file.Read(buf)
-
-		var buffPosition int
-		for {
-			i := bytes.IndexByte(buf[buffPosition:], '\n')
-			if i < 0 || n == buffPosition {
-				break
-			}
-			buffPosition += i + 1
-			sum++
+	n := 0
+	lines := bufio.NewScanner(file)
+	lines.Scan() // the headings
+	for lines.Scan() {
+		f := strings.Fields(lines.Text())
+		if len(f) < 4 {
+			continue
 		}
-
-		if err == io.EOF {
-			return sum, nil
-		} else if err != nil {
-			return sum, err
+		from, a, ok1 := strings.Cut(f[1], ":")
+		to, b, ok2 := strings.Cut(f[2], ":")
+		if !ok1 || !ok2 || isLoopback(from) || isLoopback(to) {
+			continue
+		}
+		p, err1 := strconv.ParseUint(a, 16, 16)
+		q, err2 := strconv.ParseUint(b, 16, 16)
+		if err1 == nil && err2 == nil && yes(uint16(p), uint16(q), f[3]) {
+			n++
 		}
 	}
+	return n, lines.Err()
 }
 
+// isLoopback reads an address as the kernel writes it: groups of four bytes,
+// the last byte of each first.
+func isLoopback(hex string) bool {
+	switch len(hex) {
+	case 8:
+		return strings.HasSuffix(hex, "7F")
+	case 32:
+		return hex == "00000000000000000000000001000000" || strings.HasPrefix(hex, "0000000000000000FFFF0000") && strings.HasSuffix(hex, "7F")
+	}
+	return false
+}
+
+// both adds the counts of IPv4 and IPv6; a machine may have no IPv6.
+func both(name string, yes func(localPort, remotePort uint16, state string) bool) (int, error) {
+	n, err := countSockets(name, yes)
+	if err != nil {
+		return n, err
+	}
+	m, _ := countSockets(name+"6", yes)
+	return n + m, nil
+}
+
+// GetTCPCount counts the open TCP connections with other machines.
 func GetTCPCount() (int, error) {
-	root := HostProc()
-
-	tcp4, err := getLinesNum(fmt.Sprintf("%v/net/tcp", root))
-	if err != nil {
-		return tcp4, err
-	}
-	tcp6, err := getLinesNum(fmt.Sprintf("%v/net/tcp6", root))
-	if err != nil {
-		return tcp4 + tcp6, nil
-	}
-
-	return tcp4 + tcp6, nil
+	return both("tcp", func(_, _ uint16, state string) bool { return state == "01" })
 }
 
+// GetUDPCount counts the UDP exchanges with other machines. UDP knows no open
+// or closed: a socket counts if it is tied to somebody or was opened to ask.
 func GetUDPCount() (int, error) {
-	root := HostProc()
-
-	udp4, err := getLinesNum(fmt.Sprintf("%v/net/udp", root))
-	if err != nil {
-		return udp4, err
-	}
-	udp6, err := getLinesNum(fmt.Sprintf("%v/net/udp6", root))
-	if err != nil {
-		return udp4 + udp6, nil
-	}
-
-	return udp4 + udp6, nil
+	return both("udp", func(local, remote uint16, _ string) bool { return remote != 0 || local >= 32768 })
 }

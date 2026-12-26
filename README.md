@@ -21,8 +21,9 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 **Tunnels that change over by themselves** (1.20)
 - A private route between an entry server in Iran and an exit abroad has five ways to get through: GRE, a real website's look (REALITY), QUIC with scrambled packets, mKCP that looks like an internet call, and inside ping.
-- The entry checks all of them. When one is blocked, the next takes over within seconds, and the former comes back once it has been fine for a while. One switch turns this off; then you pick the method yourself.
+- The entry checks all of them. When one is blocked, the next takes over in 3 to 4 seconds, and the former comes back once it has been fine for a while. One switch turns this off; then you pick the method yourself.
 - The exit opens no new public port: it calls the entry. Keys and ports differ for every pair of servers.
+- Clients behind an entry server keep their own address on the main panel: it is passed on sealed, and blocking and limits by address work for them too. (1.21)
 
 **A backup of the main server** (1.20)
 - One server abroad holds a live copy: the same configs, clients, keys, rules and subscription links, with one shared quota.
@@ -585,6 +586,7 @@ shabah setting -resetTwoFactor
 
 **تانل هوشمند** (نسخه‌ی ۱٫۲۰)
 - تانل بین سرور ایران و سرور خارج پنج روش دارد: GRE، شبیه باز کردن یک سایت واقعی (REALITY)، QUIC درهم، شبیه تماس اینترنتی، و داخل پینگ
+- کاربری که از سرور ایران وارد می‌شود، در پنل اصلی با IP خودش دیده می‌شود، نه IP سرور ایران. این IP رمزشده فرستاده می‌شود. (۱.۲۱)
 - سرور ایران همه را چک می‌کند و اگر یکی بسته شود، ظرف چند ثانیه خودش می‌رود روی بعدی. یک دکمه دارد که خاموشش کنید و روش را خودتان انتخاب کنید
 - سرور خارج هیچ پورت عمومی تازه‌ای باز نمی‌کند. کلیدها و پورت‌ها برای هر دو سروری فرق دارد
 

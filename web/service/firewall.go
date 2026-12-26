@@ -72,6 +72,9 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 	for dev, p := range carries.checksAt() {
 		want[strconv.Itoa(p)+" on "+dev] = true
 	}
+	for dev, p := range doors.ports() {
+		want[strconv.Itoa(p)+" on "+dev] = true
+	}
 	for _, in := range inbounds {
 		if !in.Enable || in.Port <= 0 {
 			continue

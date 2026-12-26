@@ -32,8 +32,11 @@ func (sp RelaySpec) main() RelayEnd {
 
 var errNoTunnel = errors.New("private tunnel is not ready")
 
-// dial opens a connection to this end. way is the tunnel method it took.
-func (e RelayEnd) dial(ctx context.Context) (conn net.Conn, way string, err error) {
+func (e RelayEnd) dial(ctx context.Context) (net.Conn, string, error) { return e.dialFor(ctx, "") }
+
+// dialFor opens a connection to this end for the client at an address, if
+// there is one. way is the tunnel method it took.
+func (e RelayEnd) dialFor(ctx context.Context, client string) (conn net.Conn, way string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, relayDialTimeout)
 	defer cancel()
 	if e.Pair == 0 {
@@ -47,7 +50,7 @@ func (e RelayEnd) dial(ctx context.Context) (conn net.Conn, way string, err erro
 			}
 			return nil, "", errNoTunnel
 		}
-		conn, err = c.dial(ctx, way, e.Target)
+		conn, err = c.dialFor(ctx, way, e.Target, client)
 		return conn, way, err
 	}
 	// fail closed: no healthy tunnel, no flow; never fall back to a public path

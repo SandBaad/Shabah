@@ -3,6 +3,15 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.21.0
+
+- Clients who come in through an entry server keep their own address. Until now the panel showed the entry server for all of them. The entry tells the exit who each connection belongs to, sealed, so nobody on the way can read it. Addresses, blocking an address, the limit of addresses per client and the last address of a device now work behind a route as they do without one.
+- This needs both servers on this version, and changes nothing about your inbounds or anybody's config. With an older version on one side everything goes on as before.
+- Smart tunnels change over about twice as fast: roughly 3 to 4 seconds after a tunnel is cut. One late answer is followed by three more questions at once, so lost packets on a bad line do not count as a cut.
+- Overview, Connections: only connections that are really open count. Ports that wait for somebody, connections closed a minute ago and talk inside the server are left out.
+- Overview: "Xray memory" showed the panel's memory. Both are there now, each with what it really uses.
+- Clients using XTLS Vision through a route no longer look offline during a long download.
+
 ## 1.20.2
 
 - Fixed: Log In could turn without end although the name and password were right. On a mobile network the browser may go on using a connection that is long dead; the login page now notices after a few seconds, opens a new one and signs you in. If the panel cannot be reached at all, it says so.

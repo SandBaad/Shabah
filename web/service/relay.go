@@ -655,7 +655,7 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 		err error
 	)
 	for _, end = range relayEnds.order(sp, ip) {
-		if out, way, err = end.dial(ctx); err == nil {
+		if out, way, err = end.dialFor(ctx, ip); err == nil {
 			break
 		}
 	}

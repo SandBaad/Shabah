@@ -316,6 +316,12 @@ type Person struct {
 	DeviceLimit int   `json:"deviceLimit"` // devices that may fetch the subscription, 0 = no limit
 	LastOnline  int64 `json:"lastOnline"`  // unix seconds
 	CreatedAt   int64 `json:"createdAt"`
+	// used on configs that were taken away since the last reset; it still counts
+	KeptUp   int64 `json:"keptUp" gorm:"not null;default:0"`
+	KeptDown int64 `json:"keptDown" gorm:"not null;default:0"`
+	// configs that were taken away, by inbound, as they were (JSON): given back,
+	// they are the same again and work in the apps that still have them
+	Taken string `json:"-" gorm:"not null;default:''"`
 	// ad blocking: 1 wants it, -1 does not, 0 has not chosen and gets what
 	// the panel does for everybody
 	Ads int `json:"ads" gorm:"not null;default:0"`

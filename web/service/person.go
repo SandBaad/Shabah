@@ -75,6 +75,7 @@ type PersonInput struct {
 	Count       int    `json:"count"` // more than 1: name-1, name-2, ...
 	Ads         *bool  `json:"ads"`   // the site filters; nil leaves them as they are
 	Adult       *bool  `json:"adult"`
+	Used        *int64 `json:"used"` // correct what was used so far; nil leaves it as it is
 }
 
 var (
@@ -356,6 +357,7 @@ func (s *PersonService) views() ([]PersonView, error) {
 
 func withConfigs(v PersonView, ms []member) PersonView {
 	allOut := len(ms) > 0
+	v.Up, v.Down = v.KeptUp, v.KeptDown
 	for _, m := range ms {
 		on, ok := m.raw["enable"].(bool)
 		c := PersonConfig{InboundId: m.in.Id, Email: str(m.raw, "email"), Enable: on || !ok, Active: true,
@@ -482,6 +484,11 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 	if err == nil {
 		err = s.adopt() // ties the new clients' traffic to the person
 	}
+	if err == nil && in.Used != nil && in.Id > 0 {
+		var r bool
+		r, err = s.setUsed(p.Id, max(*in.Used, 0))
+		restart = restart || r
+	}
 	return restart, p.Id, err
 }
 
@@ -501,8 +508,13 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 		chosen[id] = true
 	}
 	have := map[int]bool{}
+	taken := map[int]map[string]any{}
+	if old.Taken != "" && p.UUID == old.UUID && p.Password == old.Password { // else the old keys are not wanted any more
+		_ = json.Unmarshal([]byte(old.Taken), &taken)
+	}
 	for _, m := range mine {
 		if want != nil && !chosen[m.in.Id] {
+			taken[m.in.Id] = m.raw
 			note(s.inboundService.DelInboundClient(m.in.Id, clientKey(m.in.Protocol, m.raw)))
 			continue
 		}
@@ -543,12 +555,28 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 			errs = append(errs, fmt.Errorf("inbound %d cannot take clients", id))
 			continue
 		}
+		if c := s.sameClient(in, settings[id], p, taken[id]); c != nil {
+			if r, err := s.inboundService.AddInboundClient(clientData(id, c)); err == nil {
+				restart = restart || r
+				delete(taken, id)
+				continue
+			}
+		}
+		delete(taken, id)
 		c, err := s.newClient(in, settings[id], p)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
 		note(s.inboundService.AddInboundClient(clientData(id, c)))
+	}
+	text := ""
+	if len(taken) > 0 {
+		b, _ := json.Marshal(taken)
+		text = string(b)
+	}
+	if text != old.Taken {
+		note(false, database.GetDB().Model(&model.Person{}).Where("id = ?", p.Id).Update("taken", text).Error)
 	}
 	return restart, errors.Join(errs...)
 }
@@ -607,6 +635,37 @@ func (s *PersonService) freeEmail(name string, in *model.Inbound) string {
 		email = name + "-" + truncateRunes(tail, 24) + "-" + strconv.Itoa(n)
 	}
 	return email
+}
+
+// sameClient is a config that was taken away before, with the same keys, so
+// that apps which still have it work again. nil if that is not possible.
+func (s *PersonService) sameClient(in *model.Inbound, settings map[string]any, p *model.Person, was map[string]any) map[string]any {
+	key := clientKey(in.Protocol, was)
+	if key == "" {
+		return nil
+	}
+	c := maps.Clone(was)
+	if s.emailTaken(str(c, "email")) {
+		c["email"] = s.freeEmail(p.Name, in)
+	}
+	for _, other := range rawClients(settings) {
+		if in.Protocol != model.Wireguard && clientKey(in.Protocol, other) == key || str(c, "publicKey") != "" && str(other, "publicKey") == str(c, "publicKey") {
+			return nil
+		}
+		if in.Protocol == model.Wireguard { // its address may belong to somebody else by now
+			a, _ := json.Marshal(other["allowedIPs"])
+			b, _ := json.Marshal(c["allowedIPs"])
+			if string(a) == string(b) {
+				return nil
+			}
+		}
+	}
+	if in.Protocol == model.VLESS && bestFlow(in.StreamSettings) == "" {
+		c["flow"] = "" // the transport was changed meanwhile
+	}
+	c["enable"] = p.Enable
+	setLimits(c, p)
+	return c
 }
 
 func (s *PersonService) newClient(in *model.Inbound, settings map[string]any, p *model.Person) (map[string]any, error) {
@@ -738,14 +797,39 @@ func (s *PersonService) SetEnable(id int, on bool) (bool, error) {
 }
 
 // ResetTraffic starts a person's quota again.
+// setUsed corrects how much a person has used, for instance after the panel
+// was restored from an older copy. The configs keep their own numbers unless
+// the new one is lower.
+func (s *PersonService) setUsed(id int, used int64) (restart bool, err error) {
+	db := database.GetDB()
+	now := func() (n int64, err error) {
+		err = db.Raw(`SELECT kept_up + kept_down + COALESCE((SELECT SUM(up + down) FROM client_traffics WHERE person_id = people.id), 0) FROM people WHERE id = ?`, id).Scan(&n).Error
+		return n, err
+	}
+	have, err := now()
+	if err == nil && used < have {
+		if restart, err = s.resetTraffic(id); err == nil {
+			have, err = now()
+		}
+	}
+	if err != nil || used <= have {
+		return restart, err
+	}
+	return restart, db.Model(&model.Person{}).Where("id = ?", id).Update("kept_down", gorm.Expr("kept_down + ?", used-have)).Error
+}
+
 func (s *PersonService) ResetTraffic(id int) (bool, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
+	return s.resetTraffic(id)
+}
+
+func (s *PersonService) resetTraffic(id int) (bool, error) {
 	_, mine, _, err := s.find(id)
 	if err != nil {
 		return false, err
 	}
-	restart := false
+	restart, err := false, forgetKept(database.GetDB(), "id = ?", id)
 	for _, m := range mine {
 		r, e := s.inboundService.ResetClientTraffic(m.in.Id, str(m.raw, "email"))
 		restart, err = restart || r, errors.Join(err, e)
@@ -779,7 +863,7 @@ func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 	p := *old
 	p.UUID, p.Password = randomUUID(), randomToken(18)
 	was := &replacedKeys{At: time.Now().Unix(), UUID: old.UUID, Password: old.Password, NewUUID: p.UUID, Configs: map[int]map[string][2]any{}}
-	if err := database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password}).Error; err != nil {
+	if err := database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password, "taken": ""}).Error; err != nil {
 		return false, nil, err
 	}
 	restart := false
@@ -911,7 +995,7 @@ func (s *InboundService) syncPeople(tx *gorm.DB) (bool, error) {
 	var full []int
 	err = tx.Raw(`SELECT people.id FROM people JOIN client_traffics ON client_traffics.person_id = people.id
 		WHERE people.shared = 1 AND people.total > 0 GROUP BY people.id
-		HAVING SUM(client_traffics.up + client_traffics.down) >= people.total AND SUM(client_traffics.enable) > 0`).Scan(&full).Error
+		HAVING SUM(client_traffics.up + client_traffics.down) + people.kept_up + people.kept_down >= people.total AND SUM(client_traffics.enable) > 0`).Scan(&full).Error
 	if err != nil || len(full) == 0 {
 		return false, err
 	}

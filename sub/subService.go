@@ -124,6 +124,7 @@ func sharedPerson(subId string) (*model.Person, xray.ClientTraffic) {
 		return nil, used
 	}
 	db.Model(&xray.ClientTraffic{}).Select("COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").Where("person_id = ?", p.Id).Scan(&used)
+	used.Up, used.Down = used.Up+p.KeptUp, used.Down+p.KeptDown
 	return &p, used
 }
 

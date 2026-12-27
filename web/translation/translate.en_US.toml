@@ -1931,3 +1931,6 @@
 "upReady" = "{n} of {m} ready"
 "upToServers" = "Open the Servers page"
 "upRowOk" = "Ready"
+"usedSoFar" = "Used so far, GB"
+"usedHint" = "Change it only to correct a wrong number"
+"keptUsage" = "Earlier configs"

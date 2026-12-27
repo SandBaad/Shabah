@@ -332,6 +332,9 @@ func (s *InboundService) DelInbound(id int) (bool, error) {
 	}
 
 	// Delete client traffics of inbounds
+	if err = keepForPeople(db, "inbound_id = ?", id); err != nil {
+		return false, err
+	}
 	err = db.Where("inbound_id = ?", id).Delete(xray.ClientTraffic{}).Error
 	if err != nil {
 		return false, err
@@ -1227,6 +1230,13 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 	if err != nil {
 		return false, 0, err
 	}
+	var renewed []int
+	for _, traffic := range traffics {
+		renewed = append(renewed, traffic.PersonId)
+	}
+	if err = forgetKept(tx, "shared = ? AND id IN ?", true, renewed); err != nil {
+		return false, 0, err
+	}
 	if p != nil {
 		err1 = s.xrayApi.Init(p.GetAPIAddr())
 		if err1 != nil {
@@ -1379,7 +1389,36 @@ func (s *InboundService) UpdateClientStat(tx *gorm.DB, email string, client *mod
 	return err
 }
 
+// forgetKept starts these people's count again, together with their configs.
+func forgetKept(tx *gorm.DB, where string, args ...any) error {
+	return tx.Model(&model.Person{}).Where("kept_up + kept_down > 0").Where(where, args...).
+		Updates(map[string]any{"kept_up": 0, "kept_down": 0}).Error
+}
+
+// keepForPeople is called before clients' numbers are deleted: what somebody
+// used does not become less because a config is taken away.
+func keepForPeople(tx *gorm.DB, where string, args ...any) error {
+	var gone []xray.ClientTraffic
+	if err := tx.Model(&xray.ClientTraffic{}).Select("person_id, SUM(up) AS up, SUM(down) AS down").
+		Where("person_id > 0").Where(where, args...).Group("person_id").Scan(&gone).Error; err != nil {
+		return err
+	}
+	for _, g := range gone {
+		if g.Up+g.Down == 0 {
+			continue
+		}
+		if err := tx.Model(&model.Person{}).Where("id = ?", g.PersonId).Updates(map[string]any{
+			"kept_up": gorm.Expr("kept_up + ?", g.Up), "kept_down": gorm.Expr("kept_down + ?", g.Down)}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *InboundService) DelClientStat(tx *gorm.DB, email string) error {
+	if err := keepForPeople(tx, "email = ?", email); err != nil {
+		return err
+	}
 	return tx.Where("email = ?", email).Delete(xray.ClientTraffic{}).Error
 }
 
@@ -1449,9 +1488,10 @@ func (s *InboundService) ResetAllClientTraffics(id int) error {
 	result := db.Model(xray.ClientTraffic{}).
 		Where(whereText, id).
 		Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0})
-
-	err := result.Error
-	return err
+	if result.Error == nil && id == -1 {
+		return forgetKept(db, "1 = 1")
+	}
+	return result.Error
 }
 
 func (s *InboundService) ResetAllTraffics() error {
@@ -1530,6 +1570,9 @@ func (s *InboundService) DelDepletedClients(id int) (err error) {
 		}
 	}
 
+	if err = keepForPeople(tx, whereText+" and enable = ?", id, false); err != nil {
+		return err
+	}
 	err = tx.Where(whereText+" and enable = ?", id, false).Delete(xray.ClientTraffic{}).Error
 	if err != nil {
 		return err

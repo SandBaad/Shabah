@@ -26,6 +26,7 @@ const (
 	ChannelDev    = "dev"
 
 	updateCheckEvery = 15 * time.Minute
+	updateLookEvery  = 2 * time.Minute // while somebody has the panel open
 )
 
 // overridden by tests
@@ -72,6 +73,7 @@ type selfUpdate struct {
 	releases []PanelRelease
 	etag     string
 	checked  time.Time
+	looked   time.Time // also when it failed
 	checkErr string
 	phase    string
 	target   string
@@ -107,6 +109,7 @@ func (s *SelfUpdateService) Check(ctx context.Context) error {
 	u := selfUp
 	u.mu.Lock()
 	etag := u.etag
+	u.looked = time.Now()
 	u.mu.Unlock()
 	list, tag, err := fetchReleases(ctx, etag)
 	u.mu.Lock()
@@ -120,6 +123,29 @@ func (s *SelfUpdateService) Check(ctx context.Context) error {
 		u.releases, u.etag = list, tag
 	}
 	return nil
+}
+
+// Look asks again, in the background, when somebody has the panel open and the
+// last answer is not from just now. A new version used to show up only after
+// a quarter of an hour, or after pressing the button.
+func (s *SelfUpdateService) Look() {
+	u := selfUp
+	u.mu.Lock()
+	due := u.phase == "" && !u.looked.IsZero() && time.Since(u.looked) > updateLookEvery
+	if due {
+		u.looked = time.Now()
+	}
+	u.mu.Unlock()
+	if !due || LoadNodeIdentity() != nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := s.Check(ctx); err != nil {
+			logger.Debug("update check: ", err)
+		}
+	}()
 }
 
 // CheckNow is the button; it does not let anyone hammer GitHub.

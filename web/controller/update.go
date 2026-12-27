@@ -17,7 +17,7 @@ type UpdateController struct {
 func NewUpdateController(g *gin.RouterGroup) *UpdateController {
 	a := &UpdateController{}
 	g = g.Group("/update")
-	g.POST("/state", a.state)
+	g.POST("/state", func(c *gin.Context) { a.updates.Look(); a.state(c) })
 	g.POST("/check", func(c *gin.Context) { a.after(c, a.updates.CheckNow()) })
 	g.POST("/channel", func(c *gin.Context) { a.after(c, a.updates.SetChannel(c.PostForm("channel"))) })
 	g.POST("/start", func(c *gin.Context) { a.after(c, a.updates.Start(c.PostForm("version"), c.PostForm("all") == "true")) })

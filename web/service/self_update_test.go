@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,5 +104,31 @@ func TestOnlineChangeIsAnnounced(t *testing.T) {
 	moved := xray.OnlineUserInfo{Email: "a", IPs: map[string]int64{"2.2.2.2": 9}}
 	if !changed([]xray.OnlineUserInfo{a}) || changed([]xray.OnlineUserInfo{later}) || !changed([]xray.OnlineUserInfo{moved}) || !changed(nil) || changed(nil) {
 		t.Fatal("wrong announcements")
+	}
+}
+
+// An open panel looks for a new version by itself, but not at every request.
+func TestLookWhileOpen(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { asked.Add(1); _, _ = w.Write([]byte("[]")) }))
+	defer srv.Close()
+	old := panelReleasesAPI
+	panelReleasesAPI = srv.URL
+	selfUp = &selfUpdate{}
+	defer func() { panelReleasesAPI, selfUp = old, &selfUpdate{} }()
+	s := &SelfUpdateService{}
+	s.Look() // the first look after a start comes by itself
+	selfUp.mu.Lock()
+	selfUp.looked = time.Now().Add(-updateLookEvery - time.Second)
+	selfUp.mu.Unlock()
+	for range 5 {
+		s.Look()
+	}
+	for i := 0; i < 100 && asked.Load() == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := asked.Load(); n != 1 {
+		t.Fatal("asked GitHub ", n, " times")
 	}
 }

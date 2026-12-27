@@ -3,6 +3,12 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.24.1
+
+- Fixed: after an update the page could stay at "The panel is restarting" until it was reloaded by hand. When nothing answers for a while it also says what to do about an SSH tunnel that was cut.
+- A new version shows up within a few minutes when the panel is open. It took up to a quarter of an hour, or a press on "Check now".
+- Xray Configs: "Family Protection" is gone. It only changed Xray's own DNS, which is not asked with the usual settings, so it blocked nothing. "Hide adult content" does that, for each client or for all. DNS servers it has set stay; they are under DNS.
+
 ## 1.24.0
 
 - Clients: speed has a column of its own; click it to sort by it. In Persian the numbers were at the wrong end of the name.

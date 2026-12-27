@@ -17,7 +17,7 @@
             <div class="up-now"><div><span>[[ T.yours ]]</span><b class="sb-ltr">[[ s.current ]]</b></div><svg v-if="s.latest || s.phase" class="sb-ic flip" aria-hidden="true"><use href="#i-to"/></svg><div v-if="s.latest || s.phase"><span>[[ s.latest && s.latest.dev ? T.testVersion : T.newOne ]]</span><b class="sb-ltr">[[ s.phase ? s.target : s.latest.version ]]</b></div><div v-else><span>[[ s.member ? '' : s.checked ? T.upToDate : T.notChecked ]]</span></div></div>
             <p v-if="s.member" class="pe-note">[[ T.member ]]</p>
             <template v-else>
-                <div v-if="s.phase" class="up-sec"><div class="sb-kv"><span>[[ phaseText ]]</span><b v-if="s.phase === 'downloading'" class="sb-ltr">[[ s.progress ]]%</b></div><span class="sb-bar" style="height: 4px"><i :class="{ 'up-run': s.phase !== 'downloading' }" :style="{ width: s.phase === 'downloading' ? s.progress + '%' : '100%', transition: 'width .5s' }"></i></span><p class="pe-note">[[ T.stay ]]</p></div>
+                <div v-if="s.phase" class="up-sec"><div class="sb-kv"><span>[[ phaseText ]]</span><b v-if="s.phase === 'downloading'" class="sb-ltr">[[ s.progress ]]%</b></div><span class="sb-bar" style="height: 4px"><i :class="{ 'up-run': s.phase !== 'downloading' }" :style="{ width: s.phase === 'downloading' ? s.progress + '%' : '100%', transition: 'width .5s' }"></i></span><p class="pe-note">[[ lost ? T.lost : T.stay ]]</p></div>
                 <div v-else-if="s.error" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>[[ T.failed ]]<template v-if="!s.error.includes('did not report back')"><br><span dir="auto" class="sb-mute" style="overflow-wrap: anywhere">[[ s.error ]]</span></template></span></div>
                 <template v-if="s.latest && !s.phase">
                     <div v-if="s.latest.notes" class="up-sec"><h2 class="sb-h2">[[ T.whatsNew ]]</h2><div class="up-notes" dir="auto">[[ s.latest.notes ]]</div></div>
@@ -48,10 +48,10 @@
         delimiters: ['[[', ']]'],
         template: `{{template "component/updateBarTemplate"}}`,
         data: () => ({
-            s: null, open: false, asking: false, busy: false, restarting: false, hidden: '',
+            s: null, open: false, asking: false, busy: false, restarting: false, lost: false, hidden: '',
             T: {
                 title: '{{ i18n "sb.upTitle" }}', newVersion: '{{ i18n "sb.upNew" }}', newDev: '{{ i18n "sb.upNewDev" }}', updating: '{{ i18n "sb.upUpdating" }}', failed: '{{ i18n "sb.upFailed" }}', details: '{{ i18n "sb.upDetails" }}', see: '{{ i18n "sb.upSee" }}', later: '{{ i18n "sb.upLater" }}', yours: '{{ i18n "sb.upYours" }}', newOne: '{{ i18n "sb.upNewOne" }}', testVersion: '{{ i18n "sb.upTest" }}',
-                upToDate: '{{ i18n "sb.stOk" }}', notChecked: '{{ i18n "sb.upNotChecked" }}', member: '{{ i18n "sb.memberVersions" }}', stay: '{{ i18n "sb.upStay" }}', whatsNew: '{{ i18n "sb.upWhatsNew" }}', othersOld: '{{ i18n "sb.upOthersOld" }}', othersAsk: '{{ i18n "sb.upOthersAsk" }}', othersYes: '{{ i18n "sb.upOthersYes" }}', othersNo: '{{ i18n "sb.upOthersNo" }}', byHand: '{{ i18n "sb.upByHand" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', whom: '{{ i18n "sb.upWhom" }}', everyone: '{{ i18n "sb.upEveryone" }}', everyoneHint: '{{ i18n "sb.upEveryoneHint" }}', onlyThis: '{{ i18n "sb.upOnlyThis" }}', onlyThisHint: '{{ i18n "sb.upOnlyThisHint" }}',
+                upToDate: '{{ i18n "sb.stOk" }}', notChecked: '{{ i18n "sb.upNotChecked" }}', member: '{{ i18n "sb.memberVersions" }}', stay: '{{ i18n "sb.upStay" }}', lost: '{{ i18n "sb.upLost" }}', whatsNew: '{{ i18n "sb.upWhatsNew" }}', othersOld: '{{ i18n "sb.upOthersOld" }}', othersAsk: '{{ i18n "sb.upOthersAsk" }}', othersYes: '{{ i18n "sb.upOthersYes" }}', othersNo: '{{ i18n "sb.upOthersNo" }}', byHand: '{{ i18n "sb.upByHand" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', whom: '{{ i18n "sb.upWhom" }}', everyone: '{{ i18n "sb.upEveryone" }}', everyoneHint: '{{ i18n "sb.upEveryoneHint" }}', onlyThis: '{{ i18n "sb.upOnlyThis" }}', onlyThisHint: '{{ i18n "sb.upOnlyThisHint" }}',
                 install: '{{ i18n "sb.upInstall" }}', safe: '{{ i18n "sb.upSafe" }}', onGithub: '{{ i18n "sb.upOnGithub" }}', channel: '{{ i18n "sb.upChannel" }}', stableHint: '{{ i18n "sb.upStableHint" }}', devHint: '{{ i18n "sb.upDevHint" }}', leftDev: '{{ i18n "sb.upLeftDev" }}', checkFailed: '{{ i18n "sb.upCheckFailed" }}', checkedAt: '{{ i18n "sb.upCheckedAt" }}', checkNow: '{{ i18n "sb.upCheckNow" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.upInstalling" }}', restarting: '{{ i18n "sb.upRestarting" }}',
             },
         }),
@@ -77,13 +77,30 @@
             async setChannel(channel) { if (channel !== this.s.channel && await this.ask('channel', { channel })) this.check(); },
             async start(all) { const ok = await this.ask('start', { version: this.s.latest.version, all }); this.asking = false; if (ok) this.follow(); },
             others(yes) { return this.ask('others', { yes }); },
+            // a pause that ends early when somebody comes back to this tab, or the network does
+            moment(ms) {
+                return new Promise(done => {
+                    const all = ['focus', 'online', 'visibilitychange'], end = () => { clearTimeout(t); all.forEach(e => window.removeEventListener(e, end, true)); done(); }, t = setTimeout(end, ms);
+                    all.forEach(e => window.addEventListener(e, end, true));
+                });
+            },
+            async pageAnswers() {
+                const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
+                try { return (await fetch(location.pathname + '?back=' + Date.now(), { cache: 'no-store', signal: stop.signal })).ok; } catch (e) { return false; } finally { clearTimeout(t); }
+            },
             // until this panel is back with the new version, or says why not
             async follow() {
                 const target = this.s.target;
-                for (let i = 0; i < 1500; i++) {
-                    await PromiseUtil.sleep(1500);
-                    const ok = await this.load();
+                let heard = Date.now();
+                for (const end = heard + 3600000; Date.now() < end;) {
+                    await this.moment(1500);
+                    // an answer that never comes must not end this
+                    const ok = await Promise.race([this.load(), PromiseUtil.sleep(9000).then(() => false)]);
+                    if (ok) heard = Date.now();
                     if (!ok && this.s.phase === 'installing') this.restarting = true;
+                    this.lost = Date.now() - heard > 25000;
+                    // the page itself is there again although the question fails: do what the reload button does
+                    if (Date.now() - heard > 12000 && await this.pageAnswers()) { location.reload(); return; }
                     if (ok && this.s.current === target) { location.reload(); return; }
                     if (ok && !this.s.phase) {
                         this.restarting = false;
@@ -105,7 +122,8 @@
             });
             setInterval(() => { if (!document.hidden && !(this.s && this.s.phase)) this.load(); }, 60000);
             await this.load();
-            if (this.s && this.s.phase) this.follow();
+            if (this.s && this.s.phase) return this.follow();
+            setTimeout(() => this.load(), 6000); // opening the panel makes it look for a new version
         },
     });
 </script>

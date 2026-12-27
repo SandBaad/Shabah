@@ -129,10 +129,6 @@
                                             v-model="dnslog"></setting-list-item>
                                     </a-list>
                                 </a-collapse-panel>
-                                <a-collapse-panel header='{{ i18n "pages.xray.blockConfigs"}}'>
-                                    <p class="sb-gd">{{ i18n "pages.xray.blockConfigsDesc" }}</p>
-                                    <setting-list-item type="switch" title='{{ i18n "pages.xray.Family"}}' desc='{{ i18n "pages.xray.FamilyDesc"}}' v-model="familyProtectSettings"></setting-list-item>
-                                </a-collapse-panel>
                                 <a-collapse-panel header='{{ i18n "pages.xray.metrics.title"}}'>
                                     <p class="sb-gd">{{ i18n "pages.xray.metrics.desc" }}</p>
                                     <setting-list-item type="switch" title='{{ i18n "enable"}}' desc='{{ i18n "pages.xray.metrics.enableDesc"}}' v-model="metricsEnable"></setting-list-item>
@@ -495,32 +491,7 @@
                     { label: 'OpenAI', value: 'geosite:openai' },
                     { label: 'Spotify', value: 'geosite:spotify' },
                     { label: 'Netflix', value: 'geosite:netflix' },
-                ],
-                familyProtectDNS: {
-                    "servers": [
-                        "1.1.1.3",  // https://developers.cloudflare.com/1.1.1.1/setup/
-                        "1.0.0.3",
-                        "2606:4700:4700::1113",
-                        "2606:4700:4700::1003"
-                    ],
-                    "queryStrategy": "UseIP"
-                },
-            },
-            defaultObservatory: {
-                subjectSelector: [],
-                probeURL: "http://www.google.com/generate_204",
-                probeInterval: "10m",
-                enableConcurrency: true
-            },
-            defaultBurstObservatory: {
-                subjectSelector: [],
-                pingConfig: {
-                    destination: "http://www.google.com/generate_204",
-                    interval: "30m",
-                    connectivity: "http://connectivitycheck.platform.hicloud.com/generate_204",
-                    timeout: "10s",
-                    sampling: 2
-                }
+                ]
             }
         },
         methods: {
@@ -1117,28 +1088,6 @@
                     else delete newTemplateSettings.routing.script;
                     this.templateSettings = newTemplateSettings;
                 }
-            },
-            familyProtectSettings: {
-                get: function () {
-                    if (!this.templateSettings || !this.templateSettings.dns || !this.templateSettings.dns.servers) return false;
-                    return doAllItemsExist(this.settingsData.familyProtectDNS.servers, this.templateSettings.dns.servers);
-                },
-                set: function (newValue) {
-                    newTemplateSettings = this.templateSettings;
-                    if (newValue) {
-                        // The rest of the DNS settings stays. Servers for given domains
-                        // stay too; plain ones go, as they would answer around the filter.
-                        const family = this.settingsData.familyProtectDNS;
-                        const dns = newTemplateSettings.dns ? { ...newTemplateSettings.dns } : { queryStrategy: family.queryStrategy };
-                        const forDomains = (dns.servers || []).filter(server =>
-                            typeof server === 'object' && Array.isArray(server.domains) && server.domains.length > 0);
-                        dns.servers = [...family.servers, ...forDomains];
-                        newTemplateSettings.dns = dns;
-                    } else {
-                        newTemplateSettings.dns.servers = newTemplateSettings.dns?.servers?.filter(data => !this.settingsData.familyProtectDNS.servers.includes(data))
-                    }
-                    this.templateSettings = newTemplateSettings;
-                },
             },
             WarpExist: {
                 get: function() {

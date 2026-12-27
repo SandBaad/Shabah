@@ -153,8 +153,8 @@ func digest(parts ...string) string {
 
 var (
 	uaApp     = regexp.MustCompile(`^([A-Za-z][\w .+-]{0,30}?)/v?([\w.+-]{1,20})`)
-	uaAndroid = regexp.MustCompile(`Android[ /]?([\d.]*)`)
-	uaIOS     = regexp.MustCompile(`(?:iPhone OS|CPU OS|iOS)[ /]?([\d_.]*)`)
+	uaAndroid = regexp.MustCompile(`(?i)\bandroid[ /]?([\d.]*)`)
+	uaIOS     = regexp.MustCompile(`(?i)(?:iphone os|cpu os|\bios)[ /]?([\d_.]*)`)
 	uaBrowser = regexp.MustCompile(`(Edg|OPR|SamsungBrowser|Firefox|FxiOS|CriOS|Chrome|Version)/(\d+)`)
 )
 
@@ -167,7 +167,7 @@ func parseUserAgent(ua string) (app, os, osVersion string) {
 		return "PassWall", "OpenWrt", ""
 	}
 	switch {
-	case strings.Contains(ua, "Android"):
+	case uaAndroid.MatchString(ua): // Hiddify writes it small
 		os = "Android"
 		if m := uaAndroid.FindStringSubmatch(ua); m != nil {
 			osVersion = m[1]

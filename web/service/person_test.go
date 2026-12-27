@@ -288,7 +288,10 @@ func TestDevices(t *testing.T) {
 
 func TestUserAgents(t *testing.T) {
 	for ua, want := range map[string][3]string{
-		"v2rayNG/1.10.5":    {"v2rayNG 1.10.5", "Android", ""},
+		"v2rayNG/1.10.5": {"v2rayNG 1.10.5", "Android", ""},
+		"HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box": {"HiddifyNext 5.9.15", "Android", ""},
+		"HiddifyNext/5.9.15 (ios) like ClashMeta v2ray sing-box":     {"HiddifyNext 5.9.15", "iOS", ""},
+		"HiddifyNext/5.9.15 (macos) like ClashMeta v2ray sing-box":   {"HiddifyNext 5.9.15", "macOS", ""},
 		"v2rayN/9.99":       {"PassWall", "OpenWrt", ""}, // what PassWall on a router says
 		"v2rayN/7.15.2":     {"v2rayN 7.15.2", "Windows", ""},
 		"passwall2/26.12.1": {"PassWall2 26.12.1", "OpenWrt", ""},

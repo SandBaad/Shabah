@@ -1,24 +1,148 @@
 #!/bin/bash
 
-red='\033[0;31m'
-green='\033[0;32m'
-yellow='\033[0;33m'
-plain='\033[0m'
+# ---------- how it looks (the same lines are in install.sh and x-ui.sh) ----------
+UI_TTY=0; [[ -t 1 && "${TERM:-dumb}" != "dumb" ]] && UI_TTY=1
+if [[ $UI_TTY == 1 && -z "${NO_COLOR}" ]]; then
+    red=$'\033[31m'; green=$'\033[32m'; yellow=$'\033[33m'; bold=$'\033[1m'; dim=$'\033[2m'; plain=$'\033[0m'
+else
+    red=''; green=''; yellow=''; bold=''; dim=''; plain=''
+fi
+# the text console of a server has blocks, but no ticks or thin lines
+if [[ $UI_TTY == 1 && "$TERM" != "linux" ]]; then
+    ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'
+    ui_spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+else
+    ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'
+    ui_spin=('|' '/' '-' '\')
+fi
+UI_LOG="${UI_LOG:-/dev/null}"
 
-#Add some basic function here
-function LOGD() {
-    echo -e "${yellow}[DEG] $* ${plain}"
+ui_cols() {
+    local c
+    c=$(stty size 2>/dev/null </dev/tty | awk '{print $2}')
+    [[ "$c" =~ ^[0-9]+$ && $c -gt 0 ]] || c=80
+    echo "$c"
+}
+ui_cursor() { [[ $UI_TTY == 1 ]] && printf '\033[?25%s' "$1"; }
+ui_good() { printf '  %s%s%s %s\n' "$green" "$ui_ok" "$plain" "$*"; }
+ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
+ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
+ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
+
+# the ghost, with up to nine lines beside it
+ui_logo() {
+    local ghost=(
+        '    ▄▄████▄▄    '
+        '  ▄██▀▀  ▀▀██▄  '
+        ' ██▀        ▀██ '
+        ' ██          ██ '
+        ' ██          ██ '
+        ' ██          ██ '
+        ' ██  ▄▄   ▄▄ ▀▀ '
+        ' ██▄█▀▀█▄█▀▀█▄  '
+        ' ██▀    ▀    ▀  '
+    )
+    local side=('')
+    if [[ $(ui_cols) -ge 74 ]]; then
+        side+=(
+            '▄█████▄  ██   ██    ▄█▄    ██████▄    ▄█▄    ██   ██'
+            '██▄▄▄▄   ██▄▄▄██   ▄█▀█▄   ██▄▄▄█▀   ▄█▀█▄   ██▄▄▄██'
+            ' ▀▀▀▀██  ██▀▀▀██  ▄█▀ ▀█▄  ██▀▀▀█▄  ▄█▀ ▀█▄  ██▀▀▀██'
+            '▀█████▀  ██   ██  ██   ██  ██████▀  ██   ██  ██   ██'
+            ''
+        )
+    else
+        side+=('' 'S H Λ B Λ H' '')
+    fi
+    local i n=${#side[@]}
+    for ((i = 1; i < n; i++)); do side[i]="${bold}${side[i]}${plain}"; done
+    # a phone held upright has no room beside the ghost
+    local under=()
+    if [[ $(ui_cols) -ge 54 ]]; then side+=("$@"); else under=("$@"); fi
+    echo
+    ui_cursor l
+    for i in "${!ghost[@]}"; do
+        printf ' %s%s%s   %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
+        [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
+    done
+    ui_cursor h
+    echo
+    for i in "${under[@]}"; do printf '  %s\n' "$i"; done
+    [[ ${#under[@]} -gt 0 ]] && echo
+    return 0
 }
 
-function LOGE() {
-    echo -e "${red}[ERR] $* ${plain}"
+# ui_run "what is done" command...: a turning wheel, then a tick or a cross.
+# What the command prints goes to $UI_LOG.
+ui_run() {
+    local text="$1" pid code i=0; shift
+    if [[ $UI_TTY == 0 ]]; then
+        "$@" >>"$UI_LOG" 2>&1 </dev/null; code=$?
+    else
+        "$@" >>"$UI_LOG" 2>&1 </dev/null &
+        pid=$!
+        ui_cursor l
+        trap 'kill '"$pid"' 2>/dev/null; ui_cursor h; echo; exit 130' INT TERM
+        while kill -0 "$pid" 2>/dev/null; do
+            printf '\r  %s %s' "${ui_spin[i++ % ${#ui_spin[@]}]}" "$text"
+            sleep 0.1
+        done
+        wait "$pid"; code=$?
+        trap - INT TERM
+        printf '\r\033[K'
+        ui_cursor h
+    fi
+    if [[ $code == 0 ]]; then ui_good "$text"; else ui_bad "$text"; fi
+    return $code
 }
 
-function LOGI() {
-    echo -e "${green}[INF] $* ${plain}"
+# ui_bar percent "right side"
+ui_bar() {
+    local w=30 i full='' rest=''
+    [[ $(ui_cols) -lt 60 ]] && w=18
+    local n=$(($1 * w / 100))
+    for ((i = 0; i < w; i++)); do if ((i < n)); then full+="$ui_line"; else rest+="$ui_line"; fi; done
+    printf '\r\033[K    %s%s%s%s%s %3d%%  %s%s%s' "$bold" "$full" "$plain$dim" "$rest" "$plain" "$1" "$dim" "$2" "$plain"
 }
+
+# ui_fetch "what" url file
+ui_fetch() {
+    local text="$1" url="$2" out="$3" size=0 have pid code i=0
+    if [[ $UI_TTY == 0 ]]; then
+        curl -fsSL --retry 3 -o "$out" "$url"; code=$?
+    else
+        curl -fsSL --retry 3 -D "$out.head" -o "$out" "$url" 2>>"$UI_LOG" &
+        pid=$!
+        ui_cursor l
+        trap 'kill '"$pid"' 2>/dev/null; ui_cursor h; echo; exit 130' INT TERM
+        printf '  %s %s\n' "$ui_ask" "$text"
+        while kill -0 "$pid" 2>/dev/null; do
+            [[ $size -gt 0 || ! -f "$out.head" ]] || size=$(tr -d '\r' 2>/dev/null <"$out.head" | awk 'tolower($1) == "content-length:" && $2 > 0 {n = $2} END {print n + 0}')
+            have=$(stat -c %s "$out" 2>/dev/null || echo 0)
+            if [[ $size -gt 0 ]]; then
+                ui_bar $((have >= size ? 100 : have * 100 / size)) "$((have / 1048576)) of $((size / 1048576)) MB"
+            else
+                printf '\r    %s %s MB' "${ui_spin[i++ % ${#ui_spin[@]}]}" "$((have / 1048576))"
+            fi
+            sleep 0.15
+        done
+        wait "$pid"; code=$?
+        rm -f "$out.head"
+        trap - INT TERM
+        printf '\r\033[K\033[1A\r\033[K'
+        ui_cursor h
+    fi
+    if [[ $code == 0 ]]; then ui_good "$text"; else ui_bad "$text"; fi
+    return $code
+}
+# ---------- end of how it looks ----------
+
+function LOGD() { ui_note "$*"; }
+function LOGE() { ui_bad "$*"; }
+function LOGI() { ui_good "$*"; }
+
 # check root
-[[ $EUID -ne 0 ]] && LOGE "ERROR: You must be root to run this script! \n" && exit 1
+[[ $EUID -ne 0 ]] && LOGE "Run this as root: sudo shabah" && exit 1
 
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
@@ -32,26 +156,20 @@ else
     exit 1
 fi
 
-echo "The OS release is: $release"
-
 confirm() {
-    if [[ $# > 1 ]]; then
-        echo && read -p "$1 [Default $2]: " temp
-        if [[ x"${temp}" == x"" ]]; then
-            temp=$2
-        fi
+    local temp preset="${2// /}"
+    if [[ $# -gt 1 ]]; then
+        echo
+        read -rp "  ${ui_ask} $1 ${dim}[$([[ "$preset" == [yY] ]] && echo Y/n || echo y/N)]${plain} " temp
+        [[ -z "$temp" ]] && temp="$preset"
     else
-        read -p "$1 [y/n]: " temp
+        read -rp "  ${ui_ask} $1 ${dim}[y/n]${plain} " temp
     fi
-    if [[ x"${temp}" == x"y" || x"${temp}" == x"Y" ]]; then
-        return 0
-    else
-        return 1
-    fi
+    [[ "$temp" == [yY] ]]
 }
 
 confirm_restart() {
-    confirm "Restart the panel, Attention: Restarting the panel will also restart xray" "y"
+    confirm "Restart the panel now? Clients reconnect within seconds." "y"
     if [[ $? == 0 ]]; then
         restart
     else
@@ -60,7 +178,8 @@ confirm_restart() {
 }
 
 before_show_menu() {
-    echo && echo -n -e "${yellow}Press enter to return to the main menu: ${plain}" && read temp
+    echo
+    read -rp "  ${dim}Enter: back to the menu${plain} "
     show_menu
 }
 
@@ -76,7 +195,9 @@ install() {
 }
 
 update() {
-    confirm "This function will forcefully reinstall the latest version, and the data will not be lost. Do you want to continue?" "n"
+    local now=$(panel_version)
+    ui_note "Shabah ${now:-?} is installed. Everything you have set up stays."
+    confirm "Install the newest version now?" "y"
     if [[ $? != 0 ]]; then
         LOGE "Cancelled"
         if [[ $# == 0 ]]; then
@@ -86,10 +207,9 @@ update() {
     fi
     # a panel on a test version stays with the test versions, never goes back
     local channel=""
-    [[ "$(/usr/local/x-ui/shabah -v 2>/dev/null || /usr/local/shabah/shabah -v 2>/dev/null)" == *-dev.* ]] && channel="dev"
+    [[ "$now" == *-dev.* ]] && channel="dev"
     bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh) $channel
     if [[ $? == 0 ]]; then
-        LOGI "Update is complete, Panel has automatically restarted "
         exit 0
     fi
 }
@@ -137,11 +257,9 @@ uninstall() {
         rm -f /usr/bin/x-ui
     fi
     rm -f /usr/bin/shabah
-    echo -e "\nUninstalled Successfully."
-    echo ""
-    echo -e "If you need to install this panel again, you can use below command:"
-    echo -e "${green}bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh)${plain}"
-    echo ""
+    echo
+    ui_good "Shabah is removed from this server"
+    printf '\n  %sTo install it again:%s\n  bash <(curl -Ls https://raw.githubusercontent.com/SandBaad/Shabah/main/install.sh)\n\n' "$dim" "$plain"
     # Trap the SIGTERM signal
     trap delete_script SIGTERM
     delete_script
@@ -156,15 +274,15 @@ reset_user() {
         return 0
     fi
 
-    read -rp "Please set the login username [default is a random username]: " config_account
+    read -rp "  ${ui_ask} New username ${dim}[Enter: a random one]${plain} " config_account
     [[ -z $config_account ]] && config_account=$(gen_random_string 10)
-    read -rp "Please set the login password [default is a random password]: " config_password
+    read -rp "  ${ui_ask} New password ${dim}[Enter: a random one]${plain} " config_password
     [[ -z $config_password ]] && config_password=$(gen_random_string 18)
-    /usr/local/shabah/shabah setting -username "${config_account}" -password "${config_password}"
-    
-    echo -e "Panel login username has been reset to: ${green} ${config_account} ${plain}"
-    echo -e "Panel login password has been reset to: ${green} ${config_password} ${plain}"
-    echo -e "${green} Please use the new login username and password to access the Shabah panel. Also remember them! ${plain}"
+    /usr/local/shabah/shabah setting -username "${config_account}" -password "${config_password}" >/dev/null 2>&1 || { ui_bad "The login could not be changed"; return 1; }
+    echo
+    ui_fact "Username" "$config_account"
+    ui_fact "Password" "$config_password"
+    printf '\n  %sKeep it safe, it is not shown again on its own.%s\n' "$dim" "$plain"
     confirm "Also turn off two-step verification (use this if you lost your authenticator app)?" "n"
     if [[ $? == 0 ]]; then
         /usr/local/shabah/shabah setting -resetTwoFactor
@@ -175,26 +293,20 @@ reset_user() {
 
 gen_random_string() {
     local length="$1"
-    local random_string=$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | fold -w "$length" | head -n 1)
+    local random_string=$(LC_ALL=C head -c 8192 /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c "$length")
     echo "$random_string"
 }
 
 reset_webbasepath() {
-    echo -e "${yellow}Resetting Web Base Path${plain}"
-
-    read -rp "Are you sure you want to reset the web base path? (y/n): " confirm
-    if [[ $confirm != "y" && $confirm != "Y" ]]; then
-        echo -e "${yellow}Operation canceled.${plain}"
-        return
-    fi
+    confirm "Give the panel a new secret path? The old address stops working." "n" || return 0
 
     config_webBasePath=$(gen_random_string 10)
 
     # Apply the new web base path setting
     /usr/local/shabah/shabah setting -webBasePath "${config_webBasePath}" >/dev/null 2>&1
 
-    echo -e "Web base path has been reset to: ${green}${config_webBasePath}${plain}"
-    echo -e "${green}Please use the new web base path to access the panel.${plain}"
+    echo
+    ui_fact "Path" "/${config_webBasePath}/"
     restart
 }
 
@@ -207,40 +319,48 @@ reset_config() {
         return 0
     fi
     /usr/local/shabah/shabah setting -reset
-    echo -e "All panel settings have been reset to default. Please restart the panel now, and use the default ${green}54321${plain} Port to Access the web Panel"
+    ui_good "All panel settings are back to the defaults. The port is 54321."
     confirm_restart
 }
 
 check_config() {
-    info=$(/usr/local/shabah/shabah setting -show true)
+    info=$(/usr/local/shabah/shabah setting -show true 2>/dev/null)
     if [[ $? != 0 ]]; then
         LOGE "Get current settings error, please check logs"
         show_menu
     fi
-    LOGI "${info}"
+    echo
+    printf '%s\n' "$info" | while IFS= read -r l; do
+        case "$l" in
+        username:*) ui_fact "Username" "${l#*: }" ;;
+        password:*) ui_fact "Password" "${l#*: }" ;;
+        port:*) ui_fact "Port" "${l#*: }" ;;
+        listen:*) ui_fact "Reachable" "${l#*: }" ;;
+        webBasePath:*) ui_fact "Path" "${l#*: }" ;;
+        esac
+    done
 }
 
 get_uri() {
-    info=$(/usr/local/shabah/shabah uri)
+    info=$(/usr/local/shabah/shabah uri 2>/dev/null)
     if [[ $? != 0 ]]; then
         LOGE "Get current uri error"
         show_menu
     fi
-    LOGI "You may access the Panel with following URL(s):"
-    echo -e "${yellow}${info}${plain}"
+    printf '\n  %sYour panel%s\n\n' "$bold" "$plain"
+    printf '%s\n' "$info" | while IFS= read -r l; do [[ -n "$l" ]] && printf '  %s%s%s %s\n' "$dim" "$ui_edge" "$plain" "$l"; done
     if [[ $# == 0 ]]; then
         before_show_menu
     fi
 }
 
 set_port() {
-    echo && echo -n -e "Enter port number[1-65535]: " && read port
+    echo; read -rp "  ${ui_ask} New port ${dim}[1-65535]${plain} " port
     if [[ -z "${port}" ]]; then
         LOGD "Cancelled"
         before_show_menu
     else
-        /usr/local/shabah/shabah setting -port ${port}
-        echo -e "The port is set, Please restart the panel now, and use the new port ${green}${port}${plain} to access web panel"
+        /usr/local/shabah/shabah setting -port "${port}" >/dev/null 2>&1 && ui_good "The panel moves to port ${port} with the next restart"
         confirm_restart
     fi
 }
@@ -248,17 +368,9 @@ set_port() {
 start() {
     check_status
     if [[ $? == 0 ]]; then
-        echo ""
-        LOGI "Panel is running, No need to start again, If you need to restart, please select restart"
+        LOGI "The panel is running already"
     else
-        systemctl start shabah
-        sleep 2
-        check_status
-        if [[ $? == 0 ]]; then
-            LOGI "Shabah Started Successfully"
-        else
-            LOGE "panel Failed to start, Probably because it takes longer than two seconds to start, Please check the log information later"
-        fi
+        ui_run "Starting Shabah" do_start || LOGD "See what happened: shabah log"
     fi
 
     if [[ $# == 0 ]]; then
@@ -269,17 +381,9 @@ start() {
 stop() {
     check_status
     if [[ $? == 1 ]]; then
-        echo ""
-        LOGI "Panel stopped, No need to stop again!"
+        LOGI "The panel is stopped already"
     else
-        systemctl stop shabah
-        sleep 2
-        check_status
-        if [[ $? == 1 ]]; then
-            LOGI "Shabah and xray stopped successfully"
-        else
-            LOGE "Panel stop failed, Probably because the stop time exceeds two seconds, Please check the log information later"
-        fi
+        ui_run "Stopping Shabah and Xray" do_stop
     fi
 
     if [[ $# == 0 ]]; then
@@ -288,23 +392,14 @@ stop() {
 }
 
 restart() {
-    systemctl restart shabah
-    sleep 2
-    check_status
-    if [[ $? == 0 ]]; then
-        LOGI "Shabah and xray Restarted successfully"
-    else
-        LOGE "Panel restart failed, Probably because it takes longer than two seconds to start, Please check the log information later"
-    fi
+    ui_run "Restarting Shabah and Xray" do_restart || LOGD "See what happened: shabah log"
     if [[ $# == 0 ]]; then
         before_show_menu
     fi
 }
 
 restart_xray() {
-    systemctl reload shabah
-    LOGI "xray-core Restart signal sent successfully, Please check the log information to confirm whether xray restarted successfully"
-    sleep 2
+    ui_run "Restarting Xray" bash -c 'systemctl reload shabah && sleep 2'
     show_xray_status
     if [[ $# == 0 ]]; then
         before_show_menu
@@ -345,10 +440,10 @@ disable() {
 }
 
 show_log() {
-    echo -e "${green}\t1.${plain} Debug Log"
-    echo -e "${green}\t2.${plain} Clear All logs"
-    echo -e "${green}\t0.${plain} Back to Main Menu"
-    read -p "Choose an option: " choice
+    menu_cell "1|Debug Log" 1; echo
+    menu_cell "2|Clear All logs" 1; echo
+    menu_cell "0|Back to Main Menu" 1; echo
+    read -rp "  ${ui_ask} Your choice: " choice
 
     case "$choice" in
     0)
@@ -384,6 +479,22 @@ update_shell() {
     fi
 }
 
+panel_version() { timeout 5 /usr/local/shabah/shabah -v 2>/dev/null | tail -1 | tr -d '[:space:]'; }
+
+# until the panel is in the state that was asked for (0 running, 1 stopped)
+wait_for() {
+    local want=$1 i
+    for ((i = 0; i < 30; i++)); do
+        check_status
+        [[ $? == "$want" ]] && return 0
+        sleep 0.5
+    done
+    return 1
+}
+do_start() { systemctl start shabah; wait_for 0; }
+do_stop() { systemctl stop shabah; wait_for 1; }
+do_restart() { systemctl restart shabah; sleep 1; wait_for 0; }
+
 # 0: running, 1: not running, 2: not installed
 check_status() {
     if [[ ! -f /etc/systemd/system/shabah.service ]]; then
@@ -398,7 +509,7 @@ check_status() {
 }
 
 check_enabled() {
-    temp=$(systemctl is-enabled shabah)
+    temp=$(systemctl is-enabled shabah 2>/dev/null)
     if [[ x"${temp}" == x"enabled" ]]; then
         return 0
     else
@@ -435,30 +546,12 @@ check_install() {
 }
 
 show_status() {
-    check_status
-    case $? in
-    0)
-        echo -e "Panel state: ${green}Running${plain}"
-        show_enable_status
-        ;;
-    1)
-        echo -e "Panel state: ${yellow}Not Running${plain}"
-        show_enable_status
-        ;;
-    2)
-        echo -e "Panel state: ${red}Not Installed${plain}"
-        ;;
-    esac
-    show_xray_status
+    status_line
+    echo
 }
 
 show_enable_status() {
-    check_enabled
-    if [[ $? == 0 ]]; then
-        echo -e "Start automatically: ${green}Yes${plain}"
-    else
-        echo -e "Start automatically: ${red}No${plain}"
-    fi
+    if check_enabled; then LOGI "Starts with the server"; else LOGD "Does not start with the server"; fi
 }
 
 check_xray_status() {
@@ -471,12 +564,28 @@ check_xray_status() {
 }
 
 show_xray_status() {
-    check_xray_status
-    if [[ $? == 0 ]]; then
-        echo -e "xray state: ${green}Running${plain}"
-    else
-        echo -e "xray state: ${red}Not Running${plain}"
+    if check_xray_status; then LOGI "Xray is running"; else LOGE "Xray is not running"; fi
+}
+
+# "● Panel  ● Xray  ● Starts with the server", each in the color of its state
+lamp() { printf '%s%s%s %s  ' "$1" "$ui_dot" "$plain" "$2"; }
+status_line() {
+    check_status
+    local st=$?
+    if [[ $st == 2 ]]; then
+        lamp "$red" "Not installed"
+        return
     fi
+    if [[ $st == 0 ]]; then lamp "$green" "Panel"; else lamp "$red" "Panel stopped"; fi
+    if check_xray_status; then lamp "$green" "Xray"; else lamp "$red" "Xray stopped"; fi
+    if check_enabled; then lamp "$green" "Autostart"; else lamp "$yellow" "No autostart"; fi
+}
+version_line() {
+    local v x
+    v=$(panel_version)
+    x=$(for f in /usr/local/shabah/bin/xray-linux-*; do [[ -x "$f" ]] && timeout 5 "$f" version 2>/dev/null | awk 'NR == 1 {print $2}' && break; done)
+    [[ -n "$v" ]] && printf 'Shabah %s' "$v"
+    [[ -n "$x" ]] && printf ' %s Xray %s' "$ui_sep" "$x"
 }
 
 install_acme() {
@@ -501,14 +610,14 @@ install_acme() {
 }
 
 ssl_cert_issue_main() {
-    echo -e "${green}\t1.${plain} Get SSL"
-    echo -e "${green}\t2.${plain} Revoke"
-    echo -e "${green}\t3.${plain} Force Renew"
-    echo -e "${green}\t4.${plain} Show Existing Domains"
-    echo -e "${green}\t5.${plain} Set Cert paths for the panel"
-    echo -e "${green}\t0.${plain} Back to Main Menu"
+    menu_cell "1|Get SSL" 1; echo
+    menu_cell "2|Revoke" 1; echo
+    menu_cell "3|Force Renew" 1; echo
+    menu_cell "4|Show Existing Domains" 1; echo
+    menu_cell "5|Set Cert paths for the panel" 1; echo
+    menu_cell "0|Back to Main Menu" 1; echo
 
-    read -p "Choose an option: " choice
+    read -rp "  ${ui_ask} Your choice: " choice
     case "$choice" in
     0)
         show_menu
@@ -523,7 +632,7 @@ ssl_cert_issue_main() {
         else
             echo "Existing domains:"
             echo "$domains"
-            read -p "Please enter a domain from the list to revoke the certificate: " domain
+            read -rp "  ${ui_ask} Please enter a domain from the list to revoke the certificate: " domain
             if echo "$domains" | grep -qw "$domain"; then
                 ~/.acme.sh/acme.sh --revoke -d ${domain}
                 LOGI "Certificate revoked for domain: $domain"
@@ -539,7 +648,7 @@ ssl_cert_issue_main() {
         else
             echo "Existing domains:"
             echo "$domains"
-            read -p "Please enter a domain from the list to renew the SSL certificate: " domain
+            read -rp "  ${ui_ask} Please enter a domain from the list to renew the SSL certificate: " domain
             if echo "$domains" | grep -qw "$domain"; then
                 ~/.acme.sh/acme.sh --renew -d ${domain} --force
                 LOGI "Certificate forcefully renewed for domain: $domain"
@@ -574,7 +683,7 @@ ssl_cert_issue_main() {
         else
             echo "Available domains:"
             echo "$domains"
-            read -p "Please choose a domain to set the panel paths: " domain
+            read -rp "  ${ui_ask} Please choose a domain to set the panel paths: " domain
 
             if echo "$domains" | grep -qw "$domain"; then
                 local webCertFile="/root/cert/${domain}/fullchain.pem"
@@ -640,7 +749,7 @@ ssl_cert_issue() {
 
     # get the domain here, and we need to verify it
     local domain=""
-    read -p "Please enter your domain name: " domain
+    read -rp "  ${ui_ask} Please enter your domain name: " domain
     LOGD "Your domain is: ${domain}, checking it..."
 
     # check if there already exists a certificate
@@ -665,7 +774,7 @@ ssl_cert_issue() {
 
     # get the port number for the standalone server
     local WebPort=80
-    read -p "Please choose which port to use (default is 80): " WebPort
+    read -rp "  ${ui_ask} Please choose which port to use (default is 80): " WebPort
     if [[ ${WebPort} -gt 65535 || ${WebPort} -lt 1 ]]; then
         LOGE "Your input ${WebPort} is invalid, will use default port 80."
         WebPort=80
@@ -710,7 +819,7 @@ ssl_cert_issue() {
     fi
 
     # Prompt user to set panel paths after successful certificate installation
-    read -p "Would you like to set this certificate for the panel? (y/n): " setPanel
+    read -rp "  ${ui_ask} Would you like to set this certificate for the panel? (y/n): " setPanel
     if [[ "$setPanel" == "y" || "$setPanel" == "Y" ]]; then
         local webCertFile="/root/cert/${domain}/fullchain.pem"
         local webKeyFile="/root/cert/${domain}/privkey.pem"
@@ -759,13 +868,13 @@ ssl_cert_issue_CF() {
             mkdir $certPath
         fi
         LOGD "Please set a domain name:"
-        read -p "Input your domain here:" CF_Domain
+        read -rp "  ${ui_ask} Input your domain here:" CF_Domain
         LOGD "Your domain name is set to:${CF_Domain}"
         LOGD "Please set the API key:"
-        read -p "Input your key here:" CF_GlobalKey
+        read -rp "  ${ui_ask} Input your key here:" CF_GlobalKey
         LOGD "Your API key is:${CF_GlobalKey}"
         LOGD "Please set up registered email:"
-        read -p "Input your email here:" CF_AccountEmail
+        read -rp "  ${ui_ask} Input your email here:" CF_AccountEmail
         LOGD "Your registered email address is:${CF_AccountEmail}"
         ~/.acme.sh/acme.sh --set-default-ca --server letsencrypt
         if [ $? -ne 0 ]; then
@@ -843,15 +952,15 @@ smart_firewall() {
     if ! command -v ufw &>/dev/null; then
         local others=$(other_network_tools)
         if [[ -n "$others" ]]; then
-            echo -e "${yellow}ufw is not installed and this server also runs:${others}.${plain}"
-            echo -e "${yellow}Shabah will not install a host firewall here, so nothing else gets cut off.${plain}"
+            ui_note "ufw is not installed and this server also runs:${others}."
+            ui_note "Shabah will not install a host firewall here, so nothing else gets cut off."
             return 0
         fi
-        echo -e "${yellow}Installing ufw...${plain}"
+        ui_note "Installing ufw..."
         if command -v apt-get &>/dev/null; then apt-get update -qq && apt-get install -y -qq ufw
         elif command -v dnf &>/dev/null; then dnf install -y -q ufw
         elif command -v yum &>/dev/null; then yum install -y -q epel-release && yum install -y -q ufw
-        else echo -e "${red}Could not install ufw on this system.${plain}"; return 1; fi
+        else ui_bad "Could not install ufw on this system."; return 1; fi
     fi
 
     local panel_port=$(/usr/local/shabah/shabah setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
@@ -875,8 +984,8 @@ smart_firewall() {
 
     local others=$(other_network_tools)
     if [[ -n "$others" ]]; then
-        echo -e "${yellow}This server also runs:${others}.${plain}"
-        echo -e "${yellow}Turning on a block-everything firewall here could cut that traffic, so Shabah will not do it.${plain}"
+        ui_note "This server also runs:${others}."
+        ui_note "Turning on a block-everything firewall here could cut that traffic, so Shabah will not do it."
         echo -e "If you manage ufw yourself, turn it on first and run this again: Shabah will then only add its own ports."
         return 0
     fi
@@ -892,17 +1001,17 @@ smart_firewall() {
     done < <(detect_public_listeners)
 
     echo
-    echo -e "${green}These ports are in use on this server and will stay open:${plain}"
+    ui_good "These ports are in use on this server and will stay open:"
     for p in $(printf '%s\n' "${!keep[@]}" | sort -t/ -k1,1n); do
         printf "   %-14s %s\n" "$p" "${keep[$p]}"
     done
-    echo -e "${yellow}Everything else coming in from the internet will be blocked.${plain}"
+    ui_note "Everything else coming in from the internet will be blocked."
     echo -e "Ports of inbounds you create later in the panel are opened automatically."
     echo
-    read -p "Extra ports to keep open, e.g. a tunnel port (443,8443 or 2000-2010), or Enter for none: " extra
+    read -rp "  ${ui_ask} Extra ports to keep open, e.g. a tunnel port (443,8443 or 2000-2010), or Enter for none: " extra
     if [[ -n "$extra" ]]; then
         if ! [[ $extra =~ ^([0-9]+|[0-9]+-[0-9]+)(,([0-9]+|[0-9]+-[0-9]+))*$ ]]; then
-            echo -e "${red}Invalid port list.${plain}"; return 1
+            ui_bad "Invalid port list."; return 1
         fi
     fi
     confirm "Apply this firewall now?" "y" || return 0
@@ -928,11 +1037,11 @@ smart_firewall() {
     if [[ "$ok" == "yes" ]]; then
         kill $guard 2>/dev/null
         /usr/local/shabah/shabah setting -firewall on >/dev/null
-        echo -e "${green}Done. Firewall kept.${plain}"
+        ui_good "Done. Firewall kept."
         systemctl restart shabah 2>/dev/null   # re-sync inbound ports
     else
         echo
-        echo -e "${yellow}No confirmation. The firewall will turn off in a few seconds; nothing is locked.${plain}"
+        ui_note "No confirmation. The firewall will turn off in a few seconds; nothing is locked."
     fi
 }
 
@@ -952,7 +1061,7 @@ server_ip() {
 
 caddy_ensure() {
     command -v caddy &>/dev/null && return 0
-    echo -e "${yellow}Installing Caddy (automatic HTTPS)...${plain}"
+    ui_note "Installing Caddy (automatic HTTPS)..."
     if command -v apt-get &>/dev/null; then
         apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg >/dev/null
         curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg --yes
@@ -961,7 +1070,7 @@ caddy_ensure() {
     elif command -v dnf &>/dev/null; then
         dnf install -y -q 'dnf-command(copr)' && dnf copr enable -y @caddy/caddy && dnf install -y -q caddy
     else
-        echo -e "${red}Please install Caddy manually: https://caddyserver.com/docs/install${plain}"
+        ui_bad "Please install Caddy manually: https://caddyserver.com/docs/install"
         return 1
     fi
     command -v caddy &>/dev/null
@@ -971,8 +1080,8 @@ access_public() {
     /usr/local/shabah/shabah setting -listenIP 0.0.0.0 >/dev/null
     systemctl restart shabah
     local port=$(panel_port) path=$(panel_path)
-    echo -e "${yellow}The panel is now reachable from the internet:${plain} http://$(server_ip):${port}${path}"
-    echo -e "${yellow}Anyone can see the login page. Prefer the SSH tunnel or domain mode.${plain}"
+    ui_note "Everybody on the internet can see the login page now. A domain or SSH is safer."
+    ui_fact "Address" "http://$(server_ip):${port}${path}"
 }
 
 access_private() {
@@ -981,34 +1090,31 @@ access_private() {
     local port=$(panel_port) path=$(panel_path) ip=$(server_ip)
     local sshport=$(detect_ssh_ports 2>/dev/null | awk '{print $1}')
     [[ -z "$sshport" ]] && sshport=22
-    echo -e "${green}The panel is now hidden from the internet.${plain} Open it through an SSH tunnel:"
-    echo
-    echo -e "  On a computer:  ${green}ssh -p ${sshport} -N -L ${port}:127.0.0.1:${port} root@${ip}${plain}"
-    echo -e "  Then browse:    ${green}http://localhost:${port}${path}${plain}"
-    echo
-    echo -e "  In Termius: Port Forwarding > Local, local port ${port}, destination 127.0.0.1:${port}, host ${ip}"
-    echo -e "  Passkeys work on http://localhost:${port} too."
-    echo
-    echo -e "${yellow}To make it public again later, run on the server: shabah access${plain}"
+    ui_good "The panel is hidden from the internet. Only SSH opens it."
+    printf '\n  %sOn your computer%s\n\n' "$bold" "$plain"
+    printf '  %s1%s  Run this and leave it open:\n     %sssh -p %s -N -L %s:127.0.0.1:%s root@%s%s\n\n' "$green" "$plain" "$bold" "$sshport" "$port" "$port" "$ip" "$plain"
+    printf '  %s2%s  Open this in the browser:\n     %shttp://localhost:%s%s%s\n\n' "$green" "$plain" "$bold" "$port" "$path" "$plain"
+    printf '  %sTermius: Port Forwarding, Local, port %s to 127.0.0.1:%s%s\n' "$dim" "$port" "$port" "$plain"
+    printf '  %sAnother way in: shabah access%s\n' "$dim" "$plain"
 }
 
 access_domain() {
-    read -p "Domain for the panel (its DNS A record must point to this server): " domain
+    read -rp "  ${ui_ask} Domain that points to this server: " domain
     domain=$(echo "$domain" | tr -d ' ' | tr 'A-Z' 'a-z')
     if ! [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
-        echo -e "${red}That does not look like a domain name.${plain}"; return 1
+        ui_bad "That does not look like a domain name."; return 1
     fi
     local ip=$(server_ip) resolved
     resolved=$(getent ahostsv4 "$domain" 2>/dev/null | awk 'NR==1{print $1}')
     if [[ -n "$ip" && "$resolved" != "$ip" ]]; then
-        echo -e "${yellow}Warning: ${domain} points to '${resolved:-nothing}', this server is ${ip}. HTTPS will fail until DNS is fixed.${plain}"
+        ui_note "${domain} points to '${resolved:-nothing}', this server is ${ip}. HTTPS will fail until DNS is fixed."
         confirm "Continue anyway?" "n" || return 1
     fi
     caddy_ensure || return 1
 
     local port=$(panel_port) path=$(panel_path)
     if [[ -z "$path" || "$path" == "/" ]]; then
-        path="/$(tr -dc 'a-z0-9' </dev/urandom | head -c 18)/"
+        path="/$(head -c 8192 /dev/urandom | tr -dc 'a-z0-9' | head -c 18)/"
         /usr/local/shabah/shabah setting -webBasePath "$path" >/dev/null
     fi
     [[ "$path" != */ ]] && path="${path}/"
@@ -1042,23 +1148,23 @@ CADDY
     systemctl restart shabah
     systemctl enable caddy >/dev/null 2>&1
     if ! caddy validate --config "$cf" >/dev/null 2>&1 || ! systemctl restart caddy; then
-        echo -e "${red}Caddy did not start. Check: journalctl -u caddy -n 50${plain}"
-        echo -e "${yellow}The panel stays reachable through an SSH tunnel.${plain}"
+        ui_bad "Caddy did not start. Check: journalctl -u caddy -n 50"
+        ui_note "The panel stays reachable through an SSH tunnel."
         return 1
     fi
-    echo -e "${green}Done.${plain} Open: ${green}https://${domain}${path}${plain}"
-    echo -e "Anything else on ${domain} answers 404. The certificate is issued automatically on first visit."
-    echo -e "Passkeys work on this address."
+    ui_good "The panel has its own address now"
+    ui_fact "Address" "https://${domain}${path}"
+    printf '\n  %sAnything else on this domain answers 404. The certificate comes with the first visit.%s\n' "$dim" "$plain"
 }
 
 access_menu() {
     local listen=$(panel_info | awk '/^listen:/{ $1=""; sub(/^ /,""); print }')
-    echo -e "Current: panel listens on ${green}${listen:-unknown}${plain}"
-    echo -e "${green}\t1.${plain} Hidden, SSH tunnel only (recommended)"
-    echo -e "${green}\t2.${plain} HTTPS domain (Caddy, everything else returns 404)"
-    echo -e "${green}\t3.${plain} Public on the server IP (anyone can see the login page)"
-    echo -e "${green}\t0.${plain} Back"
-    read -p "Choose an option: " choice
+    ui_fact "Now" "${listen:-unknown}"; echo
+    menu_cell "1|Hidden, SSH tunnel only (recommended)" 1; echo
+    menu_cell "2|HTTPS domain (Caddy, everything else returns 404)" 1; echo
+    menu_cell "3|Public on the server IP (anyone can see the login page)" 1; echo
+    menu_cell "0|Back" 1; echo
+    read -rp "  ${ui_ask} Your choice: " choice
     case "$choice" in
     1) access_private ;;
     2) access_domain ;;
@@ -1068,14 +1174,14 @@ access_menu() {
 }
 
 firewall_menu() {
-    echo -e "${green}\t1.${plain} Smart firewall (keep only ports in use, recommended)"
-    echo -e "${green}\t5.${plain} Install Firewall & open ports manually"
-    echo -e "${green}\t2.${plain} Allowed List"
-    echo -e "${green}\t3.${plain} Delete Ports from List"
-    echo -e "${green}\t4.${plain} Turn ufw off completely"
-    echo -e "${green}\t6.${plain} Stop Shabah from changing ufw (keeps current rules)"
-    echo -e "${green}\t0.${plain} Back to Main Menu"
-    read -p "Choose an option: " choice
+    menu_cell "1|Smart firewall (keep only ports in use, recommended)" 1; echo
+    menu_cell "5|Install Firewall & open ports manually" 1; echo
+    menu_cell "2|Allowed List" 1; echo
+    menu_cell "3|Delete Ports from List" 1; echo
+    menu_cell "4|Turn ufw off completely" 1; echo
+    menu_cell "6|Stop Shabah from changing ufw (keeps current rules)" 1; echo
+    menu_cell "0|Back to Main Menu" 1; echo
+    read -rp "  ${ui_ask} Your choice: " choice
     case "$choice" in
     0)
         show_menu
@@ -1127,7 +1233,7 @@ open_ports() {
     fi
 
     # Prompt the user to enter a list of ports
-    read -p "Enter the ports you want to open (e.g. 80,443,2053 or range 400-500): " ports
+    read -rp "  ${ui_ask} Enter the ports you want to open (e.g. 80,443,2053 or range 400-500): " ports
 
     # Check if the input is valid
     if ! [[ $ports =~ ^([0-9]+|[0-9]+-[0-9]+)(,([0-9]+|[0-9]+-[0-9]+))*$ ]]; then
@@ -1157,7 +1263,7 @@ open_ports() {
 
 delete_ports() {
     # Prompt the user to enter the ports they want to delete
-    read -p "Enter the ports you want to delete (e.g. 80,443,2053 or range 400-500): " ports
+    read -rp "  ${ui_ask} Enter the ports you want to delete (e.g. 80,443,2053 or range 400-500): " ports
 
     # Check if the input is valid
     if ! [[ $ports =~ ^([0-9]+|[0-9]+-[0-9]+)(,([0-9]+|[0-9]+-[0-9]+))*$ ]]; then
@@ -1187,10 +1293,10 @@ delete_ports() {
 }
 
 bbr_menu() {
-    echo -e "${green}\t1.${plain} Enable BBR"
-    echo -e "${green}\t2.${plain} Disable BBR"
-    echo -e "${green}\t0.${plain} Back to Main Menu"
-    read -p "Choose an option: " choice
+    menu_cell "1|Enable BBR" 1; echo
+    menu_cell "2|Disable BBR" 1; echo
+    menu_cell "0|Back to Main Menu" 1; echo
+    read -rp "  ${ui_ask} Your choice: " choice
     case "$choice" in
     0)
         show_menu
@@ -1208,7 +1314,7 @@ bbr_menu() {
 disable_bbr() {
 
     if ! grep -q "net.core.default_qdisc=fq" /etc/sysctl.conf || ! grep -q "net.ipv4.tcp_congestion_control=bbr" /etc/sysctl.conf; then
-        echo -e "${yellow}BBR is not currently enabled.${plain}"
+        ui_note "BBR is not currently enabled."
         exit 0
     fi
 
@@ -1221,15 +1327,15 @@ disable_bbr() {
 
     # Verify that BBR is replaced with CUBIC
     if [[ $(sysctl net.ipv4.tcp_congestion_control | awk '{print $3}') == "cubic" ]]; then
-        echo -e "${green}BBR has been replaced with CUBIC successfully.${plain}"
+        ui_good "BBR has been replaced with CUBIC successfully."
     else
-        echo -e "${red}Failed to replace BBR with CUBIC. Please check your system configuration.${plain}"
+        ui_bad "Failed to replace BBR with CUBIC. Please check your system configuration."
     fi
 }
 
 enable_bbr() {
     if grep -q "net.core.default_qdisc=fq" /etc/sysctl.conf && grep -q "net.ipv4.tcp_congestion_control=bbr" /etc/sysctl.conf; then
-        echo -e "${green}BBR is already enabled!${plain}"
+        ui_good "BBR is already enabled!"
         exit 0
     fi
 
@@ -1262,18 +1368,18 @@ enable_bbr() {
 
     # Verify that BBR is enabled
     if [[ $(sysctl net.ipv4.tcp_congestion_control | awk '{print $3}') == "bbr" ]]; then
-        echo -e "${green}BBR has been enabled successfully.${plain}"
+        ui_good "BBR has been enabled successfully."
     else
-        echo -e "${red}Failed to enable BBR. Please check your system configuration.${plain}"
+        ui_bad "Failed to enable BBR. Please check your system configuration."
     fi
 }
 
 update_geo() {
     cd /usr/local/shabah/bin
-    echo -e "${green}\t1.${plain} Update Geofiles [Recommended choice] "
-    echo -e "${green}\t2.${plain} Download from optional jsDelivr CDN "
-    echo -e "${green}\t0.${plain} Back To Main Menu "
-    read -p "Select: " select
+    menu_cell "1|Update Geofiles [Recommended choice]" 1; echo
+    menu_cell "2|Download from optional jsDelivr CDN" 1; echo
+    menu_cell "0|Back To Main Menu" 1; echo
+    read -rp "  ${ui_ask} Select: " select
 
     case "$select" in
     0)
@@ -1285,7 +1391,7 @@ update_geo() {
         wget -N "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat" && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
         wget "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat" -O /tmp/wget && mv /tmp/wget geoip_IR.dat && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
         wget "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat" -O /tmp/wget && mv /tmp/wget geosite_IR.dat && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
-        echo -e "${green}Files are updated.${plain}"
+        ui_good "Files are updated."
         confirm_restart
         ;;
 
@@ -1294,7 +1400,7 @@ update_geo() {
         wget -N "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geosite.dat" && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
         wget "https://cdn.jsdelivr.net/gh/chocolate4u/Iran-v2ray-rules@release/geoip.dat" -O /tmp/wget && mv /tmp/wget geoip_IR.dat && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
         wget "https://cdn.jsdelivr.net/gh/chocolate4u/Iran-v2ray-rules@release/geosite.dat" -O /tmp/wget && mv /tmp/wget geosite_IR.dat && echo -e "${green}Success${plain}\n" || echo -e "${red}Failure${plain}\n"
-        echo -e "${green}Files are updated.${plain}"
+        ui_good "Files are updated."
         confirm_restart
         ;;
 
@@ -1340,67 +1446,73 @@ run_speedtest() {
 }
 
 show_usage() {
-    echo "Shabah Control Menu Usage"
-    echo "------------------------------------------"
-    echo "SUBCOMMANDS:"
-    echo "shabah              - Admin Management Script"
-    echo "shabah start        - Start"
-    echo "shabah stop         - Stop"
-    echo "shabah restart      - Restart"
-    echo "shabah restart-xray - Restart xray-core"
-    echo "shabah status       - Current Status"
-    echo "shabah settings     - Current Settings"
-    echo "shabah enable       - Enable Autostart on OS Startup"
-    echo "shabah disable      - Disable Autostart on OS Startup"
-    echo "shabah log          - Check Logs"
-    echo "shabah update       - Update"
-    echo "shabah install      - Install"
-    echo "shabah uninstall    - Uninstall"
-    echo "shabah firewall     - Smart firewall (close unused ports)"
-    echo "shabah access       - Hide the panel, use a domain, or make it public"
-    echo "shabah node         - Join a server network: node join <code> | status | leave"
-    echo "shabah help         - Control Menu Usage"
-    echo "------------------------------------------"
+    ui_logo "${dim}$(version_line)${plain}"
+    local l
+    while IFS='|' read -r c t; do
+        if [[ -z "$t" ]]; then printf '\n  %s%s%s\n' "$bold" "$c" "$plain"; else printf '  shabah %-13s %s%s%s\n' "$c" "$dim" "$t" "$plain"; fi
+    done <<'LIST'
+Panel
+|the menu
+update|install the newest version
+settings|address, port and the other settings
+access|hide the panel, use a domain, or make it public
+firewall|close the ports nobody uses
+Service
+start|
+stop|
+restart|
+restart-xray|only Xray
+status|
+log|
+enable|start with the server
+disable|do not start with the server
+Server network
+node join|join a main panel
+node status|
+node leave|
+Installation
+install|
+uninstall|
+LIST
+    echo
 }
 
+# one heading and its entries: menu_part "Panel" "1|Install" ...
+menu_left=(); menu_right=()
+menu_part() {
+    local -n col="$1"; shift
+    [[ ${#col[@]} -gt 0 ]] && col+=("|")
+    col+=("|$1"); shift
+    col+=("$@")
+}
+menu_cell() {
+    local n="${1%%|*}" t="${1#*|}" w="$2"
+    if [[ -z "$n" ]]; then printf '     %s%-*s%s' "$bold" "$w" "$t" "$plain"; else printf '  %s%2s%s %-*s' "$green" "$n" "$plain" "$w" "$t"; fi
+}
 show_menu() {
-    echo -e "
-  ${green}Shabah Admin Management Script ${plain}
-————————————————
-  ${green}0.${plain} Exit 
-————————————————
-  ${green}1.${plain} Install
-  ${green}2.${plain} Update
-  ${green}3.${plain} Legacy Version
-  ${green}4.${plain} Uninstall
-————————————————
-  ${green}5.${plain} Reset Username and Password
-  ${green}6.${plain} Reset Web Base Path
-  ${green}7.${plain} Reset Panel Settings
-  ${green}8.${plain} Set Panel Port
-  ${green}9.${plain} View Panel Settings
-————————————————
-  ${green}10.${plain} Start
-  ${green}11.${plain} Stop
-  ${green}12.${plain} Restart
-  ${green}13.${plain} Restart Xray
-  ${green}14.${plain} Check State
-  ${green}15.${plain} Check Logs
-————————————————
-  ${green}16.${plain} Enable Autostart
-  ${green}17.${plain} Disable Autostart
-————————————————
-  ${green}18.${plain} SSL Certificate Management
-  ${green}19.${plain} Cloudflare SSL Certificate
-  ${green}20.${plain} Firewall Management
-————————————————
-  ${green}21.${plain} Enable or Disable BBR
-  ${green}22.${plain} Update Geo Files
-  ${green}23.${plain} Speedtest by Ookla
-  ${green}24.${plain} Panel Access (hide panel / domain / public)
- "
-    show_status
-    echo && read -p "Please enter your selection [0-24]: " num
+    [[ $UI_TTY == 1 ]] && printf '\033[H\033[2J'
+    ui_logo "${dim}$(version_line)${plain}" "$(status_line)"
+    UI_SLOW=''
+    menu_left=(); menu_right=()
+    menu_part menu_left "Panel" "1|Install" "2|Update" "3|Install another version" "4|Uninstall" "9|Address and settings" "24|Who can reach the panel"
+    menu_part menu_left "Login" "5|New username and password" "6|New secret path" "8|Panel port" "7|Reset the settings"
+    menu_part menu_right "Service" "10|Start" "11|Stop" "12|Restart" "13|Restart Xray" "14|State" "15|Logs" "16|Autostart on" "17|Autostart off"
+    menu_part menu_right "Server" "18|SSL certificate" "19|SSL through Cloudflare" "20|Firewall" "21|BBR" "22|Geo files" "23|Speed test"
+    local i a b
+    if [[ $(ui_cols) -ge 74 ]]; then
+        for ((i = 0; i < ${#menu_left[@]} || i < ${#menu_right[@]}; i++)); do
+            a="${menu_left[i]:-|}"; b="${menu_right[i]:-|}"
+            menu_cell "$a" 34; menu_cell "$b" 24; echo
+        done
+    else
+        for a in "${menu_left[@]}" "|" "${menu_right[@]}"; do menu_cell "$a" 1; echo; done
+    fi
+    echo
+    menu_cell "0|Exit" 1
+    echo
+    echo
+    read -rp "  ${ui_ask} Your choice: " num
+    echo
 
     case "${num}" in
     0)
@@ -1479,12 +1591,13 @@ show_menu() {
         check_install && access_menu
         ;;
     *)
-        LOGE "Please enter the correct number [0-24]"
+        LOGE "Choose a number from 0 to 24"
         ;;
     esac
 }
 
-if [[ $# > 0 ]]; then
+UI_SLOW=1
+if [[ $# -gt 0 ]]; then
     case $1 in
     "start")
         check_install 0 && start 0

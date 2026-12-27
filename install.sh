@@ -1,14 +1,146 @@
 #!/bin/bash
 
-red='\033[0;31m'
-green='\033[0;32m'
-yellow='\033[0;33m'
-plain='\033[0m'
+# ---------- how it looks (the same lines are in install.sh and x-ui.sh) ----------
+UI_TTY=0; [[ -t 1 && "${TERM:-dumb}" != "dumb" ]] && UI_TTY=1
+if [[ $UI_TTY == 1 && -z "${NO_COLOR}" ]]; then
+    red=$'\033[31m'; green=$'\033[32m'; yellow=$'\033[33m'; bold=$'\033[1m'; dim=$'\033[2m'; plain=$'\033[0m'
+else
+    red=''; green=''; yellow=''; bold=''; dim=''; plain=''
+fi
+# the text console of a server has blocks, but no ticks or thin lines
+if [[ $UI_TTY == 1 && "$TERM" != "linux" ]]; then
+    ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'
+    ui_spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+else
+    ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'
+    ui_spin=('|' '/' '-' '\')
+fi
+UI_LOG="${UI_LOG:-/dev/null}"
+
+ui_cols() {
+    local c
+    c=$(stty size 2>/dev/null </dev/tty | awk '{print $2}')
+    [[ "$c" =~ ^[0-9]+$ && $c -gt 0 ]] || c=80
+    echo "$c"
+}
+ui_cursor() { [[ $UI_TTY == 1 ]] && printf '\033[?25%s' "$1"; }
+ui_good() { printf '  %s%s%s %s\n' "$green" "$ui_ok" "$plain" "$*"; }
+ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
+ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
+ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
+
+# the ghost, with up to nine lines beside it
+ui_logo() {
+    local ghost=(
+        '    ▄▄████▄▄    '
+        '  ▄██▀▀  ▀▀██▄  '
+        ' ██▀        ▀██ '
+        ' ██          ██ '
+        ' ██          ██ '
+        ' ██          ██ '
+        ' ██  ▄▄   ▄▄ ▀▀ '
+        ' ██▄█▀▀█▄█▀▀█▄  '
+        ' ██▀    ▀    ▀  '
+    )
+    local side=('')
+    if [[ $(ui_cols) -ge 74 ]]; then
+        side+=(
+            '▄█████▄  ██   ██    ▄█▄    ██████▄    ▄█▄    ██   ██'
+            '██▄▄▄▄   ██▄▄▄██   ▄█▀█▄   ██▄▄▄█▀   ▄█▀█▄   ██▄▄▄██'
+            ' ▀▀▀▀██  ██▀▀▀██  ▄█▀ ▀█▄  ██▀▀▀█▄  ▄█▀ ▀█▄  ██▀▀▀██'
+            '▀█████▀  ██   ██  ██   ██  ██████▀  ██   ██  ██   ██'
+            ''
+        )
+    else
+        side+=('' 'S H Λ B Λ H' '')
+    fi
+    local i n=${#side[@]}
+    for ((i = 1; i < n; i++)); do side[i]="${bold}${side[i]}${plain}"; done
+    # a phone held upright has no room beside the ghost
+    local under=()
+    if [[ $(ui_cols) -ge 54 ]]; then side+=("$@"); else under=("$@"); fi
+    echo
+    ui_cursor l
+    for i in "${!ghost[@]}"; do
+        printf ' %s%s%s   %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
+        [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
+    done
+    ui_cursor h
+    echo
+    for i in "${under[@]}"; do printf '  %s\n' "$i"; done
+    [[ ${#under[@]} -gt 0 ]] && echo
+    return 0
+}
+
+# ui_run "what is done" command...: a turning wheel, then a tick or a cross.
+# What the command prints goes to $UI_LOG.
+ui_run() {
+    local text="$1" pid code i=0; shift
+    if [[ $UI_TTY == 0 ]]; then
+        "$@" >>"$UI_LOG" 2>&1 </dev/null; code=$?
+    else
+        "$@" >>"$UI_LOG" 2>&1 </dev/null &
+        pid=$!
+        ui_cursor l
+        trap 'kill '"$pid"' 2>/dev/null; ui_cursor h; echo; exit 130' INT TERM
+        while kill -0 "$pid" 2>/dev/null; do
+            printf '\r  %s %s' "${ui_spin[i++ % ${#ui_spin[@]}]}" "$text"
+            sleep 0.1
+        done
+        wait "$pid"; code=$?
+        trap - INT TERM
+        printf '\r\033[K'
+        ui_cursor h
+    fi
+    if [[ $code == 0 ]]; then ui_good "$text"; else ui_bad "$text"; fi
+    return $code
+}
+
+# ui_bar percent "right side"
+ui_bar() {
+    local w=30 i full='' rest=''
+    [[ $(ui_cols) -lt 60 ]] && w=18
+    local n=$(($1 * w / 100))
+    for ((i = 0; i < w; i++)); do if ((i < n)); then full+="$ui_line"; else rest+="$ui_line"; fi; done
+    printf '\r\033[K    %s%s%s%s%s %3d%%  %s%s%s' "$bold" "$full" "$plain$dim" "$rest" "$plain" "$1" "$dim" "$2" "$plain"
+}
+
+# ui_fetch "what" url file
+ui_fetch() {
+    local text="$1" url="$2" out="$3" size=0 have pid code i=0
+    if [[ $UI_TTY == 0 ]]; then
+        curl -fsSL --retry 3 -o "$out" "$url"; code=$?
+    else
+        curl -fsSL --retry 3 -D "$out.head" -o "$out" "$url" 2>>"$UI_LOG" &
+        pid=$!
+        ui_cursor l
+        trap 'kill '"$pid"' 2>/dev/null; ui_cursor h; echo; exit 130' INT TERM
+        printf '  %s %s\n' "$ui_ask" "$text"
+        while kill -0 "$pid" 2>/dev/null; do
+            [[ $size -gt 0 || ! -f "$out.head" ]] || size=$(tr -d '\r' 2>/dev/null <"$out.head" | awk 'tolower($1) == "content-length:" && $2 > 0 {n = $2} END {print n + 0}')
+            have=$(stat -c %s "$out" 2>/dev/null || echo 0)
+            if [[ $size -gt 0 ]]; then
+                ui_bar $((have >= size ? 100 : have * 100 / size)) "$((have / 1048576)) of $((size / 1048576)) MB"
+            else
+                printf '\r    %s %s MB' "${ui_spin[i++ % ${#ui_spin[@]}]}" "$((have / 1048576))"
+            fi
+            sleep 0.15
+        done
+        wait "$pid"; code=$?
+        rm -f "$out.head"
+        trap - INT TERM
+        printf '\r\033[K\033[1A\r\033[K'
+        ui_cursor h
+    fi
+    if [[ $code == 0 ]]; then ui_good "$text"; else ui_bad "$text"; fi
+    return $code
+}
+# ---------- end of how it looks ----------
 
 cur_dir=$(pwd)
 
 # check root
-[[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
+[[ $EUID -ne 0 ]] && ui_bad "Run this as root (sudo -i first)" && exit 1
 
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
@@ -21,7 +153,6 @@ else
     echo "Failed to check the system OS, please contact the author!" >&2
     exit 1
 fi
-echo "The OS release is: $release"
 
 arch() {
     case "$(uname -m)" in
@@ -32,13 +163,17 @@ arch() {
     armv6* | armv6) echo 'armv6' ;;
     armv5* | armv5) echo 'armv5' ;;
     s390x) echo 's390x' ;;
-    *) echo -e "${green}Unsupported CPU architecture! ${plain}" && rm -f install.sh && exit 1 ;;
+    *) ui_bad "Shabah does not run on this kind of processor" && rm -f install.sh && exit 1 ;;
     esac
 }
 
-echo "arch: $(arch)"
-
+# The tools it takes. Where they are all there, as at every update, nothing is
+# installed; the package lists of a server can take minutes.
 install_dependencies() {
+    export DEBIAN_FRONTEND=noninteractive
+    local c missing=0
+    for c in wget curl tar nft crontab; do command -v $c >/dev/null 2>&1 || missing=1; done
+    [[ -d /etc/ssl/certs && -d /usr/share/zoneinfo && $missing == 0 ]] && return 0
     case "${release}" in
     ubuntu | debian | armbian)
         apt-get update && apt-get install -y -q wget curl tar tzdata cron ca-certificates nftables
@@ -63,7 +198,7 @@ install_dependencies() {
 
 gen_random_string() {
     local length="$1"
-    local random_string=$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | fold -w "$length" | head -n 1)
+    local random_string=$(LC_ALL=C head -c 8192 /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c "$length")
     echo "$random_string"
 }
 
@@ -83,36 +218,36 @@ is_old_shabah() {
 move_old_shabah() {
     is_old_shabah || return 0
     if [[ -d ${INSTALL_DIR} ]]; then
-        echo -e "${yellow}Both an old (x-ui) and a new (shabah) Shabah exist; keeping the new one.${plain}"
+        ui_note "Both an old (x-ui) and a new (shabah) Shabah exist. The new one stays."
         return 0
     fi
-    echo -e "${green}Moving Shabah from the shared x-ui name to its own name (shabah)...${plain}"
     systemctl stop x-ui 2>/dev/null
     systemctl disable x-ui 2>/dev/null
     rm -f /etc/systemd/system/x-ui.service
     systemctl daemon-reload
     if [[ -f /etc/x-ui/x-ui.db && ! -f ${DATA_DIR}/x-ui.db ]]; then
         mkdir -p ${DATA_DIR}
-        cp -a /etc/x-ui/. ${DATA_DIR}/ || { echo -e "${red}Could not copy /etc/x-ui${plain}"; exit 1; }
+        cp -a /etc/x-ui/. ${DATA_DIR}/ || { ui_bad "Could not copy /etc/x-ui"; exit 1; }
         mv /etc/x-ui /etc/x-ui.moved-to-shabah
     fi
     mv /usr/local/x-ui ${INSTALL_DIR}
     [[ -f ${INSTALL_DIR}/x-ui && ! -f ${BIN} ]] && mv ${INSTALL_DIR}/x-ui ${BIN}
     grep -qs "SandBaad/Shabah" /usr/bin/x-ui && rm -f /usr/bin/x-ui
-    echo -e "${green}Done. From now on the command is: shabah${plain}"
+    ui_good "Shabah has its own name now. The command is: shabah"
 }
 
 note_other_panels() {
     if [[ -d /usr/local/x-ui || -f /etc/systemd/system/x-ui.service ]] && ! is_old_shabah; then
-        echo -e "${yellow}Another x-ui/3x-ui panel is installed here. Shabah installs next to it and does not touch it.${plain}"
-        echo -e "${yellow}Make sure the two panels do not use the same inbound ports.${plain}"
+        ui_note "Another x-ui panel is installed here. Shabah goes next to it and does not touch it."
+        ui_note "The two must not use the same inbound ports."
     fi
 }
 
 config_after_install() {
-    local existing_username=$(${BIN} setting -show true | grep -Eo 'username: .+' | awk '{print $2}')
-    local existing_password=$(${BIN} setting -show true | grep -Eo 'password: .+' | awk '{print $2}')
-    local existing_webBasePath=$(${BIN} setting -show true | grep -Eo 'webBasePath: .+' | awk '{print $2}')
+    local shown=$(${BIN} setting -show true 2>/dev/null)
+    local existing_username=$(grep -Eo 'username: .+' <<<"$shown" | awk '{print $2}')
+    local existing_password=$(grep -Eo 'password: .+' <<<"$shown" | awk '{print $2}')
+    local existing_webBasePath=$(grep -Eo 'webBasePath: .+' <<<"$shown" | awk '{print $2}')
 
     if [[ ${#existing_webBasePath} -lt 4 ]]; then
         if [[ "$existing_username" == "admin" && "$existing_password" == "admin" ]]; then
@@ -122,52 +257,47 @@ config_after_install() {
             local config_port="${XUI_PANEL_PORT}"
 
             if [[ -n "${config_port}" ]]; then
-                echo -e "${yellow}Your Panel Port is: ${config_port}${plain}"
-            elif [[ "${XUI_NONINTERACTIVE}" != "1" ]] && read -p "Would you like to customize the Panel Port settings? (If not, random port will be applied) [y/n]: " config_confirm \
+                :
+            elif [[ "${XUI_NONINTERACTIVE}" != "1" ]] && read -rp "  ${ui_ask} Choose the panel's port yourself? A random one is safer ${dim}[y/N]${plain} " config_confirm \
                 && [[ "${config_confirm}" == "y" || "${config_confirm}" == "Y" ]]; then
-                read -p "Please set up the panel port: " config_port
-                echo -e "${yellow}Your Panel Port is: ${config_port}${plain}"
+                read -rp "  ${ui_ask} Port: " config_port
             else
                 local config_port=$(shuf -i 20000-62000 -n 1)
-                echo -e "${yellow}Generated random port: ${config_port}${plain}"
             fi
 
-            ${BIN} setting -username "${config_username}" -password "${config_password}" -port "${config_port}" -webBasePath "${config_webBasePath}"
+            ${BIN} setting -username "${config_username}" -password "${config_password}" -port "${config_port}" -webBasePath "${config_webBasePath}" >/dev/null 2>&1
             # 2096 is the default of every x-ui flavour; pick our own
-            ${BIN} setting -subPort "$(shuf -i 20000-62000 -n 1)" >/dev/null
-            echo -e "This is a fresh installation, generating random login info for security concerns:"
-            echo -e "###############################################"
-            echo -e "${green}Username: ${config_username}${plain}"
-            echo -e "${green}Password: ${config_password}${plain}"
-            echo -e "${green}Port: ${config_port}${plain}"
-            echo -e "${green}WebBasePath: ${config_webBasePath}${plain}"
-            echo -e "###############################################"
-            echo -e "${yellow}If you forgot your login info, you can type 'shabah settings' to check${plain}"
+            ${BIN} setting -subPort "$(shuf -i 20000-62000 -n 1)" >/dev/null 2>&1
+            CARD_USER="$config_username"; CARD_PASS="$config_password"; CARD_PORT="$config_port"; CARD_PATH="$config_webBasePath"
         else
             local config_webBasePath=$(gen_random_string 15)
-            echo -e "${yellow}WebBasePath is missing or too short. Generating a new one...${plain}"
-            ${BIN} setting -webBasePath "${config_webBasePath}"
-            echo -e "${green}New WebBasePath: ${config_webBasePath}${plain}"
+            ${BIN} setting -webBasePath "${config_webBasePath}" >/dev/null 2>&1
+            CARD_PATH="$config_webBasePath"
         fi
     else
         if [[ "$existing_username" == "admin" && "$existing_password" == "admin" ]]; then
             local config_username=$(gen_random_string 10)
             local config_password=$(gen_random_string 10)
 
-            echo -e "${yellow}Default credentials detected. Security update required...${plain}"
-            ${BIN} setting -username "${config_username}" -password "${config_password}"
-            echo -e "Generated new random login credentials:"
-            echo -e "###############################################"
-            echo -e "${green}Username: ${config_username}${plain}"
-            echo -e "${green}Password: ${config_password}${plain}"
-            echo -e "###############################################"
-            echo -e "${yellow}If you forgot your login info, you can type 'shabah settings' to check${plain}"
-        else
-            echo -e "${green}Username, Password, and WebBasePath are properly set.${plain}"
+            ${BIN} setting -username "${config_username}" -password "${config_password}" >/dev/null 2>&1
+            CARD_USER="$config_username"; CARD_PASS="$config_password"
         fi
     fi
 
-    ${BIN} migrate
+    ${BIN} migrate >>"$UI_LOG" 2>&1
+}
+
+# what the owner has to keep, easy to copy: nothing after it on the line
+CARD_USER=''; CARD_PASS=''; CARD_PORT=''; CARD_PATH=''
+show_card() {
+    [[ -n "$CARD_USER$CARD_PATH" ]] || return 0
+    echo
+    printf '  %sYour login%s %s(new, keep it safe)%s\n\n' "$bold" "$plain" "$dim" "$plain"
+    [[ -n "$CARD_USER" ]] && ui_fact "Username" "$CARD_USER" && ui_fact "Password" "$CARD_PASS"
+    [[ -n "$CARD_PORT" ]] && ui_fact "Port" "$CARD_PORT"
+    [[ -n "$CARD_PATH" ]] && ui_fact "Path" "/$CARD_PATH/"
+    echo
+    printf '  %sForgotten? shabah settings shows it, menu entry 5 makes a new one.%s\n' "$dim" "$plain"
 }
 
 # Fresh installs choose how the panel is reached before it starts for the first time,
@@ -178,11 +308,11 @@ choose_access() {
     ACCESS="${XUI_ACCESS:-}"
     if [[ -z "$ACCESS" && "${XUI_NONINTERACTIVE}" != "1" && -t 0 ]]; then
         echo
-        echo -e "How should the panel be reached? (change it later with: ${green}shabah access${plain})"
-        echo -e "  1) Hidden, SSH tunnel only (recommended)"
-        echo -e "  2) HTTPS domain"
-        echo -e "  3) Public on the server IP"
-        read -p "Choose [1]: " acc
+        printf '  %sHow do you want to reach the panel?%s\n\n' "$bold" "$plain"
+        printf '   %s1%s Hidden, through SSH only %s(recommended)%s\n' "$green" "$plain" "$dim" "$plain"
+        printf '   %s2%s Through a domain with HTTPS\n' "$green" "$plain"
+        printf '   %s3%s On the server IP, for everybody to see\n\n' "$green" "$plain"
+        read -rp "  ${ui_ask} Your choice ${dim}[1]${plain} " acc
         case "$acc" in
             2) ACCESS=domain ;;
             3) ACCESS=public ;;
@@ -191,12 +321,12 @@ choose_access() {
     fi
     [[ -z "$ACCESS" ]] && ACCESS=private
     if [[ "$ACCESS" != "public" ]]; then
-        ${BIN} setting -listenIP 127.0.0.1 >/dev/null
+        ${BIN} setting -listenIP 127.0.0.1 >/dev/null 2>&1
     fi
 }
 
 restore_backup() {
-    echo -e "${red}The new version did not start. Putting the previous version back...${plain}"
+    ui_bad "The new version did not start. The previous one comes back."
     systemctl stop shabah 2>/dev/null
     rm -rf ${INSTALL_DIR}
     mv ${BACKUP_DIR} ${INSTALL_DIR}
@@ -204,16 +334,26 @@ restore_backup() {
     systemctl start shabah
 }
 
+start_and_wait() {
+    systemctl start shabah
+    local i
+    for i in $(seq 1 15); do
+        sleep 1
+        systemctl is-active --quiet shabah && return 0
+    done
+    return 1
+}
+
 install_shabah() {
     if [[ -e ${BACKUP_DIR}/ ]]; then
         if [[ "${XUI_NONINTERACTIVE}" == "1" ]]; then
             restore_confirm="n"
         else
-            read -p "Failed installation detected. Do you want to restore previously installed version? [y/n]? ": restore_confirm
+            read -rp "  ${ui_ask} An installation was cut off here. Bring the previous version back? ${dim}[y/N]${plain} " restore_confirm
         fi
         if [[ "${restore_confirm}" == "y" || "${restore_confirm}" == "Y" ]]; then
             restore_backup
-            echo -e "${green}Previous version restored, it is up and running now...${plain}"
+            ui_good "The previous version is back and running"
             exit 0
         fi
         rm -rf ${BACKUP_DIR}
@@ -225,36 +365,35 @@ install_shabah() {
         # the newest release of all, test versions included
         last_version=$(curl -Ls "https://api.github.com/repos/SandBaad/Shabah/releases?per_page=30" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/' | grep -E '^[0-9]+(\.[0-9]+){2}(-dev\.[0-9]+)?$' | sed 's/-dev/~dev/' | sort -V | tail -1 | sed 's/~/-/')
         if [[ ! -n "$last_version" ]]; then
-            echo -e "${red}Failed to fetch the Shabah version, it maybe due to Github API restrictions, please try it later${plain}"
+            ui_bad "GitHub does not say which version is the newest. Try again in a while."
             exit 1
         fi
-        echo -e "Got Shabah test version: ${last_version}, beginning the installation..."
     elif [ $# == 0 ]; then
         last_version=$(curl -Ls "https://api.github.com/repos/SandBaad/Shabah/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
         if [[ ! -n "$last_version" ]]; then
-            echo -e "${red}Failed to fetch the Shabah version, it maybe due to Github API restrictions, please try it later${plain}"
+            ui_bad "GitHub does not say which version is the newest. Try again in a while."
             exit 1
         fi
-        echo -e "Got Shabah latest version: ${last_version}, beginning the installation..."
     else
         last_version=$1
-        echo -e "Beginning to install Shabah ${last_version}"
     fi
     if ! [[ "$last_version" =~ ^v?[0-9]+(\.[0-9]+){1,3}(-dev\.[0-9]+)?$ ]]; then
-        echo -e "${red}Invalid version: ${last_version}${plain}"; exit 1
+        ui_bad "Not a version: ${last_version}"; exit 1
     fi
-    wget -q --show-progress -O ${tmp}/shabah.tar.gz "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"
-    if [[ $? -ne 0 ]] || ! tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
-        echo -e "${red}Downloading Shabah ${last_version} failed, please be sure that your server can access Github${plain}"
+    local before=''
+    [[ -x ${BIN} ]] && before=$(timeout 5 ${BIN} -v 2>/dev/null | tail -1 | tr -d '[:space:]')
+    ui_fetch "Downloading Shabah ${last_version}" "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz" ${tmp}/shabah.tar.gz
+    if [[ $? -ne 0 ]] || ! ui_run "Unpacking" tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
+        ui_note "This server must be able to reach github.com"
         rm -rf ${tmp}; exit 1
     fi
-    [[ -f ${tmp}/x-ui/x-ui && -d ${tmp}/x-ui/bin ]] || { echo -e "${red}The downloaded archive is incomplete${plain}"; rm -rf ${tmp}; exit 1; }
+    [[ -f ${tmp}/x-ui/x-ui && -d ${tmp}/x-ui/bin ]] || { ui_bad "The downloaded file is incomplete"; rm -rf ${tmp}; exit 1; }
 
     # only now that the new version is safely on disk, touch the old install
     move_old_shabah
     [[ -f ${DATA_DIR}/x-ui.db ]] || FRESH=1
     if [[ -e ${INSTALL_DIR}/ ]]; then
-        systemctl stop shabah 2>/dev/null
+        ui_run "Stopping ${before:-the old version}" systemctl stop shabah
         mv ${INSTALL_DIR} ${BACKUP_DIR}
         [[ -f ${DATA_DIR}/x-ui.db ]] && cp -f ${DATA_DIR}/x-ui.db ${BACKUP_DIR}/
     fi
@@ -282,41 +421,31 @@ install_shabah() {
 
     systemctl daemon-reload
     systemctl enable shabah >/dev/null 2>&1
-    systemctl start shabah
     local ok=0
-    for i in $(seq 1 15); do
-        sleep 1
-        if systemctl is-active --quiet shabah; then ok=1; break; fi
-    done
+    ui_run "Starting Shabah ${last_version}" start_and_wait && ok=1
     if [[ $ok == 0 ]]; then
-        if [[ -d ${BACKUP_DIR} ]]; then restore_backup; else echo -e "${red}Shabah did not start. Check: shabah log${plain}"; fi
+        if [[ -d ${BACKUP_DIR} ]]; then restore_backup; else ui_note "See what happened: shabah log"; fi
         exit 1
     fi
     rm -rf ${BACKUP_DIR}
 
-    echo -e "${green}Shabah ${last_version}${plain} installation finished, it is up and running now..."
-    echo -e ""
+    if [[ -n "$before" && "$before" != "${last_version#v}" ]]; then
+        ui_good "${bold}Updated${plain}  ${before} ${ui_to} ${last_version#v}"
+    else
+        ui_good "${bold}Shabah ${last_version#v} is running${plain}"
+    fi
+    show_card
+    echo
     if [[ $FRESH == 1 && "$ACCESS" == "private" ]]; then
         /usr/bin/shabah access private
     elif [[ $FRESH == 1 && "$ACCESS" == "domain" ]]; then
         /usr/bin/shabah access domain
     else
-        echo -e "You may access the Panel with following URL(s):${yellow}"
-        ${BIN} uri
-        echo -e "${plain}"
+        printf '  %sYour panel%s\n\n' "$bold" "$plain"
+        ${BIN} uri 2>/dev/null | while read -r l; do [[ -n "$l" ]] && printf '  %s%s%s %s\n' "$dim" "$ui_edge" "$plain" "$l"; done
     fi
-    echo "Shabah Control Menu Usage"
-    echo "------------------------------------------"
-    echo "shabah              - Admin Management Script"
-    echo "shabah start|stop|restart|status|log"
-    echo "shabah settings     - Current Settings"
-    echo "shabah update       - Update"
-    echo "shabah uninstall    - Uninstall"
-    echo "shabah firewall     - Smart firewall (close unused ports)"
-    echo "shabah access       - Hide the panel, use a domain, or make it public"
-    echo "shabah node         - Join a server network: node join | status | leave"
-    echo "shabah help         - All commands"
-    echo "------------------------------------------"
+    echo
+    printf '  %sEverything else: type %s%sshabah%s\n' "$dim" "$plain" "$bold" "$plain"
 }
 
 # Arguments: [version] [--join [code]]
@@ -337,36 +466,44 @@ set -- "${ARGS[@]}"
 
 if [[ $JOIN == 1 && -z "$JOIN_CODE" ]]; then
     if [[ ! -t 0 ]]; then
-        echo -e "${red}--join needs the code: run this in a terminal, or pass it after --join${plain}"; exit 2
+        ui_bad "--join needs the code: run this in a terminal, or pass it after --join"; exit 2
     fi
-    read -r -p "Paste the join code from the main panel: " JOIN_CODE
+    read -rp "  ${ui_ask} Paste the join code from the main panel: " JOIN_CODE
     JOIN_CODE=$(echo "$JOIN_CODE" | tr -d '[:space:]')
-    [[ "$JOIN_CODE" == SHJ* ]] || { echo -e "${red}That does not look like a join code.${plain}"; exit 2; }
+    [[ "$JOIN_CODE" == SHJ* ]] || { ui_bad "That does not look like a join code"; exit 2; }
 fi
 
-echo -e "${green}Running...${plain}"
-install_dependencies
+UI_LOG=$(mktemp /tmp/shabah-install.XXXXXX)
+trap 'rm -f "$UI_LOG"' EXIT
+UI_SLOW=1
+ui_logo "${dim}Shabah on ${release} ${VERSION_ID} ${ui_sep} $(arch)${plain}"
+UI_SLOW=''
 note_other_panels
+if ! ui_run "Preparing this server" install_dependencies; then
+    ui_note "Some packages could not be installed. The last lines were:"
+    tail -5 "$UI_LOG" | sed 's/^/    /'
+fi
 install_shabah $1
 
 if [[ $FRESH == 1 && $JOIN == 0 && "${XUI_NONINTERACTIVE}" != "1" && -t 0 ]]; then
     echo
-    read -p "Set up the smart firewall now? It keeps only the ports in use and blocks the rest [y/N]: " fw
+    read -rp "  ${ui_ask} Close all ports nobody uses, with the smart firewall? ${dim}[y/N]${plain} " fw
     if [[ "$fw" == "y" || "$fw" == "Y" ]]; then
         /usr/bin/shabah firewall
     else
-        echo -e "You can do it later with: ${green}shabah firewall${plain}"
+        printf '  %sLater: shabah firewall%s\n' "$dim" "$plain"
     fi
 fi
 
 if [[ $JOIN == 1 ]]; then
     echo
-    echo -e "${green}Joining the server network...${plain}"
+    printf '  %sJoining the server network%s\n' "$bold" "$plain"
     if printf '%s\n' "$JOIN_CODE" | ${BIN} node join -; then
         systemctl restart shabah || exit 1
-        echo -e "${green}This server is now part of the network.${plain}"
+        ui_good "This server is part of the network now"
     else
-        echo -e "${red}Joining failed. You can retry later with: shabah node join${plain}"
+        ui_bad "Joining failed. Try again with: shabah node join"
         exit 1
     fi
 fi
+echo

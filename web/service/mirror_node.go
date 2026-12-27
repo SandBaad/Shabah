@@ -215,7 +215,7 @@ func (m *mirrorNodeState) look(ctx context.Context, now time.Time) {
 	if lost && !m.isAwake() && !online(ctx) {
 		return // it is this server that has no internet
 	}
-	busy := len(GetOnlineUsersCache()) > 0
+	busy := slices.ContainsFunc(GetOnlineUsersCache(), func(u xray.OnlineUserInfo) bool { return !u.Idle }) // a sleeping phone does not notice
 	m.mu.Lock()
 	want, why := m.awake, m.why
 	switch {

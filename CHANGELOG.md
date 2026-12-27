@@ -3,6 +3,19 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.23.0
+
+- A client whose VPN is on but who does nothing (asleep, for example) stays online. The panel sees that the connection is still there, also through an entry server, and says "Online, idle". Whoever switches the VPN off is offline within seconds, as before.
+- Overview: how many are online now, how many of them are idle, and on which inbound. It replaces "n of m online" beside Direct.
+- Overview and Servers say when a new stable Xray is out. Updating stays your decision, and covers all your servers as before.
+- Tunnels: when a port is closed somewhere between two servers, the method that uses it moves to another port by itself. Until now it stayed red.
+- A route that is switched off says so in the middle of its box.
+- Firewall: `shabah firewall` no longer opens the panel's port when the panel is hidden, and asks first when that port is closed for the internet.
+- Fixed: `shabah node leave` in the terminal crashed.
+- Fixed: the `shabah` command waited for minutes on servers with big logs, and after showing the settings where ipify.org is blocked.
+- An address of another x-ui (`.../panel/`) leads to the login page instead of an empty one.
+- The command for moving from 3x-ui is gone again.
+
 ## 1.22.2
 
 - `shabah move-3x`: a REALITY inbound with several server names gives out one of them at random, in 3x-ui as in Shabah. The comparison took that for a difference and stopped. Now it checks that both give out names the server knows, and that 3x-ui does not always give the same one.

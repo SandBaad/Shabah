@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-func busyAddresses(map[uint16]bool) map[string]bool { return nil }
+func readSockets(map[uint16]bool) (map[string]peerSockets, bool) { return nil, false }
 
 func closeConnections(map[string]bool, map[uint16]bool) error {
 	return errors.New("not supported here")

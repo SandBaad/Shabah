@@ -13,30 +13,38 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// busyAddresses returns the remote addresses that exchanged data with one of
-// the ports during the last four seconds.
-func busyAddresses(ports map[uint16]bool) map[string]bool {
-	out := map[string]bool{}
+// readSockets looks at the TCP connections to the ports, by remote address.
+// ok is false where the kernel does not tell.
+func readSockets(ports map[uint16]bool) (view map[string]peerSockets, ok bool) {
+	view = map[string]peerSockets{}
 	for _, family := range []uint8{unix.AF_INET, unix.AF_INET6} {
 		l, err := netlink.SocketDiagTCPInfo(family)
 		if err != nil {
 			continue
 		}
+		ok = true
 		for _, s := range l {
-			if s.InetDiagMsg == nil || s.TCPInfo == nil || s.TCPInfo.State != 1 || !ports[s.InetDiagMsg.ID.SourcePort] {
-				continue // 1: established
-			}
-			if min(s.TCPInfo.Last_data_sent, s.TCPInfo.Last_data_recv) > 4000 {
+			if s.InetDiagMsg == nil || s.TCPInfo == nil || !ports[s.InetDiagMsg.ID.SourcePort] {
 				continue
 			}
 			ip := s.InetDiagMsg.ID.Destination
 			if v4 := ip.To4(); v4 != nil {
 				ip = v4
 			}
-			out[ip.String()] = true
+			p := view[ip.String()]
+			switch s.TCPInfo.State {
+			case 1: // established
+				p.open = true
+				p.busy = p.busy || min(s.TCPInfo.Last_data_sent, s.TCPInfo.Last_data_recv) <= 4000
+			case 4, 11: // we ended it, and the other side has not even confirmed that
+				p.lost = true
+			case 10: // listening
+				continue
+			}
+			view[ip.String()] = p
 		}
 	}
-	return out
+	return view, ok
 }
 
 // closeConnections ends the connections from these addresses to the ports and

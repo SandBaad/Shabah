@@ -86,6 +86,7 @@ type Status struct {
 type Release struct {
 	TagName string `json:"tag_name"`
 	Id      uint   `json:"id"`
+	Test    bool   `json:"prerelease"`
 }
 
 type ServerService struct {
@@ -215,7 +216,7 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 
 func (s *ServerService) GetXrayVersions() ([]string, error) {
 	url := "https://api.github.com/repos/XTLS/Xray-core/releases"
-	resp, err := http.Get(url)
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get(url)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +238,7 @@ func (s *ServerService) GetXrayVersions() ([]string, error) {
 		return nil, err
 	}
 	var versions []string
+	coreNews.take(releases)
 	for _, release := range releases {
 		versions = append(versions, release.TagName)
 		// Limit: v26.11.9

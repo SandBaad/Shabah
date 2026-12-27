@@ -60,7 +60,6 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 **Look, install and run**
 - Black and white, dark or light, made for a desktop and a phone, in English and Persian (right to left).
 - Runs next to 3x-ui or another x-ui without touching it (own service, folders and ports).
-- Takes over from 3x-ui on the same server with one command and a few seconds of interruption: `shabah move-3x`. Ports, keys, paths and subscription links stay the same, it compares everything before and after, and goes back by itself if something is off.
 - Updates are checked before they replace anything, and roll back by themselves if the new version doesn't start.
 - A smart firewall (`shabah firewall`) that never resets ufw and won't block servers that run tunnels or Docker.
 
@@ -627,7 +626,6 @@ shabah setting -resetTwoFactor
 **ظاهر، نصب و اجرا**
 - سیاه و سفید، تیره و روشن، برای کامپیوتر و گوشی، فارسی کامل و راست‌به‌چپ
 - کنار 3x-ui یا x-ui دیگر نصب می‌شود و به آن‌ها دست نمی‌زند
-- با یک دستور جای 3x-ui همان سرور را می‌گیرد و فقط چند ثانیه قطعی دارد: `shabah move-3x`. پورت‌ها، کلیدها، مسیرها و لینک‌های ساب همان می‌مانند؛ قبل و بعد همه‌چیز را مقایسه می‌کند و اگر چیزی درست نباشد خودش به 3x-ui برمی‌گردد
 - آپدیت قبل از جایگزینی چک می‌شود و اگر بالا نیاید خودکار به نسخه‌ی قبلی برمی‌گردد
 - فایروال هوشمند (`shabah firewall`) که ufw را ریست نمی‌کند
 

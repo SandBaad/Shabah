@@ -279,7 +279,7 @@
                 config: '{{ i18n "sb.configs" }}', allConfigs: '{{ i18n "sb.allConfigs" }}', search: '{{ i18n "search" }}', client: '{{ i18n "sb.client" }}', mayUse: '{{ i18n "sb.mayUse" }}', traffic: '{{ i18n "sb.traffic" }}', expiry: '{{ i18n "sb.expiry" }}', expires: '{{ i18n "sb.expires" }}', enable: '{{ i18n "enable" }}', noConfig: '{{ i18n "sb.noConfig" }}',
                 linksQr: '{{ i18n "sb.linksQr" }}', links: '{{ i18n "sb.links" }}', edit: '{{ i18n "edit" }}', resetTraffic: '{{ i18n "pages.inbounds.resetTraffic" }}', resetAsk: '{{ i18n "sb.resetAsk" }}', reset: '{{ i18n "reset" }}', del: '{{ i18n "delete" }}', delAsk: '{{ i18n "sb.delAsk" }}', cancel: '{{ i18n "cancel" }}', save: '{{ i18n "sb.save" }}', create: '{{ i18n "sb.create" }}',
                 showMore: '{{ i18n "sb.showMore" }}', nothing: '{{ i18n "sb.nothingFound" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}', noClients: '{{ i18n "sb.noClients" }}', noInbounds: '{{ i18n "sb.noInboundsYet" }}', toInbounds: '{{ i18n "sb.toInbounds" }}', close: '{{ i18n "sb.close" }}', lastSeen: '{{ i18n "sb.lastSeen" }}',
-                online: '{{ i18n "sb.online" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
+                online: '{{ i18n "sb.online" }}', idle: '{{ i18n "sb.onIdleState" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
                 down: '{{ i18n "sb.down" }}', up: '{{ i18n "sb.up" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', share: '{{ i18n "sb.share" }}', saveQr: '{{ i18n "sb.saveQr" }}', saveFile: '{{ i18n "sb.saveFile" }}', usingNow: '{{ i18n "sb.usingNow" }}', subHint: '{{ i18n "sb.subHint" }}', subscription: '{{ i18n "sb.subscription" }}',
                 ips: '{{ i18n "sb.ips" }}', usage: '{{ i18n "sb.usage" }}', subOff: '{{ i18n "sb.subOff" }}', unknownDevice: '{{ i18n "sb.unknownDevice" }}', blocked: '{{ i18n "sb.blocked" }}', updatedAgo: '{{ i18n "sb.updatedAgo" }}', block: '{{ i18n "sb.block" }}', unblock: '{{ i18n "sb.unblock" }}', more: '{{ i18n "sb.moreDetails" }}', blockDeviceAsk: '{{ i18n "sb.blockDeviceAsk" }}', blockSub: '{{ i18n "sb.blockSub" }}', blockCut: '{{ i18n "sb.blockCut" }}',
                 firstSeen: '{{ i18n "sb.firstSeen" }}', lastUpdate: '{{ i18n "sb.lastUpdate" }}', updates: '{{ i18n "sb.updates" }}', recognised: '{{ i18n "sb.recognised" }}', byId: '{{ i18n "sb.byId" }}', byApp: '{{ i18n "sb.byApp" }}', forgetDevice: '{{ i18n "sb.forgetDevice" }}', noDevices: '{{ i18n "sb.noDevices" }}', deviceLimitNow: '{{ i18n "sb.deviceLimitNow" }}',
@@ -303,6 +303,7 @@
             filters() { return [['', this.T.all], ['online', this.T.online], ['near', this.T.soon], ['out', this.T.depleted], ['off', this.T.disabled]]; },
             usable() { return this.inbounds.filter(i => i.multi); },
             byId() { const m = {}; this.inbounds.forEach(i => { m[i.id] = i; }); return m; },
+            idles() { const m = {}; this.onlines.forEach(u => { if (u.idle) m[u.email] = true; }); return m; },
             live() { const m = {}; this.onlines.forEach(u => { m[u.email] = u.ips || {}; }); return m; },
             people() { return this.raw.map(this.view); },
             count() {
@@ -402,14 +403,14 @@
             short(v) { const s = this.size(v); return parseFloat(s[0]) >= 100 ? Math.round(s[0]) + s[1] : parseFloat(parseFloat(s[0]).toFixed(1)) + s[1]; },
             view(r) {
                 const now = Date.now(), T = this.T;
-                const configs = r.configs.map(c => ({ ...c, name: (this.byId[c.inboundId] || {}).name || '#' + c.inboundId, live: !!this.live[c.email] })).sort((a, b) => b.live - a.live);
-                const live = configs.some(c => c.live), used = r.up + r.down;
+                const configs = r.configs.map(c => ({ ...c, name: (this.byId[c.inboundId] || {}).name || '#' + c.inboundId, live: !!this.live[c.email], idle: !!this.idles[c.email] })).sort((a, b) => b.live - a.live);
+                const live = configs.some(c => c.live), on = live && configs.every(c => !c.live || c.idle) ? T.idle : T.online, used = r.up + r.down;
                 // clients from before keep a limit per config until they are saved here
                 const quota = r.shared ? r.total : r.configs.reduce((n, c) => n < 0 || !c.total ? -1 : n + c.total, 0);
                 const ends = r.configs.map(c => c.expiry).filter(e => e > 0), expiry = r.shared ? r.expiryTime : ends.length === r.configs.length && ends.length ? Math.max(...ends) : r.expiryTime;
                 const near = expiry > 0 && expiry - now < this.expireDiff || quota > 0 && quota - used < this.trafficDiff;
                 const state = !r.enable ? { id: 'off', text: T.disabled, cls: 'sb-mute', bar: '' } : !r.active ? { id: 'out', text: T.depleted, cls: 'is-bad-t', bar: 'is-bad' }
-                    : near ? { id: 'near', text: (live ? T.online + ' · ' : '') + T.soon, cls: 'is-warn-t', bar: 'is-warn' } : { id: 'ok', text: live ? T.online : T.offline, cls: live ? 'is-ok-t' : 'sb-mute', bar: '' };
+                    : near ? { id: 'near', text: (live ? on + ' · ' : '') + T.soon, cls: 'is-warn-t', bar: 'is-warn' } : { id: 'ok', text: live ? on : T.offline, cls: live ? 'is-ok-t' : 'sb-mute', bar: '' };
                 return { ...r, group: r.group || '', configs, live, used, quota: Math.max(0, quota), expiry, state };
             },
             quotaText(p) { return p.quota > 0 ? this.T.ofTotal.replace('{n}', '\u2066' + sizeFormat(p.quota) + '\u2069') : this.T.noLimit; },

@@ -22,14 +22,17 @@ var (
 	ipBlockAfterRemove bool
 
 	onlineActivityMu sync.Mutex
-	onlineLastActive = map[string]time.Time{}
+	onlineSeen       = map[string]*presence{}
 	onlineBytes      = map[string]int64{} // counters at the last look
 )
 
-// onlineActivityWindow is how long a connected client stays online after it was
-// last active. The core keeps a connection open long after a client left, so an
-// open connection alone is not enough.
-const onlineActivityWindow = 20 * time.Second
+const (
+	// onlineActivityWindow is how long a client stays online after it was last
+	// active, whatever its connections look like.
+	onlineActivityWindow = 20 * time.Second
+	coreIdle             = 300 * time.Second // the core's connIdle, which the panel leaves as it is
+	sleepGrace           = 10 * time.Minute
+)
 
 type blockedKey struct {
 	IP   string
@@ -67,7 +70,7 @@ func cloneOnlineUsers(users []xray.OnlineUserInfo) []xray.OnlineUserInfo {
 	result := make([]xray.OnlineUserInfo, len(users))
 	for i, u := range users {
 		result[i].Email = u.Email
-		result[i].Bytes, result[i].Active = u.Bytes, u.Active
+		result[i].Bytes, result[i].Active, result[i].Idle = u.Bytes, u.Active, u.Idle
 		result[i].IPs = make(map[string]int64, len(u.IPs))
 		for ip, ts := range u.IPs {
 			result[i].IPs[ip] = ts
@@ -94,33 +97,120 @@ func GetOnlineUsersCache() []xray.OnlineUserInfo {
 
 func ClearOnlineUsersCache() {
 	onlineActivityMu.Lock()
-	onlineLastActive = map[string]time.Time{}
+	onlineSeen = map[string]*presence{}
 	onlineBytes = map[string]int64{}
 	onlineActivityMu.Unlock()
 	SetOnlineUsersCache(nil)
 }
 
-// filterActiveOnlineUsers keeps the connected users whose downlink was seen
-// within onlineActivityWindow of now, and forgets the rest.
-func filterActiveOnlineUsers(users []xray.OnlineUserInfo, now time.Time) []xray.OnlineUserInfo {
+// filterOnline decides who is online, out of the users the core has connections
+// of. A phone whose VPN is on but does nothing is online, too: its connections
+// are open. That an open connection alone says little (the core keeps one long
+// after a client left) is why the kernel is asked: when a client leaves, its
+// side is closed there at once.
+//
+// After coreIdle without a byte the core ends a connection by itself, and
+// XHTTP clients do the same. Then nothing is left to see, although the VPN is
+// still on, so such a client stays for sleepGrace, unless the end of the
+// connection was not confirmed: then the phone is gone.
+//
+// seen is nil where the kernel tells nothing: then only activity counts.
+func filterOnline(users []xray.OnlineUserInfo, seen map[string]peerSockets, now time.Time) []xray.OnlineUserInfo {
 	onlineActivityMu.Lock()
 	defer onlineActivityMu.Unlock()
 
-	lastActive := make(map[string]time.Time, len(users))
+	next := make(map[string]*presence, len(users))
 	result := make([]xray.OnlineUserInfo, 0, len(users))
-	for _, user := range users {
-		last, seen := onlineLastActive[user.Email]
-		if user.Active {
-			last, seen = now, true
+	listed, holders := make(map[string]bool, len(users)), map[string]int{}
+	for _, u := range users {
+		listed[u.Email] = true
+		for ip := range u.IPs {
+			holders[ip]++
 		}
-		if !seen || now.Sub(last) > onlineActivityWindow {
+	}
+	keep := func(u xray.OnlineUserInfo, p *presence) {
+		u.Idle = now.Sub(p.active) > onlineActivityWindow
+		next[u.Email] = p
+		result = append(result, u)
+	}
+	for _, u := range users {
+		p := onlineSeen[u.Email]
+		if u.Active {
+			if p == nil {
+				p = &presence{}
+			}
+			p.active, p.ips = now, u.IPs
+			p.asleep = time.Time{}
+			keep(u, p)
 			continue
 		}
-		lastActive[user.Email] = last
-		result = append(result, user)
+		open, known := false, false
+		for ip := range u.IPs {
+			s, ok := seen[bareIP(ip)]
+			open, known = open || s.open, known || ok
+		}
+		// no TCP connection in any state: it comes by UDP or through a CDN, and
+		// the core's own list is all there is
+		if p == nil {
+			if !open {
+				continue // nothing has come from it since the panel looks
+			}
+			p = &presence{active: now.Add(-onlineActivityWindow - time.Second)} // the panel has just started
+		}
+		if seen != nil && len(u.IPs) > 0 && (open || !known) {
+			p.ips, p.asleep = u.IPs, time.Time{}
+			keep(u, p)
+			continue
+		}
+		if now.Sub(p.active) <= onlineActivityWindow || p.sleeps(seen, now) {
+			keep(u, p)
+		}
 	}
-	onlineLastActive = lastActive
+	for email, p := range onlineSeen {
+		if listed[email] {
+			continue
+		}
+		u := xray.OnlineUserInfo{Email: email, IPs: map[string]int64{}}
+		for ip, at := range p.ips { // an XHTTP client's connection, with nothing going on in it
+			if seen[bareIP(ip)].open && holders[ip] == 0 {
+				u.IPs[ip] = at
+			}
+		}
+		if len(u.IPs) > 0 {
+			p.asleep = time.Time{}
+			keep(u, p)
+		} else if p.sleeps(seen, now) {
+			keep(u, p)
+		}
+	}
+	onlineSeen = next
 	return result
+}
+
+// presence is what is remembered of somebody online.
+type presence struct {
+	active time.Time        // when something last moved
+	asleep time.Time        // since when nothing is open any more
+	ips    map[string]int64 // where it was connected from
+}
+
+// sleeps tells whether a client without an open connection is only asleep.
+func (p *presence) sleeps(seen map[string]peerSockets, now time.Time) bool {
+	if seen == nil {
+		return false
+	}
+	for ip := range p.ips {
+		if seen[bareIP(ip)].lost {
+			return false
+		}
+	}
+	if p.asleep.IsZero() {
+		if now.Sub(p.active) < coreIdle-10*time.Second {
+			return false // it was the client who ended it
+		}
+		p.asleep = now
+	}
+	return now.Sub(p.asleep) < sleepGrace
 }
 
 func InitOnlineStore(fw iplimit.Firewall, blockAfterRemove bool) error {

@@ -482,6 +482,10 @@ type OnlineUserInfo struct {
 	Down  int64 `json:"-"`
 	// Active: something was sent, received or opened since the last look.
 	Active bool `json:"-"`
+	// Idle: connected, but nothing has moved for a while.
+	Idle bool `json:"idle,omitempty"`
+	// Inbound is the one the client is on, as the admin named it.
+	Inbound string `json:"inbound,omitempty"`
 }
 
 func userStatToOnlineUserInfo(user *statsService.UserStat) OnlineUserInfo {

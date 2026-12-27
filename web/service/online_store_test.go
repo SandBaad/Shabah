@@ -490,51 +490,90 @@ func emails(users []xray.OnlineUserInfo) []string {
 	return result
 }
 
-// A traffic reset zeroes every downlink counter: a client that was active a
-// moment ago must stay online through it, and only drop out once it has been
-// idle for the whole window.
-func TestFilterActiveOnlineUsersSurvivesTrafficReset(t *testing.T) {
+func onlineAt(t *testing.T) (look func(at time.Duration, seen map[string]peerSockets, users ...xray.OnlineUserInfo) string) {
+	t.Helper()
 	ClearOnlineUsersCache()
 	t.Cleanup(ClearOnlineUsersCache)
-	start := time.Unix(1000, 0)
-
-	got := filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", true), activeUser("idle", false)}, start)
-	if names := emails(got); len(names) != 1 || names[0] != "a" {
-		t.Fatalf("first refresh = %v, want [a]: a connection that never carried downlink is not online", names)
-	}
-
-	got = filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", false)}, start.Add(2*time.Second))
-	if len(got) != 1 {
-		t.Fatal("a client dropped out on the refresh right after a traffic reset")
-	}
-
-	got = filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", false)}, start.Add(onlineActivityWindow+time.Second))
-	if len(got) != 0 {
-		t.Fatal("a client idle for longer than the window is still online")
+	start := time.Unix(100000, 0)
+	return func(at time.Duration, seen map[string]peerSockets, users ...xray.OnlineUserInfo) string {
+		l := filterOnline(users, seen, start.Add(at))
+		if len(l) == 0 {
+			return "off"
+		}
+		if len(l) > 1 {
+			t.Fatal("more than one:", l)
+		}
+		if l[0].Idle {
+			return "idle"
+		}
+		return "on"
 	}
 }
 
-func TestFilterActiveOnlineUsersForgetsDisconnectedClients(t *testing.T) {
-	ClearOnlineUsersCache()
-	t.Cleanup(ClearOnlineUsersCache)
-	start := time.Unix(1000, 0)
+// Where the kernel tells nothing, only activity counts, and a traffic reset,
+// which zeroes every counter, must not throw anybody out.
+func TestOnlineByActivityAlone(t *testing.T) {
+	look, s := onlineAt(t), time.Second
+	if got := look(0, nil, activeUser("idle", false)); got != "off" {
+		t.Error("never carried anything:", got)
+	}
+	for _, c := range []struct {
+		at     time.Duration
+		active bool
+		want   string
+	}{{s, true, "on"}, {3 * s, false, "on"}, {20 * s, false, "on"}, {23 * s, false, "off"}, {24 * s, false, "off"}} {
+		if got := look(c.at, nil, activeUser("a", c.active)); got != c.want {
+			t.Errorf("after %s: %s, want %s", c.at, got, c.want)
+		}
+	}
+}
 
-	filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", true)}, start)
-	filterActiveOnlineUsers(nil, start.Add(2*time.Second))
-	got := filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", false)}, start.Add(4*time.Second))
-	if len(got) != 0 {
-		t.Fatal("a client that reconnected without downlink inherited activity from before it left")
+func TestOnlineWithoutTraffic(t *testing.T) {
+	const s, m = time.Second, time.Minute
+	open, half, lost, none := map[string]peerSockets{"192.0.2.1": {open: true}}, map[string]peerSockets{"192.0.2.1": {}}, map[string]peerSockets{"192.0.2.1": {lost: true}}, map[string]peerSockets{}
+	user := func(active bool) xray.OnlineUserInfo {
+		return xray.OnlineUserInfo{Email: "a", IPs: map[string]int64{"192.0.2.1": 1}, Active: active}
+	}
+	type step struct {
+		at    time.Duration
+		seen  map[string]peerSockets
+		users []xray.OnlineUserInfo
+		want  string
+	}
+	here, silent, gone := []xray.OnlineUserInfo{user(true)}, []xray.OnlineUserInfo{user(false)}, []xray.OnlineUserInfo(nil)
+	for name, steps := range map[string][]step{
+		"asleep with the VPN on, then awake":   {{0, open, here, "on"}, {30 * s, open, silent, "idle"}, {4 * m, open, silent, "idle"}, {301 * s, none, gone, "idle"}, {10 * m, none, gone, "idle"}, {11 * m, open, here, "on"}, {12 * m, none, gone, "off"}},
+		"asleep for good":                      {{0, open, here, "on"}, {299 * s, none, gone, "idle"}, {14 * m, none, gone, "idle"}, {16 * m, none, gone, "off"}},
+		"switched off while busy":              {{0, open, here, "on"}, {2 * s, none, gone, "off"}},
+		"switched off after a silence":         {{0, open, here, "on"}, {90 * s, open, silent, "idle"}, {92 * s, none, gone, "off"}},
+		"left, and the core has not noticed":   {{0, open, here, "on"}, {10 * s, half, silent, "on"}, {25 * s, half, silent, "off"}},
+		"the phone lost its network":           {{0, open, here, "on"}, {200 * s, open, silent, "idle"}, {301 * s, lost, gone, "off"}},
+		"XHTTP keeps its connection":           {{0, open, here, "on"}, {5 * s, open, gone, "on"}, {60 * s, open, gone, "idle"}, {62 * s, none, gone, "off"}},
+		"by UDP or a CDN the core is believed": {{0, none, here, "on"}, {90 * s, none, silent, "idle"}, {92 * s, none, gone, "off"}},
+		"the panel was started just now":       {{0, open, silent, "idle"}},
+	} {
+		look := onlineAt(t)
+		for _, st := range steps {
+			if got := look(st.at, st.seen, st.users...); got != st.want {
+				t.Errorf("%s, after %s: %s, want %s", name, st.at, got, st.want)
+			}
+		}
+	}
+	// somebody else's connection from the same address keeps nobody online
+	look := onlineAt(t)
+	look(0, open, user(true))
+	other := user(true)
+	other.Email = "b"
+	if l := filterOnline([]xray.OnlineUserInfo{other}, open, time.Unix(100030, 0)); len(l) != 1 || l[0].Email != "b" {
+		t.Error("shared address:", l)
 	}
 }
 
 func TestClearOnlineUsersCacheForgetsActivity(t *testing.T) {
+	look := onlineAt(t)
+	look(0, nil, activeUser("a", true))
 	ClearOnlineUsersCache()
-	t.Cleanup(ClearOnlineUsersCache)
-	start := time.Unix(1000, 0)
-
-	filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", true)}, start)
-	ClearOnlineUsersCache()
-	if got := filterActiveOnlineUsers([]xray.OnlineUserInfo{activeUser("a", false)}, start.Add(time.Second)); len(got) != 0 {
+	if got := look(time.Second, nil, activeUser("a", false)); got != "off" {
 		t.Fatal("activity survived a cleared cache, as after an xray stop")
 	}
 }

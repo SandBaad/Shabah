@@ -34,25 +34,31 @@ func TestSplicedConnectionIsActive(t *testing.T) {
 	defer c.Close()
 	_, _ = c.Read(make([]byte, 4))
 	port := uint16(l.Addr().(*net.TCPAddr).Port)
-	if busyAddresses(map[uint16]bool{port: true}) == nil || len(busyAddresses(map[uint16]bool{port: true})) == 0 {
+	seen, ok := readSockets(map[uint16]bool{port: true})
+	if !ok || !seen["127.0.0.77"].open {
 		t.Skip("socket information is not available here")
 	}
-	if busyAddresses(map[uint16]bool{port + 1: true})["127.0.0.77"] {
+	if other, _ := readSockets(map[uint16]bool{port + 1: true}); other["127.0.0.77"].open {
 		t.Error("another port's connection counted")
 	}
 	user := func(e string) xray.OnlineUserInfo {
 		return xray.OnlineUserInfo{Email: e, IPs: map[string]int64{"127.0.0.77": 1}}
 	}
 	one := []xray.OnlineUserInfo{user("a")}
-	socketsRead = time.Time{}
-	markSpliced(one, map[uint16]bool{port: true})
+	markSpliced(one, seen)
 	if !one[0].Active {
 		t.Error("a carried connection must count")
 	}
 	two := []xray.OnlineUserInfo{user("a"), user("b")}
-	socketsRead = time.Time{}
-	markSpliced(two, map[uint16]bool{port: true})
+	markSpliced(two, seen)
 	if two[0].Active || two[1].Active {
 		t.Error("nobody can tell whose connection this is")
+	}
+	c.Close() // the client leaves, the server has not closed its side
+	time.Sleep(50 * time.Millisecond)
+	if seen, _ = readSockets(map[uint16]bool{port: true}); seen["127.0.0.77"].open {
+		t.Error("a client that left still counts as connected")
+	} else if _, known := seen["127.0.0.77"]; !known {
+		t.Error("what is left of its connection is not seen")
 	}
 }

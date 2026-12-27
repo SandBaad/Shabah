@@ -313,7 +313,7 @@ func (s *TunnelService) waysOf(p *model.TunnelPair) (*pairWays, error) {
 			}
 		}
 	}
-	busy, works := map[string]bool{}, map[string]bool{}
+	busy, works, closed := map[string]bool{}, map[string]bool{}, filtered.of(p, side)
 	for _, st := range side.Tun {
 		if st.Pair == p.Id {
 			for _, w := range st.Ways {
@@ -337,6 +337,11 @@ func (s *TunnelService) waysOf(p *model.TunnelPair) (*pairWays, error) {
 			i = len(pw.Ways) - 1
 		}
 		w := &pw.Ways[i]
+		if closed[kind] && w.Port > 0 {
+			for _, port := range filtered.tried(p.Id, kind, w.Port) {
+				taken[port] = true
+			}
+		}
 		if w.Port > 0 && (taken[w.Port] || busy[kind]) {
 			taken[w.Port] = true
 			w.Port = pickWayPort(kind, taken)
@@ -351,6 +356,81 @@ func (s *TunnelService) waysOf(p *model.TunnelPair) (*pairWays, error) {
 		}
 	}
 	return &pw, nil
+}
+
+// A port can be closed somewhere between two servers while everything else
+// passes: UDP 443 for one, on some lines to Iran. Nobody tells; the way just
+// never works. So a way that has had no answer for long, while GRE does well,
+// moves to another port, and to the next one later, less and less often.
+type filteredPorts struct {
+	mu   sync.Mutex
+	ways map[string]*stuckWay // pair and kind
+}
+
+type stuckWay struct {
+	since time.Time // without an answer; zero while it works
+	seen  time.Time // the last look
+	wait  time.Duration
+	ports []int // given up one after the other
+}
+
+const wayStuckFor = 10 * time.Minute
+
+var filtered = &filteredPorts{ways: map[string]*stuckWay{}}
+
+func stuckKey(pair int, kind string) string { return fmt.Sprint(pair, " ", kind) }
+
+// of returns the ways whose port should be changed now.
+func (f *filteredPorts) of(p *model.TunnelPair, side entrySide) map[string]bool {
+	out := map[string]bool{}
+	i := slices.IndexFunc(side.Tun, func(t TunnelStatus) bool { return t.Pair == p.Id })
+	if i < 0 {
+		return out
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now, t := time.Now(), side.Tun[i]
+	// changing a port starts all ways of the tunnel again, so not while clients
+	// are on one of them
+	calm := t.Healthy && (t.Way == "" || t.Way == wayGRE)
+	for _, w := range t.Ways {
+		if w.Kind == wayGRE || w.Kind == wayPing {
+			continue
+		}
+		k := stuckKey(p.Id, w.Kind)
+		s := f.ways[k]
+		if s == nil {
+			s = &stuckWay{wait: wayStuckFor}
+			f.ways[k] = s
+		}
+		switch {
+		case w.OK:
+			s.since, s.wait, s.ports = time.Time{}, wayStuckFor, nil
+		case w.Error != "" || w.Wait || s.since.IsZero() || now.Sub(s.seen) > 5*time.Minute: // the last: nobody looked meanwhile
+			s.since = now
+		case calm && now.Sub(s.since) > s.wait:
+			s.since, s.wait = now, min(2*s.wait, 6*time.Hour)
+			out[w.Kind] = true
+		}
+		s.seen = now
+	}
+	return out
+}
+
+// tried adds a port that did not work and returns all of them, or starts over
+// once every one of the usual ports had its turn.
+func (f *filteredPorts) tried(pair int, kind string, port int) []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := f.ways[stuckKey(pair, kind)]
+	if s == nil {
+		return []int{port}
+	}
+	if len(s.ports) >= 4 {
+		s.ports = nil
+	}
+	s.ports = append(s.ports, port)
+	return slices.Clone(s.ports)
 }
 
 // CarriesFor lists the ways of the tunnels one server has a side of.

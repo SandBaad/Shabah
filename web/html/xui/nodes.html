@@ -25,6 +25,8 @@
     .nr .sb-node { min-height: 62px; } .nr .sb-strip { min-height: 84px; }
     .nr .sb-node b { overflow: hidden; } .nr .sb-node b .sb-ltr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nr.is-off .sb-strip, .nr.is-off .sb-node { opacity: .6; }
+    .nr .nr-offbox { align-items: center; justify-content: center; text-align: center; } .nr-offbox b { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+    .nr.is-off .nr-offbox { opacity: 1; border-style: dashed; }
     .nr-w { display: block; border-top: 1.5px solid var(--sb-accent); } .nr-w.is-idle { border-top: 1.5px dashed var(--sb-mute); } .nr-w.is-bad { border-top: 1.5px dashed var(--sb-bad); }
     .nr-c { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding-inline-start: 10px; }
     .nr-note { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--sb-mute); } .nr-note:empty { display: none; } .nr-note b { font-weight: 500; color: var(--sb-text); }
@@ -100,7 +102,8 @@
                         <div v-for="x in routeRows" :key="x.key" class="nr" :class="{ 'is-off': x.off }">
                                 <div class="sb-node nr-a"><b class="sb-cut">[[ x.from ]]</b><span v-if="x.fromPort">{{ i18n "sb.port" }} [[ x.fromPort ]]</span></div>
                                 <i class="nr-w" :class="x.wire"></i>
-                                <div class="sb-strip">
+                                <div v-if="x.off" class="sb-strip nr-offbox"><b>[[ x.grade ]]</b></div>
+                                <div v-else class="sb-strip">
                                     <div class="sb-strip-h"><span>
                                         <template v-if="x.link"><span class="sb-m">{{ i18n "pages.nodes.ping" }} <b :class="{ 'is-bad-t': x.link.last < 0 }">[[ x.link.last < 0 ? '—' : ms(x.link.last) ]]<small>ms</small></b></span><span class="sb-m">{{ i18n "sb.loss" }} <b :class="{ 'is-bad-t': x.link.loss > 0 }">[[ x.link.loss ]]<small>%</small></b></span><span class="sb-m">{{ i18n "pages.nodes.jitter" }} <b>[[ ms(x.link.jitter) ]]<small>ms</small></b></span><span class="sb-m nr-mm" v-if="x.link.avg">{{ i18n "sb.minmax" }} <b>[[ Math.round(x.link.min) ]] / [[ Math.round(x.link.max) ]]</b></span></template>
                                         <span class="sb-m" v-if="x.active !== null">{{ i18n "sb.connections" }} <b>[[ x.active ]]</b></span>
@@ -144,6 +147,7 @@
                         <div class="sb-sec" style="gap: 0; padding-top: 4px">
                             <div v-for="n in roll.nodes" :key="n.id" class="nv"><div><b class="sb-cut">[[ n.name ]]</b><small :class="{ failed: 'is-bad-t', installing: 'is-warn-t', preparing: 'is-warn-t', ok: 'is-ok-t' }[n.state]" style="flex: none">[[ stateName(n.state) ]]</small></div><div><small class="sb-ltr">Xray <span>[[ n.core || '—' ]]</span></small><small class="sb-ltr">Shabah <span>[[ n.panel || '—' ]]</span></small></div><small v-if="n.error" dir="auto" style="overflow-wrap: anywhere">[[ n.error ]]</small></div>
                         </div>
+                        <div v-if="roll.news" class="sb-alert"><svg><use href="#i-dl"/></svg><span>[[ "{{ i18n "sb.coreNew" }}".replace('{v}', '\u2066' + roll.news + '\u2069') ]]<br><a href="{{ .base_path }}xui/#xray" style="text-decoration: underline">{{ i18n "sb.coreSee" }}</a></span></div>
                         <button v-if="roll.nodes.some(n => n.state === 'behind')" type="button" class="sb-btn is-main" @click="rollAct('others')"><svg class="sb-ic "><use href="#i-dl"/></svg>[[ "{{ i18n "sb.updateOthers" }}".replace('{v}', '\u2066' + roll.panel + '\u2069') ]]</button>
                         <div v-if="roll.nodes.length > 1" class="sb-sec"><label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 500; font-size: 13px">{{ i18n "sb.autoUpdate" }}<a-switch :checked="roll.auto" @change="v => rollAct(v ? 'autoOn' : 'autoOff')"></a-switch></label><span class="nd-muted" style="font-size: 12px">{{ i18n "sb.autoUpdateHint" }}</span></div>
                     </template>

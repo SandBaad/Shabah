@@ -143,9 +143,6 @@ func (a *SUBController) headers(c *gin.Context, subId, info string) {
 // Hiddify and others exchange with panels.
 func (a *SUBController) checkDevice(c *gin.Context, subId string) string {
 	h := c.Request.Header
-	if ip := net.ParseIP(requestIP(c)); ip != nil && ip.IsLoopback() && strings.HasSuffix(c.Request.UserAgent(), service.MoveCheckAgent) {
-		return "" // the move from 3x-ui comparing links, no device
-	}
 	v := a.personService.CheckDevice(subId, service.DeviceRequest{
 		HWID: h.Get("X-Hwid"), OS: h.Get("X-Device-Os"), OSVersion: h.Get("X-Ver-Os"), Model: h.Get("X-Device-Model"),
 		AppVersion: h.Get("X-App-Version"), UserAgent: c.Request.UserAgent(), IP: requestIP(c),

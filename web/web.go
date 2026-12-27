@@ -296,6 +296,12 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 
 	engine.NoRoute(func(c *gin.Context) {
+		// bookmarks from another x-ui: its pages are under panel/, and an empty
+		// 404 looks like a broken panel
+		if rest, ok := strings.CutPrefix(c.Request.URL.Path, basePath+"panel"); ok && c.Request.Method == http.MethodGet && (rest == "" || rest[0] == '/') {
+			c.Redirect(http.StatusTemporaryRedirect, basePath)
+			return
+		}
 		c.AbortWithStatus(http.StatusNotFound)
 	})
 
@@ -316,6 +322,7 @@ func (s *Server) startTask() {
 	s.cron.AddJob("@every 1s", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(job.NewIpLimitJob()))
 	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
 	s.cron.AddFunc("@every 6h", service.CleanupReach)
+	s.cron.AddFunc("@every 5m", service.LookForCore)
 	service.StartSiteFilters(s.ctx)
 	service.StartReach(s.ctx)
 	s.cron.AddJob("@every 1m", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(cron.FuncJob(service.WatchForNotices)))

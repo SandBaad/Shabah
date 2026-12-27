@@ -68,7 +68,8 @@ type NodeUpdateView struct {
 type RolloutView struct {
 	// the Xray version being rolled out ("" = nothing is running)
 	Target string `json:"target"`
-	Core   string `json:"core"` // what every server should run
+	Core   string `json:"core"`           // what every server should run
+	News   string `json:"news,omitempty"` // a newer Xray is out
 	Panel  string `json:"panel"`
 	Auto   bool   `json:"auto"` // servers follow this panel's Shabah version
 	Paused bool   `json:"paused"`
@@ -495,6 +496,9 @@ func (s *RolloutService) View() (*RolloutView, error) {
 	v := &RolloutView{Target: s.target(), Core: trimV(core), Panel: config.GetVersion(), Auto: s.Auto(), Member: LoadNodeIdentity() != nil, Nodes: []NodeUpdateView{}}
 	self := NodeUpdateView{Name: (&ClusterService{}).SelfName(), Role: (&ClusterService{}).SelfRole(), Online: true,
 		Core: InstalledCoreVersion(), Panel: config.GetVersion(), State: "ok"}
+	if !v.Member && v.Target == "" {
+		v.News = coreNews.newer(v.Core)
+	}
 	switch {
 	case selfErr != "":
 		self.State, self.Error = "failed", selfErr

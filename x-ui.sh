@@ -855,13 +855,18 @@ smart_firewall() {
     fi
 
     local panel_port=$(/usr/local/shabah/shabah setting -show true 2>/dev/null | grep -Eo 'port: [0-9]+' | awk '{print $2}')
+    local panel_open=1
+    panel_info | grep -qE '^listen: (127\.|::1)' && panel_open=0 # reached through SSH or a web server here
 
     # ufw already on: someone else owns the policy. Only add Shabah's own ports.
     if ufw status 2>/dev/null | grep -q "Status: active"; then
         echo -e "${green}ufw is already active on this server.${plain} Its policy and other rules stay as they are."
-        echo -e "Shabah will only open its own panel port and the ports of its inbounds (rules marked 'shabah')."
+        echo -e "Shabah will open the ports of its inbounds and of the subscription to everybody (rules marked 'shabah')."
         confirm "Let Shabah manage its own ports in ufw?" "y" || return 0
-        [[ -n "$panel_port" ]] && ufw allow "$panel_port/tcp" comment "shabah: panel" >/dev/null
+        # a panel nobody reaches from outside stays that way, unless its owner wants it otherwise
+        if [[ -n "$panel_port" && $panel_open == 1 ]] && ! ufw status 2>/dev/null | grep -qE "^${panel_port}(/tcp)? +ALLOW +Anywhere"; then
+            confirm "The panel's port ${panel_port} is closed for the internet. Open it?" "n" && ufw allow "$panel_port/tcp" comment "shabah: panel" >/dev/null
+        fi
         /usr/local/shabah/shabah setting -firewall on >/dev/null
         systemctl restart shabah 2>/dev/null
         echo -e "${green}Done.${plain} Turn it off any time with: ${green}shabah setting -firewall off${plain} (in the menu: firewall)"
@@ -880,7 +885,7 @@ smart_firewall() {
     declare -A keep
     local p
     for p in $ssh_ports; do keep["$p/tcp"]="ssh"; done
-    [[ -n "$panel_port" ]] && keep["$panel_port/tcp"]="Shabah panel"
+    [[ -n "$panel_port" && $panel_open == 1 ]] && keep["$panel_port/tcp"]="Shabah panel"
     while read -r spec proc; do
         [[ -z "$spec" ]] && continue
         [[ -z "${keep[$spec]}" ]] && keep["$spec"]="$proc"
@@ -1354,7 +1359,6 @@ show_usage() {
     echo "shabah firewall     - Smart firewall (close unused ports)"
     echo "shabah access       - Hide the panel, use a domain, or make it public"
     echo "shabah node         - Join a server network: node join <code> | status | leave"
-    echo "shabah move-3x      - Take over from the 3x-ui on this server: move-3x [check] | back | log"
     echo "shabah help         - Control Menu Usage"
     echo "------------------------------------------"
 }
@@ -1523,9 +1527,6 @@ if [[ $# > 0 ]]; then
         ;;
     "node")
         check_install 0 && /usr/local/shabah/shabah node "${@:2}" && [[ "$2" == "join" || "$2" == "leave" ]] && restart 0
-        ;;
-    "move-3x")
-        check_install 0 && cd /usr/local/shabah && ./shabah move-3x "${@:2}"
         ;;
     "access")
         if check_install 0; then

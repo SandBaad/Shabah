@@ -577,3 +577,43 @@ func TestClearOnlineUsersCacheForgetsActivity(t *testing.T) {
 		t.Fatal("activity survived a cleared cache, as after an xray stop")
 	}
 }
+
+// Somebody with two devices switches one off: its address has gone, although
+// the core still lists it. One without TCP (UDP, a CDN) stays as it is listed.
+func TestAddressLeft(t *testing.T) {
+	ClearOnlineUsersCache()
+	defer ClearOnlineUsersCache()
+	defer func() { socketsKnew = map[string]time.Time{} }()
+	now := time.Now()
+	socketsKnew = map[string]time.Time{"3.3.3.3": now}
+	u := onlineUser("two", map[string]int64{"1.1.1.1": 1, "2.2.2.2": 1, "3.3.3.3": 1, "4.4.4.4": 1})
+	u.Active = true
+	got := filterOnline([]xray.OnlineUserInfo{u}, map[string]peerSockets{"1.1.1.1": {open: true}, "2.2.2.2": {}}, now)
+	if len(got) != 1 || len(got[0].IPs) != 2 || got[0].IPs["1.1.1.1"] == 0 || got[0].IPs["4.4.4.4"] == 0 {
+		t.Fatalf("%+v", got)
+	}
+	// where the kernel tells nothing the core's list stands
+	if got = filterOnline([]xray.OnlineUserInfo{u}, nil, now); len(got) != 1 || len(got[0].IPs) != 4 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestNoticeLost(t *testing.T) {
+	set := func(s map[string]any) any {
+		noticeLost(s)
+		o, _ := s["sockopt"].(map[string]any)
+		return o["tcpKeepAliveIdle"]
+	}
+	if v := set(map[string]any{"network": "xhttp"}); v != 120 {
+		t.Fatal("not asked for: ", v)
+	}
+	if v := set(map[string]any{"network": "tcp", "sockopt": map[string]any{"tcpKeepAliveIdle": float64(30)}}); v != float64(30) {
+		t.Fatal("the inbound's own value is gone: ", v)
+	}
+	if v := set(map[string]any{"network": "tcp", "sockopt": map[string]any{"tcpKeepAliveInterval": float64(-1)}}); v != nil {
+		t.Fatal("turned off by hand, and on again: ", v)
+	}
+	if v := set(map[string]any{"network": "kcp"}); v != nil {
+		t.Fatal("not TCP: ", v)
+	}
+}

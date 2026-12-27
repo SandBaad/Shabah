@@ -135,6 +135,7 @@ func filterOnline(users []xray.OnlineUserInfo, seen map[string]peerSockets, now 
 	}
 	for _, u := range users {
 		p := onlineSeen[u.Email]
+		u.IPs = stillThere(u.IPs, seen)
 		if u.Active {
 			if p == nil {
 				p = &presence{}
@@ -185,6 +186,23 @@ func filterOnline(users []xray.OnlineUserInfo, seen map[string]peerSockets, now 
 	}
 	onlineSeen = next
 	return result
+}
+
+// stillThere leaves out the addresses a client has left while it is connected
+// from another one. The core lists them on for minutes, and they looked online.
+func stillThere(ips map[string]int64, seen map[string]peerSockets) map[string]int64 {
+	out := make(map[string]int64, len(ips))
+	open := false
+	for ip, at := range ips {
+		s, known := seen[bareIP(ip)]
+		if open = open || s.open; s.open || !known && socketsKnew[bareIP(ip)].IsZero() {
+			out[ip] = at
+		}
+	}
+	if !open {
+		return ips
+	}
+	return out
 }
 
 // presence is what is remembered of somebody online.

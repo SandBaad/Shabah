@@ -73,6 +73,9 @@ func (s *PersonService) CheckDevice(subID string, r DeviceRequest) DeviceVerdict
 	err := db.Transaction(func(tx *gorm.DB) error {
 		var known model.PersonDevice
 		err := tx.Where("person_id = ? AND key = ?", p.Id, d.Key).First(&known).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) && !d.Exact { // recorded when its name was read differently
+			err = tx.Where("person_id = ? AND user_agent = ? AND exact = ?", p.Id, d.UserAgent, false).First(&known).Error
+		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -158,6 +161,11 @@ var (
 // parseUserAgent reads the app and, if it is there, the system.
 func parseUserAgent(ua string) (app, os, osVersion string) {
 	low := strings.ToLower(ua)
+	// PassWall on OpenWrt routers asks as v2rayN unless told otherwise, with a
+	// version v2rayN itself never had
+	if low == "v2rayn/9.99" || low == "clash.meta/v9.99.99" {
+		return "PassWall", "OpenWrt", ""
+	}
 	switch {
 	case strings.Contains(ua, "Android"):
 		os = "Android"
@@ -169,6 +177,8 @@ func parseUserAgent(ua string) (app, os, osVersion string) {
 		if m := uaIOS.FindStringSubmatch(ua); m != nil {
 			osVersion = strings.ReplaceAll(m[1], "_", ".")
 		}
+	case strings.HasPrefix(low, "passwall"), strings.Contains(low, "openwrt"):
+		os = "OpenWrt"
 	case strings.Contains(low, "windows"):
 		os = "Windows"
 	case strings.Contains(low, "macintosh"), strings.Contains(low, "macos"), strings.Contains(low, "mac os"):

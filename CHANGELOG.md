@@ -3,10 +3,12 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
-## 1.23.1-dev.1
+## 1.24.0
 
-Test version.
-
+- Clients: speed has a column of its own; click it to sort by it. In Persian the numbers were at the wrong end of the name.
+- Fixed: a phone that lost its network without a word stayed online for good. It is offline after about four minutes now. The server asks silent connections whether anybody is there; phones that are only asleep answer. An inbound with keep-alive settings of its own keeps them.
+- Fixed: with several devices on one account, the address of a device that had left could look online as long as another one was connected.
+- Fixed: OpenWrt routers with PassWall were listed as a Windows PC with v2rayN 9.99.
 - Fixed: after a tunnel had moved from GRE to another method, connections that clients had closed stayed open for two minutes. One client could reach the limit of 200 that way, and new connections were refused.
 
 ## 1.23.0

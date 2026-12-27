@@ -91,6 +91,7 @@ type peerSockets struct {
 var (
 	socketsRead time.Time // both only touched by the refresh job
 	socketsSeen map[string]peerSockets
+	socketsKnew = map[string]time.Time{} // when an address last had a connection open
 )
 
 // lookAtSockets returns the connections by the client's own address, or nil
@@ -113,7 +114,11 @@ func lookAtSockets(ports map[uint16]bool) map[string]peerSockets {
 		ip = RealAddr(ip)
 		o := socketsSeen[ip]
 		socketsSeen[ip] = peerSockets{o.open || p.open, o.busy || p.busy, o.lost || p.lost}
+		if p.open {
+			socketsKnew[ip] = socketsRead
+		}
 	}
+	maps.DeleteFunc(socketsKnew, func(_ string, at time.Time) bool { return socketsRead.Sub(at) > 2*coreIdle })
 	return socketsSeen
 }
 

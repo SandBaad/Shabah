@@ -514,6 +514,7 @@ func coreInbound(inbound *model.Inbound) (*xray.InboundConfig, bool, error) {
 		// a stream saved by an older panel may keep masks or placements
 		// the core refuses
 		xray.NormalizeStream(stream)
+		noticeLost(stream)
 
 		newStream, err := json.MarshalIndent(stream, "", "  ")
 		if err != nil {
@@ -523,4 +524,27 @@ func coreInbound(inbound *model.Inbound) (*xray.InboundConfig, bool, error) {
 	}
 
 	return inbound.GenXrayInboundConfig(), include, nil
+}
+
+// noticeLost has the kernel ask a silent client now and then whether it is
+// still there. The core turns that off, and the connection of a phone that
+// lost its network without a word stayed open, and the phone online, for good.
+// A client that is asleep answers. After about four minutes without an answer
+// the connection ends. What the inbound itself says about it counts more.
+func noticeLost(stream map[string]any) {
+	switch network, _ := stream["network"].(string); network {
+	case "kcp", "mkcp", "hysteria", "quic": // UDP
+		return
+	}
+	sockopt, _ := stream["sockopt"].(map[string]any)
+	if sockopt == nil {
+		sockopt = map[string]any{}
+	}
+	for _, k := range []string{"tcpKeepAliveIdle", "tcpKeepAliveInterval"} {
+		if v, _ := sockopt[k].(float64); v != 0 {
+			return
+		}
+	}
+	sockopt["tcpKeepAliveIdle"], sockopt["tcpKeepAliveInterval"] = 120, 15
+	stream["sockopt"] = sockopt
 }

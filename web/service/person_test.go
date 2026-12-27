@@ -288,7 +288,10 @@ func TestDevices(t *testing.T) {
 
 func TestUserAgents(t *testing.T) {
 	for ua, want := range map[string][3]string{
-		"v2rayNG/1.10.5": {"v2rayNG 1.10.5", "Android", ""},
+		"v2rayNG/1.10.5":    {"v2rayNG 1.10.5", "Android", ""},
+		"v2rayN/9.99":       {"PassWall", "OpenWrt", ""}, // what PassWall on a router says
+		"v2rayN/7.15.2":     {"v2rayN 7.15.2", "Windows", ""},
+		"passwall2/26.12.1": {"passwall2 26.12.1", "OpenWrt", ""},
 		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0":                                                              {"Shadowrocket 2615", "Apple", ""},
 		"HiddifyNext/2.5.7 (android) like ClashMeta v2ray sing-box":                                                   {"HiddifyNext 2.5.7", "", ""},
 		"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari": {"Chrome 126", "Android", "14"},
@@ -442,5 +445,29 @@ func TestUnblockedDeviceWorksAgain(t *testing.T) {
 	unblock(UnblockedUpdate)
 	if keys() != fourth {
 		t.Fatal("keys made on purpose were replaced")
+	}
+}
+
+// A router with PassWall used to be listed as a Windows PC. It must become the
+// same entry under its right name, not a second device.
+func TestPassWallIsARouter(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, Inbounds: []int{ids["plain"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	db := database.GetDB()
+	old := model.PersonDevice{PersonId: p.Id, Key: digest("app", "v2rayN", "Windows", ""), OS: "Windows", App: "v2rayN 9.99", UserAgent: "v2rayN/9.99", Blocked: true}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatal(err)
+	}
+	if v := s.CheckDevice(p.SubID, DeviceRequest{UserAgent: "v2rayN/9.99"}); v.Allowed {
+		t.Fatal("a blocked router got in under its new name")
+	}
+	db.Model(&old).Update("blocked", false)
+	s.CheckDevice(p.SubID, DeviceRequest{UserAgent: "v2rayN/9.99"})
+	var l []model.PersonDevice
+	if db.Where("person_id = ?", p.Id).Find(&l); len(l) != 1 || l[0].OS != "OpenWrt" || l[0].App != "PassWall" {
+		t.Fatalf("%+v", l)
 	}
 }

@@ -776,11 +776,31 @@ func (c *carry) dial(ctx context.Context, kind, target string) (net.Conn, error)
 	if door == 0 {
 		return nil, errors.New("this way is not ready")
 	}
-	s, err := proxy.SOCKS5("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(door)), &proxy.Auth{User: kind, Password: pass}, &net.Dialer{KeepAlive: 30 * time.Second})
+	raw := &plainDialer{}
+	s, err := proxy.SOCKS5("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(door)), &proxy.Auth{User: kind, Password: pass}, raw)
 	if err != nil {
 		return nil, err
 	}
-	return s.(proxy.ContextDialer).DialContext(ctx, "tcp", target)
+	if _, err = s.(proxy.ContextDialer).DialContext(ctx, "tcp", target); err != nil {
+		return nil, err
+	}
+	return raw.conn, nil
+}
+
+// plainDialer keeps the TCP connection itself. What the SOCKS client hands out
+// is a wrapper that cannot be closed in one direction: the end of a client's
+// connection was not passed on, and it stayed until relayDrainTimeout. After a
+// change of the way, those filled the places one address has.
+type plainDialer struct{ conn net.Conn }
+
+func (d *plainDialer) Dial(network, addr string) (net.Conn, error) {
+	return d.DialContext(context.Background(), network, addr)
+}
+
+func (d *plainDialer) DialContext(ctx context.Context, network, addr string) (c net.Conn, err error) {
+	c, err = (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
+	d.conn = c
+	return c, err
 }
 
 // use tells which way new connections take, "" while none works.

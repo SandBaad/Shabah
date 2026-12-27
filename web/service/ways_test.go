@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"path/filepath"
 	"strings"
@@ -245,5 +246,47 @@ func TestRouteEnds(t *testing.T) {
 	}
 	if seen["a:1"] < 60 || seen["b:1"] < 60 {
 		t.Error("not spread", seen)
+	}
+}
+
+// The end of a client's connection has to reach the exit at once, also over the
+// ways that go through the core: that takes a connection one can half-close.
+func TestWayHalfClose(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ended := make(chan error, 1)
+	go func() { // as much of a SOCKS server as it takes
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		b := make([]byte, 64)
+		_, _ = c.Read(b)
+		_, _ = c.Write([]byte{5, 2})
+		_, _ = c.Read(b)
+		_, _ = c.Write([]byte{1, 0})
+		_, _ = c.Read(b)
+		_, _ = c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		_, err = c.Read(b)
+		ended <- err
+	}()
+	c := &carry{door: ln.Addr().(*net.TCPAddr).Port, pass: "x"}
+	conn, err := c.dial(t.Context(), wayQuic, "10.0.0.1:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	half, ok := conn.(*net.TCPConn)
+	if !ok {
+		t.Fatalf("%T cannot be closed in one direction", conn)
+	}
+	_ = half.CloseWrite()
+	if err := <-ended; !errors.Is(err, io.EOF) {
+		t.Fatal("the other side was not told: ", err)
 	}
 }

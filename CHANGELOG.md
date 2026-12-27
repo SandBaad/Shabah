@@ -3,6 +3,12 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.23.1-dev.1
+
+Test version.
+
+- Fixed: after a tunnel had moved from GRE to another method, connections that clients had closed stayed open for two minutes. One client could reach the limit of 200 that way, and new connections were refused.
+
 ## 1.23.0
 
 - A client whose VPN is on but who does nothing (asleep, for example) stays online. The panel sees that the connection is still there, also through an entry server, and says "Online, idle". Whoever switches the VPN off is offline within seconds, as before.

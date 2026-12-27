@@ -389,8 +389,8 @@ check_status() {
     if [[ ! -f /etc/systemd/system/shabah.service ]]; then
         return 2
     fi
-    temp=$(systemctl status shabah | grep Active | awk '{print $3}' | cut -d "(" -f2 | cut -d ")" -f1)
-    if [[ x"${temp}" == x"running" ]]; then
+    # not "systemctl status": that one searches the logs, which takes a minute where they are big
+    if systemctl is-active --quiet shabah; then
         return 0
     else
         return 1

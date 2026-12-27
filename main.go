@@ -336,6 +336,11 @@ func nodeCommand(args []string) {
 		}
 		fmt.Printf("Name: %s\nRole: %s\nMain panel: %s\nNetwork: %s\n", id.Name, id.Role, id.Addr, id.Cluster)
 	case "leave":
+		// a backup brings its own configs back first, and those are in the database
+		if err := database.InitDB(config.GetDBPath()); err != nil {
+			fmt.Println("Failed:", err)
+			os.Exit(1)
+		}
 		fmt.Println("Leaving, and telling the main panel (up to 30 seconds)...")
 		confirmed, err := service.LeaveCluster(35*time.Second, 30*time.Second)
 		if err != nil {
@@ -521,7 +526,8 @@ func getPanelURI() {
 		}
 	}
 
-	resp, err := http.Get("https://api.ipify.org?format=text")
+	// where that site is blocked the answer never comes
+	resp, err := (&http.Client{Timeout: 4 * time.Second}).Get("https://api.ipify.org?format=text")
 	if err == nil {
 		defer resp.Body.Close()
 		ip, err := io.ReadAll(resp.Body)

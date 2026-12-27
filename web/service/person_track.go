@@ -208,6 +208,9 @@ func parseUserAgent(ua string) (app, os, osVersion string) {
 	}
 	if m := uaApp.FindStringSubmatch(ua); m != nil {
 		app = strings.TrimSpace(m[1]) + " " + m[2]
+		if v, ok := strings.CutPrefix(app, "passwall2 "); ok {
+			app = "PassWall2 " + v
+		}
 	} else {
 		app = truncateRunes(ua, 30)
 	}

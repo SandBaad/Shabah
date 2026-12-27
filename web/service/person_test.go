@@ -291,7 +291,7 @@ func TestUserAgents(t *testing.T) {
 		"v2rayNG/1.10.5":    {"v2rayNG 1.10.5", "Android", ""},
 		"v2rayN/9.99":       {"PassWall", "OpenWrt", ""}, // what PassWall on a router says
 		"v2rayN/7.15.2":     {"v2rayN 7.15.2", "Windows", ""},
-		"passwall2/26.12.1": {"passwall2 26.12.1", "OpenWrt", ""},
+		"passwall2/26.12.1": {"PassWall2 26.12.1", "OpenWrt", ""},
 		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0":                                                              {"Shadowrocket 2615", "Apple", ""},
 		"HiddifyNext/2.5.7 (android) like ClashMeta v2ray sing-box":                                                   {"HiddifyNext 2.5.7", "", ""},
 		"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari": {"Chrome 126", "Android", "14"},
@@ -468,6 +468,21 @@ func TestPassWallIsARouter(t *testing.T) {
 	s.CheckDevice(p.SubID, DeviceRequest{UserAgent: "v2rayN/9.99"})
 	var l []model.PersonDevice
 	if db.Where("person_id = ?", p.Id).Find(&l); len(l) != 1 || l[0].OS != "OpenWrt" || l[0].App != "PassWall" {
+		t.Fatalf("%+v", l)
+	}
+}
+
+// With "Send HWID" on, PassWall2 says which router it is on.
+func TestRouterSaysItsModel(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, Inbounds: []int{ids["plain"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	s.CheckDevice(p.SubID, DeviceRequest{UserAgent: "passwall2/26.12.1", HWID: strings.Repeat("ab", 32), OS: "OpenWrt", OSVersion: "25.12.6", Model: "GL.iNet GL-MT3000"})
+	var l []model.PersonDevice
+	database.GetDB().Where("person_id = ?", p.Id).Find(&l)
+	if len(l) != 1 || l[0].Model != "GL.iNet GL-MT3000" || l[0].OS+" "+l[0].OSVersion != "OpenWrt 25.12.6" || l[0].App != "PassWall2 26.12.1" || !l[0].Exact {
 		t.Fatalf("%+v", l)
 	}
 }

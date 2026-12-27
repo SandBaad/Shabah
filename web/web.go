@@ -481,6 +481,7 @@ func (s *Server) Start() (err error) {
 
 	s.startTask()
 	service.StartUpdateWatch(s.ctx, func() bool { return answers(listen, port) })
+	service.StartOnlineFile(s.ctx)
 
 	isTgbotenabled, err := s.settingService.GetTgbotenabled()
 	if (err == nil) && (isTgbotenabled) {

@@ -3,6 +3,11 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.26.0
+
+- Terminal: the logo is drawn with fine lines, close to the real one. The menu shows processor, memory, disk, traffic and how many people are online, and everything fits on the screen of a phone.
+- Fixed: `shabah help` showed some commands as headings.
+
 ## 1.25.0
 
 - Updates show how far they are. While a new version is being installed, every page has a progress line at the top, and its details list this panel and each server that follows, with a bar of its own: waiting, downloading, installing, ready, or what went wrong. It goes on after this panel has restarted, until the last server is done. The Servers page shows the same bars, also for Xray.

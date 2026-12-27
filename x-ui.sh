@@ -9,10 +9,10 @@ else
 fi
 # the text console of a server has blocks, but no ticks or thin lines
 if [[ $UI_TTY == 1 && "$TERM" != "linux" ]]; then
-    ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'
+    UI_FINE=1; ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'; ui_thin='─'; ui_down='↓'; ui_up='↑'
     ui_spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
 else
-    ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'
+    UI_FINE=0; ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'; ui_thin='-'; ui_down='in'; ui_up='out'
     ui_spin=('|' '/' '-' '\')
 fi
 UI_LOG="${UI_LOG:-/dev/null}"
@@ -29,47 +29,63 @@ ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
 ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
 ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
 
-# the ghost, with up to nine lines beside it
+# the ghost, with the name and the given lines beside it
 ui_logo() {
-    local ghost=(
-        '    ▄▄████▄▄    '
-        '  ▄██▀▀  ▀▀██▄  '
-        ' ██▀        ▀██ '
-        ' ██          ██ '
-        ' ██          ██ '
-        ' ██          ██ '
-        ' ██  ▄▄   ▄▄ ▀▀ '
-        ' ██▄█▀▀█▄█▀▀█▄  '
-        ' ██▀    ▀    ▀  '
-    )
-    local side=('')
-    if [[ $(ui_cols) -ge 74 ]]; then
-        side+=(
-            '▄█████▄  ██   ██    ▄█▄    ██████▄    ▄█▄    ██   ██'
-            '██▄▄▄▄   ██▄▄▄██   ▄█▀█▄   ██▄▄▄█▀   ▄█▀█▄   ██▄▄▄██'
-            ' ▀▀▀▀██  ██▀▀▀██  ▄█▀ ▀█▄  ██▀▀▀█▄  ▄█▀ ▀█▄  ██▀▀▀██'
-            '▀█████▀  ██   ██  ██   ██  ██████▀  ██   ██  ██   ██'
-            ''
+    local ghost side name='S  H  Λ  B  Λ  H' i wide=0 w=16 # columns; without a UTF-8 locale bash counts bytes
+    [[ $(ui_cols) -ge 74 ]] && wide=1
+    if [[ $UI_FINE == 0 ]]; then
+        name='S  H  A  B  A  H'
+        ghost=(
+            '    ▄▄████▄▄    '
+            '  ▄██▀▀  ▀▀██▄  '
+            ' ██▀        ▀██ '
+            ' ██          ██ '
+            ' ██          ██ '
+            ' ██          ██ '
+            ' ██  ▄▄   ▄▄ ▀▀ '
+            ' ██▄█▀▀█▄█▀▀█▄  '
+            ' ██▀    ▀    ▀  '
+        )
+    elif [[ $wide == 1 ]]; then
+        w=17
+        ghost=(
+            '   ⢀⣤⣶⡾⠿⠿⠿⢷⣶⣤⡀   '
+            ' ⢀⣴⡿⠋⠁     ⠈⠙⢿⣦⡀ '
+            '⢠⣿⠏           ⠹⣿⡄'
+            '⣾⡏             ⢹⣷'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇ ⢀⣀     ⢀⣀     '
+            '⣿⣧⣴⡿⠻⣷⣄⡀⣀⣴⡿⠻⣷⣄   '
+            '⢿⠟⠉  ⠈⠻⢿⡿⠋  ⠈⠛⠁  '
         )
     else
-        side+=('' 'S H Λ B Λ H' '')
+        name='S H Λ B Λ H'; w=13
+        ghost=(
+            '  ⣠⣴⠾⠛⠛⠛⠷⣦⣄  '
+            '⢀⣾⠋       ⠙⣷⡀'
+            '⣾⠃         ⠘⣷'
+            '⣿           ⣿'
+            '⣿           ⣿'
+            '⣿           ⡿'
+            '⣿⢀⣤⣦⣀  ⣠⣶⣄   '
+            '⢿⠟⠉⠈⠙⢷⡾⠋ ⠙⠗  '
+        )
     fi
-    local i n=${#side[@]}
-    for ((i = 1; i < n; i++)); do side[i]="${bold}${side[i]}${plain}"; done
-    # a phone held upright has no room beside the ghost
-    local under=()
-    if [[ $(ui_cols) -ge 54 ]]; then side+=("$@"); else under=("$@"); fi
+    local rows=${#ghost[@]}
+    side=('' "${bold}${name}${plain}" '' "$@")
+    [[ ${#side[@]} -gt $rows ]] && rows=${#side[@]}
     echo
     ui_cursor l
-    for i in "${!ghost[@]}"; do
-        printf ' %s%s%s   %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
+    for ((i = 0; i < rows; i++)); do
+        [[ -n "${ghost[i]}" ]] || printf -v 'ghost[i]' '%*s' "$w" ''
+        printf '   %s%s%s    %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
         [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
     done
     ui_cursor h
     echo
-    for i in "${under[@]}"; do printf '  %s\n' "$i"; done
-    [[ ${#under[@]} -gt 0 ]] && echo
-    return 0
 }
 
 # ui_run "what is done" command...: a turning wheel, then a tick or a cross.
@@ -580,12 +596,73 @@ status_line() {
     if check_xray_status; then lamp "$green" "Xray"; else lamp "$red" "Xray stopped"; fi
     if check_enabled; then lamp "$green" "Autostart"; else lamp "$yellow" "No autostart"; fi
 }
+core_version() {
+    local f
+    for f in /usr/local/shabah/bin/xray-linux-*; do
+        [[ -x "$f" ]] && timeout 5 "$f" version 2>/dev/null | awk 'NR == 1 {print $2}' && return
+    done
+}
 version_line() {
     local v x
-    v=$(panel_version)
-    x=$(for f in /usr/local/shabah/bin/xray-linux-*; do [[ -x "$f" ]] && timeout 5 "$f" version 2>/dev/null | awk 'NR == 1 {print $2}' && break; done)
+    v=$(panel_version); x=$(core_version)
     [[ -n "$v" ]] && printf 'Shabah %s' "$v"
     [[ -n "$x" ]] && printf ' %s Xray %s' "$ui_sep" "$x"
+}
+# one line when all is well, else a line for everything that is not
+trouble_lines() {
+    check_status
+    local st=$? bad=0
+    [[ $st == 2 ]] && lamp "$red" "Not installed" && return
+    [[ $st == 0 ]] || { lamp "$red" "Panel stopped"; echo; bad=1; }
+    check_xray_status || { lamp "$red" "Xray stopped"; echo; bad=1; }
+    check_enabled || { lamp "$yellow" "No autostart"; echo; bad=1; }
+    [[ $bad == 0 ]] && lamp "$green" "Everything runs"
+}
+
+# ---------- how the server is doing ----------
+now_ms() {
+    local t=${EPOCHREALTIME/[.,]/}
+    if [[ -n "$t" ]]; then echo "${t:0:-3}"; else date +%s%3N; fi # bash 4 has no such clock
+}
+# "time busy total received sent": the processor's ticks, and the bytes of the
+# interfaces that lead to the internet
+read_load() {
+    local cpu net dev
+    cpu=$(awk '/^cpu /{t = 0; for (i = 2; i <= 9; i++) t += $i; print t - $5 - $6, t; exit}' /proc/stat 2>/dev/null)
+    dev=$( (awk '$2 == "00000000" {print $1}' /proc/net/route; awk '$1 == "00000000000000000000000000000000" && $2 == "00" && $NF != "lo" {print $NF}' /proc/net/ipv6_route) 2>/dev/null | sort -u | tr '\n' ' ')
+    net=$(awk -v d=" $dev" '{sub(":", " ")} index(d, " " $1 " ") {r += $2; s += $10} END {printf "%.0f %.0f", r, s}' /proc/net/dev 2>/dev/null)
+    echo "$(now_ms) ${cpu:-0 0} ${net:-0 0}"
+}
+human_rate() { awk -v b="$1" 'BEGIN {if (b >= 1048576) printf "%.1f MB/s", b / 1048576; else printf "%.0f KB/s", b / 1024}'; }
+# load_bar name percent text width
+load_bar() {
+    local i full='' rest='' n=$(($2 * $4 / 100)) color="$bold"
+    [[ $2 -gt 0 && $n == 0 ]] && n=1
+    [[ $2 -ge 90 ]] && color="$red"
+    for ((i = 0; i < $4; i++)); do if ((i < n)); then full+="$ui_line"; else rest+="$ui_line"; fi; done
+    printf '%s%-4s%s  %s%s%s%s%s%s  %s' "$dim" "$1" "$plain" "$color" "$full" "$plain" "$dim" "$rest" "$plain" "$3"
+}
+# load_lines before width: processor, memory, disk, an empty line, traffic
+load_lines() {
+    local t0 b0 a0 r0 s0 t1 b1 a1 r1 s1 cpu mem disk on down up pad
+    read -r t0 b0 a0 r0 s0 <<<"$1"
+    while t1=$(now_ms); ((t1 - t0 < 500)); do sleep 0.1; done
+    read -r t1 b1 a1 r1 s1 <<<"$(read_load)"
+    cpu=$((a1 > a0 ? (b1 - b0) * 100 / (a1 - a0) : 0))
+    mem=($(awk '/^MemTotal/{t = $2} /^MemAvailable/{a = $2} END {u = t - a; m = t < 4194304; printf "%d %s", t ? u * 100 / t : 0, m ? sprintf("%.0f of %.0f MB", u / 1024, t / 1024) : sprintf("%.1f of %.1f GB", u / 1048576, t / 1048576)}' /proc/meminfo))
+    disk=($(df -Pk / | awk 'NR == 2 {u = $2 - $4; printf "%d %.0f of %.0f GB", $2 ? u * 100 / $2 : 0, u / 1048576, $2 / 1048576}'))
+    load_bar CPU "$cpu" "${cpu}%" "$2"; echo
+    load_bar RAM "${mem[0]}" "${mem[*]:1}" "$2"; echo
+    load_bar Disk "${disk[0]}" "${disk[*]:1}" "$2"; echo
+    echo
+    down=$(human_rate $(((r1 - r0) * 1000 / (t1 - t0)))); up=$(human_rate $(((s1 - s0) * 1000 / (t1 - t0))))
+    printf '%s %s  %s %s' "$ui_down" "$down" "$ui_up" "$up"
+    pad=$(($2 + 7 - ${#down} - ${#up})) # the online number under the ones above
+    on=$(cat /run/shabah/online 2>/dev/null)
+    if [[ "$on" =~ ^[0-9]+$ ]] && check_status; then
+        printf '%*s%s%s%s %s online' $((pad > 2 ? pad : 2)) '' "$green" "$ui_dot" "$plain" "$on"
+    fi
+    echo
 }
 
 install_acme() {
@@ -1447,70 +1524,79 @@ run_speedtest() {
 
 show_usage() {
     ui_logo "${dim}$(version_line)${plain}"
-    local l
+    local c t
     while IFS='|' read -r c t; do
-        if [[ -z "$t" ]]; then printf '\n  %s%s%s\n' "$bold" "$c" "$plain"; else printf '  shabah %-13s %s%s%s\n' "$c" "$dim" "$t" "$plain"; fi
+        if [[ "$c" == "#"* ]]; then printf '\n  %s%s%s\n' "$bold" "${c#\#}" "$plain"; else printf '  shabah %-13s %s%s%s\n' "$c" "$dim" "$t" "$plain"; fi
     done <<'LIST'
-Panel
+#Panel
 |the menu
 update|install the newest version
 settings|address, port and the other settings
 access|hide the panel, use a domain, or make it public
 firewall|close the ports nobody uses
-Service
-start|
-stop|
-restart|
+#Service
+start|start the panel
+stop|stop the panel; everybody is cut off
+restart|restart the panel and Xray
 restart-xray|only Xray
-status|
-log|
+status|is it running
+log|what it wrote lately
 enable|start with the server
 disable|do not start with the server
-Server network
+#Server network
 node join|join a main panel
-node status|
-node leave|
-Installation
-install|
-uninstall|
+node status|the state of this server in its network
+node leave|leave the network
+#Installation
+install|install Shabah
+uninstall|remove it with all its data
 LIST
     echo
 }
 
-# one heading and its entries: menu_part "Panel" "1|Install" ...
-menu_left=(); menu_right=()
-menu_part() {
-    local -n col="$1"; shift
-    [[ ${#col[@]} -gt 0 ]] && col+=("|")
-    col+=("|$1"); shift
-    col+=("$@")
-}
+# one entry of a menu, "number|text", in a column of the given width
 menu_cell() {
     local n="${1%%|*}" t="${1#*|}" w="$2"
     if [[ -z "$n" ]]; then printf '     %s%-*s%s' "$bold" "$w" "$t" "$plain"; else printf '  %s%2s%s %-*s' "$green" "$n" "$plain" "$w" "$t"; fi
 }
 show_menu() {
-    [[ $UI_TTY == 1 ]] && printf '\033[H\033[2J'
-    ui_logo "${dim}$(version_line)${plain}" "$(status_line)"
-    UI_SLOW=''
-    menu_left=(); menu_right=()
-    menu_part menu_left "Panel" "1|Install" "2|Update" "3|Install another version" "4|Uninstall" "9|Address and settings" "24|Who can reach the panel"
-    menu_part menu_left "Login" "5|New username and password" "6|New secret path" "8|Panel port" "7|Reset the settings"
-    menu_part menu_right "Service" "10|Start" "11|Stop" "12|Restart" "13|Restart Xray" "14|State" "15|Logs" "16|Autostart on" "17|Autostart off"
-    menu_part menu_right "Server" "18|SSL certificate" "19|SSL through Cloudflare" "20|Firewall" "21|BBR" "22|Geo files" "23|Speed test"
-    local i a b
-    if [[ $(ui_cols) -ge 74 ]]; then
-        for ((i = 0; i < ${#menu_left[@]} || i < ${#menu_right[@]}; i++)); do
-            a="${menu_left[i]:-|}"; b="${menu_right[i]:-|}"
-            menu_cell "$a" 34; menu_cell "$b" 24; echo
-        done
+    local before state lines cols wide=0
+    before=$(read_load)
+    cols=$(ui_cols); [[ $cols -ge 74 ]] && wide=1
+    if [[ $wide == 1 ]]; then
+        state=$(status_line)
+        mapfile -t lines < <(printf '%s\n' "${dim}$(version_line)${plain}" '' "$state" ''; load_lines "$before" 24)
     else
-        for a in "${menu_left[@]}" "|" "${menu_right[@]}"; do menu_cell "$a" 1; echo; done
+        mapfile -t state < <(trouble_lines)
+        lines=("${dim}Shabah $(panel_version)${plain}" "${dim}Xray $(core_version)${plain}" '' "${state[@]}")
+        mapfile -t before < <(load_lines "$before" $((cols < 46 ? 10 : 16)))
     fi
-    echo
-    menu_cell "0|Exit" 1
-    echo
-    echo
+    [[ $UI_TTY == 1 ]] && printf '\033[H\033[2J'
+    ui_logo "${lines[@]}"
+    UI_SLOW=''
+    if [[ $wide == 0 ]]; then
+        printf '   %s\n' "${before[@]}"
+        echo
+    fi
+    local rule='' i a b
+    for ((i = 0; i < (cols > 95 ? 89 : cols - 6); i++)); do rule+="$ui_thin"; done
+    printf '   %s%s%s\n\n' "$dim" "$rule" "$plain"
+    local panel=("|Panel" "1|Install" "2|Update" "3|Another version" "4|Uninstall" "9|Address, settings" "24|Who can reach it")
+    local login=("|Login" "5|New login" "6|New secret path" "8|Panel port" "7|Reset settings")
+    local service=("|Service" "10|Start" "11|Stop" "12|Restart" "13|Restart Xray" "14|State" "15|Logs" "16|Autostart on" "17|Autostart off")
+    local server=("|Server" "18|SSL certificate" "19|SSL, Cloudflare" "20|Firewall" "21|BBR" "22|Geo files" "23|Speed test")
+    if [[ $cols -ge 92 ]]; then
+        for ((i = 0; i < ${#service[@]}; i++)); do
+            menu_cell "${panel[i]:-|}" 19; menu_cell "${login[i]:-|}" 18; menu_cell "${service[i]:-|}" 17; menu_cell "${server[i]:-|}" 1; echo
+        done
+    elif [[ $cols -ge 44 ]]; then
+        a=("${panel[@]}" "|" "${login[@]}"); b=("${service[@]}" "|" "${server[@]}")
+        for ((i = 0; i < ${#b[@]}; i++)); do menu_cell "${a[i]:-|}" $((wide ? 30 : 17)); menu_cell "${b[i]}" 1; echo; done
+    else
+        for a in "${panel[@]}" "|" "${login[@]}" "|" "${service[@]}" "|" "${server[@]}"; do menu_cell "$a" 1; echo; done
+    fi
+    menu_cell "|" 1; echo
+    menu_cell "0|Exit" 1; echo; echo
     read -rp "  ${ui_ask} Your choice: " num
     echo
 

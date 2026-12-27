@@ -9,10 +9,10 @@ else
 fi
 # the text console of a server has blocks, but no ticks or thin lines
 if [[ $UI_TTY == 1 && "$TERM" != "linux" ]]; then
-    ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'
+    UI_FINE=1; ui_ok='✓'; ui_no='✗'; ui_dot='●'; ui_ask='›'; ui_line='━'; ui_edge='┃'; ui_sep='·'; ui_to='→'; ui_thin='─'; ui_down='↓'; ui_up='↑'
     ui_spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
 else
-    ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'
+    UI_FINE=0; ui_ok='+'; ui_no='x'; ui_dot='*'; ui_ask='>'; ui_line='='; ui_edge='|'; ui_sep='-'; ui_to='->'; ui_thin='-'; ui_down='in'; ui_up='out'
     ui_spin=('|' '/' '-' '\')
 fi
 UI_LOG="${UI_LOG:-/dev/null}"
@@ -29,47 +29,63 @@ ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
 ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
 ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
 
-# the ghost, with up to nine lines beside it
+# the ghost, with the name and the given lines beside it
 ui_logo() {
-    local ghost=(
-        '    ▄▄████▄▄    '
-        '  ▄██▀▀  ▀▀██▄  '
-        ' ██▀        ▀██ '
-        ' ██          ██ '
-        ' ██          ██ '
-        ' ██          ██ '
-        ' ██  ▄▄   ▄▄ ▀▀ '
-        ' ██▄█▀▀█▄█▀▀█▄  '
-        ' ██▀    ▀    ▀  '
-    )
-    local side=('')
-    if [[ $(ui_cols) -ge 74 ]]; then
-        side+=(
-            '▄█████▄  ██   ██    ▄█▄    ██████▄    ▄█▄    ██   ██'
-            '██▄▄▄▄   ██▄▄▄██   ▄█▀█▄   ██▄▄▄█▀   ▄█▀█▄   ██▄▄▄██'
-            ' ▀▀▀▀██  ██▀▀▀██  ▄█▀ ▀█▄  ██▀▀▀█▄  ▄█▀ ▀█▄  ██▀▀▀██'
-            '▀█████▀  ██   ██  ██   ██  ██████▀  ██   ██  ██   ██'
-            ''
+    local ghost side name='S  H  Λ  B  Λ  H' i wide=0 w=16 # columns; without a UTF-8 locale bash counts bytes
+    [[ $(ui_cols) -ge 74 ]] && wide=1
+    if [[ $UI_FINE == 0 ]]; then
+        name='S  H  A  B  A  H'
+        ghost=(
+            '    ▄▄████▄▄    '
+            '  ▄██▀▀  ▀▀██▄  '
+            ' ██▀        ▀██ '
+            ' ██          ██ '
+            ' ██          ██ '
+            ' ██          ██ '
+            ' ██  ▄▄   ▄▄ ▀▀ '
+            ' ██▄█▀▀█▄█▀▀█▄  '
+            ' ██▀    ▀    ▀  '
+        )
+    elif [[ $wide == 1 ]]; then
+        w=17
+        ghost=(
+            '   ⢀⣤⣶⡾⠿⠿⠿⢷⣶⣤⡀   '
+            ' ⢀⣴⡿⠋⠁     ⠈⠙⢿⣦⡀ '
+            '⢠⣿⠏           ⠹⣿⡄'
+            '⣾⡏             ⢹⣷'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇             ⢸⣿'
+            '⣿⡇ ⢀⣀     ⢀⣀     '
+            '⣿⣧⣴⡿⠻⣷⣄⡀⣀⣴⡿⠻⣷⣄   '
+            '⢿⠟⠉  ⠈⠻⢿⡿⠋  ⠈⠛⠁  '
         )
     else
-        side+=('' 'S H Λ B Λ H' '')
+        name='S H Λ B Λ H'; w=13
+        ghost=(
+            '  ⣠⣴⠾⠛⠛⠛⠷⣦⣄  '
+            '⢀⣾⠋       ⠙⣷⡀'
+            '⣾⠃         ⠘⣷'
+            '⣿           ⣿'
+            '⣿           ⣿'
+            '⣿           ⡿'
+            '⣿⢀⣤⣦⣀  ⣠⣶⣄   '
+            '⢿⠟⠉⠈⠙⢷⡾⠋ ⠙⠗  '
+        )
     fi
-    local i n=${#side[@]}
-    for ((i = 1; i < n; i++)); do side[i]="${bold}${side[i]}${plain}"; done
-    # a phone held upright has no room beside the ghost
-    local under=()
-    if [[ $(ui_cols) -ge 54 ]]; then side+=("$@"); else under=("$@"); fi
+    local rows=${#ghost[@]}
+    side=('' "${bold}${name}${plain}" '' "$@")
+    [[ ${#side[@]} -gt $rows ]] && rows=${#side[@]}
     echo
     ui_cursor l
-    for i in "${!ghost[@]}"; do
-        printf ' %s%s%s   %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
+    for ((i = 0; i < rows; i++)); do
+        [[ -n "${ghost[i]}" ]] || printf -v 'ghost[i]' '%*s' "$w" ''
+        printf '   %s%s%s    %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
         [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
     done
     ui_cursor h
     echo
-    for i in "${under[@]}"; do printf '  %s\n' "$i"; done
-    [[ ${#under[@]} -gt 0 ]] && echo
-    return 0
 }
 
 # ui_run "what is done" command...: a turning wheel, then a tick or a cross.
@@ -476,7 +492,7 @@ fi
 UI_LOG=$(mktemp /tmp/shabah-install.XXXXXX)
 trap 'rm -f "$UI_LOG"' EXIT
 UI_SLOW=1
-ui_logo "${dim}Shabah on ${release} ${VERSION_ID} ${ui_sep} $(arch)${plain}"
+ui_logo "${dim}Shabah for ${release} ${VERSION_ID}${plain}" "${dim}$(arch)${plain}"
 UI_SLOW=''
 note_other_panels
 if ! ui_run "Preparing this server" install_dependencies; then

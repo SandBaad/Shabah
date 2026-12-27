@@ -287,24 +287,115 @@ func TestDevices(t *testing.T) {
 }
 
 func TestUserAgents(t *testing.T) {
-	for ua, want := range map[string][3]string{
-		"v2rayNG/1.10.5": {"v2rayNG 1.10.5", "Android", ""},
-		"HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box": {"HiddifyNext 5.9.15", "Android", ""},
-		"HiddifyNext/5.9.15 (ios) like ClashMeta v2ray sing-box":     {"HiddifyNext 5.9.15", "iOS", ""},
-		"HiddifyNext/5.9.15 (macos) like ClashMeta v2ray sing-box":   {"HiddifyNext 5.9.15", "macOS", ""},
-		"v2rayN/9.99":       {"PassWall", "OpenWrt", ""}, // what PassWall on a router says
-		"v2rayN/7.15.2":     {"v2rayN 7.15.2", "Windows", ""},
-		"passwall2/26.12.1": {"PassWall2 26.12.1", "OpenWrt", ""},
-		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0":                                                              {"Shadowrocket 2615", "Apple", ""},
-		"HiddifyNext/2.5.7 (android) like ClashMeta v2ray sing-box":                                                   {"HiddifyNext 2.5.7", "", ""},
-		"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari": {"Chrome 126", "Android", "14"},
-		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605 Version/18.5 Mobile Safari/604":       {"Safari 18", "iOS", "18.5"},
-		"": {"", "", ""},
+	// app, system, its version, model
+	for ua, want := range map[string][4]string{
+		"HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box": {"Hiddify 5.9.15", "Android", "", ""},
+		"HiddifyNext/5.9.15 (ios) like ClashMeta v2ray sing-box":     {"Hiddify 5.9.15", "iOS", "", ""},
+		"HiddifyNext/5.9.15 (macos) like ClashMeta v2ray sing-box":   {"Hiddify 5.9.15", "macOS", "", ""},
+		"HiddifyNext/5.9.15 (windows) like ClashMeta v2ray sing-box": {"Hiddify 5.9.15", "Windows", "", ""},
+		"HiddifyNext/5.9.15 (linux) like ClashMeta v2ray sing-box":   {"Hiddify 5.9.15", "Linux", "", ""},
+		"Happ/4.4.8/Windows/2609281147602":                           {"Happ 4.4.8", "Windows", "", ""},
+		"Happ/4.6.0/Android/17903218884031681667":                    {"Happ 4.6.0", "Android", "", ""},
+		"Happ/4.6.0/ios/2609281147602":                               {"Happ 4.6.0", "iOS", "", ""},
+		"Happ/3.13.0":                                                {"Happ 3.13.0", "", "", ""},
+		"Happ/1.16.0 (iOS 18.3; iPhone 14 Pro)":                      {"Happ 1.16.0", "iOS", "18.3", "iPhone 14 Pro"},
+		"INCY/3.7.0/android Dalvik/2.1.0":                            {"INCY 3.7.0", "Android", "", ""},
+		"v2raytun/ios":                                               {"v2RayTun", "iOS", "", ""},
+		"v2raytun/android":                                           {"v2RayTun", "Android", "", ""},
+		"v2raytun/windows":                                           {"v2RayTun", "Windows", "", ""},
+		"v2rayNG/1.10.5":                                             {"v2rayNG 1.10.5", "Android", "", ""},
+		"v2rayN/7.15.2":                                              {"v2rayN 7.15.2", "Windows", "", ""},
+		"v2rayN/9.99":                                                {"PassWall", "OpenWrt", "", ""}, // what PassWall on a router says
+		"passwall2/26.12.1":                                          {"PassWall2 26.12.1", "OpenWrt", "", ""},
+		"V2Box 10.2.1 iOS":                                           {"V2Box 10.2.1", "iOS", "", ""},
+		"V2Box/10.2.1 CFNetwork/1568 Darwin/27.2.0":                  {"V2Box 10.2.1", "iOS", "27", ""},
+		"Streisand/1.7.1 CFNetwork/3860 Darwin/25.1.0":               {"Streisand 1.7.1", "iOS", "26", ""},
+		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0":             {"Shadowrocket 2615", "iOS", "18", ""},
+		"Shadowrocket/2615 CFNetwork/1568 Darwin/24.0.0 iPhone17,1":  {"Shadowrocket 2615", "iOS", "18", "iPhone17,1"},
+		"Quantumult%20X/1.4.1 (iPhone14,2; iOS 17.5)":                {"Quantumult X 1.4.1", "iOS", "17.5", "iPhone14,2"},
+		"Surge iOS/3000":                                             {"Surge 3000", "iOS", "", ""},
+		"Surge Mac/2500":                                             {"Surge 2500", "macOS", "", ""},
+		"Stash/3.1.0 Clash/1.11.0":                                   {"Stash 3.1.0", "iOS", "", ""},
+		"SFA/1.12.0 (Build 540; sing-box 1.12.0; language en_US)":    {"sing-box 1.12.0", "Android", "", ""},
+		"SFI/1.12.0 (Build 540; sing-box 1.12.0; language en_US)":    {"sing-box 1.12.0", "iOS", "", ""},
+		"SFM/1.12.0 (Build 540; sing-box 1.12.0; language en_US)":    {"sing-box 1.12.0", "macOS", "", ""},
+		"NekoBox/Android/1.3.9 (Prefer ClashMeta Format)":            {"NekoBox 1.3.9", "Android", "", ""},
+		"ClashMetaForAndroid/2.11.5.Meta":                            {"Clash Meta 2.11.5.Meta", "Android", "", ""},
+		"FlClash/v0.8.80 clash-verge Platform/android":               {"FlClash 0.8.80", "Android", "", ""},
+		"FlClashX/v0.2.0 Platform/windows":                           {"FlClashX 0.2.0", "Windows", "", ""},
+		"clash-verge/v2.2.3":                                         {"Clash Verge 2.2.3", "", "", ""},
+		"mihomo.party/v1.7.5 (clash.meta)":                           {"Mihomo Party 1.7.5", "", "", ""},
+		"ClashforWindows/0.20.39":                                    {"Clash for Windows 0.20.39", "Windows", "", ""},
+		"Karing/1.2.3 (Android 15; Xiaomi 2201117TY)":                {"Karing 1.2.3", "Android", "15", "Xiaomi 2201117TY"},
+		"Throne/1.0.8 (Windows; x64)":                                {"Throne 1.0.8", "Windows", "", ""},
+		"okhttp/4.12.0":                                              {"okhttp 4.12.0", "", "", ""},
+		"curl/8.5.0":                                                 {"curl 8.5.0", "", "", ""},
+		"SomethingNew":                                               {"SomethingNew", "", "", ""},
+		"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari": {"Chrome 126", "Android", "14", "SM-S918B"},
+		"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari":        {"Chrome 126", "Android", "10", ""},
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605 Version/18.5 Mobile Safari/604":       {"Safari 18", "iOS", "18.5", ""},
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36 Edg/126.0":           {"Edge 126", "Windows", "", ""},
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605 Version/18.5 Safari/605":                     {"Safari 18", "macOS", "", ""},
+		"": {"", "", "", ""},
 	} {
-		app, os, v := parseUserAgent(ua)
-		if (want[1] != "" && os != want[1]) || app != want[0] || v != want[2] {
-			t.Errorf("%q: %q %q %q", ua, app, os, v)
+		s := parseUserAgent(ua)
+		if got := [4]string{s.app, s.os, s.osVersion, s.model}; got != want {
+			t.Errorf("%q:\n got %q\nwant %q", ua, got, want)
 		}
+	}
+}
+
+// What the headers say, as apps send them, and what is made of it.
+func TestDeviceHeaders(t *testing.T) {
+	for _, c := range []struct {
+		r    DeviceRequest
+		want [4]string // model, system, its version, app
+	}{
+		{DeviceRequest{UserAgent: "Happ/4.4.8/Windows/2609281147602", OS: "Windows", OSVersion: "11_10.0.26200", Model: "DESKTOP-7K2_x86_64"}, [4]string{"DESKTOP-7K2", "Windows", "11", "Happ 4.4.8"}},
+		{DeviceRequest{UserAgent: "Happ/4.6.0/Android/17903218884031681667", OS: "Android", OSVersion: "14", Model: "ELP-NX1"}, [4]string{"ELP-NX1", "Android", "14", "Happ 4.6.0"}},
+		{DeviceRequest{UserAgent: "INCY/3.7.0/android Dalvik/2.1.0", OS: "Android", OSVersion: "14", Model: "Xiaomi 23021RAA2Y", Client: "INCY", AppVersion: "3.7.0"}, [4]string{"Xiaomi 23021RAA2Y", "Android", "14", "INCY 3.7.0"}},
+		{DeviceRequest{UserAgent: "Happ/4.6.0", OS: "android", OSVersion: "15", Model: "23021RAA2Y"}, [4]string{"Xiaomi 23021RAA2Y", "Android", "15", "Happ 4.6.0"}},
+		{DeviceRequest{UserAgent: "Happ/4.6.0", OS: "Android", OSVersion: "15", Model: "SM-S918B"}, [4]string{"Samsung SM-S918B", "Android", "15", "Happ 4.6.0"}},
+		{DeviceRequest{UserAgent: "v2raytun/android", OS: "Android", OSVersion: "15", Model: "samsung samsung SM-S918B", AppVersion: "5.27.84"}, [4]string{"Samsung SM-S918B", "Android", "15", "v2RayTun 5.27.84"}},
+		{DeviceRequest{UserAgent: "Happ/3.13.0", OS: "iOS", OSVersion: "18.3", Model: "Iphone 14 Pro Max"}, [4]string{"iPhone 14 Pro Max", "iOS", "18.3", "Happ 3.13.0"}},
+		{DeviceRequest{UserAgent: "Happ/3.13.0", OS: "iOS", OSVersion: "27.2.1", Model: "iPhone19,3"}, [4]string{"iPhone 18 Pro Max", "iOS", "27.2.1", "Happ 3.13.0"}},
+		{DeviceRequest{UserAgent: "Happ/3.13.0", OS: "iOS 27.2", Model: "iPhone25,1"}, [4]string{"iPhone", "iOS", "27.2", "Happ 3.13.0"}},
+		{DeviceRequest{UserAgent: "passwall2/26.12.1", OS: "OpenWrt", OSVersion: "25.12.6", Model: "GL.iNet GL-MT3000"}, [4]string{"GL.iNet GL-MT3000", "OpenWrt", "25.12.6", "PassWall2 26.12.1"}},
+		{DeviceRequest{UserAgent: "okhttp/4.12.0", Client: "NewApp", AppVersion: "2.0", OS: "Android", Model: "Redmi%20Note%2012"}, [4]string{"Redmi Note 12", "Android", "", "NewApp 2.0"}},
+		{DeviceRequest{UserAgent: "FlClashX/v0.2.0 Platform/macos", OS: "macos", OSVersion: "null", Model: "unknown"}, [4]string{"", "macOS", "", "FlClashX 0.2.0"}},
+		{DeviceRequest{UserAgent: "Throne/1.0.8", OS: "KDE neon", OSVersion: "24.04", Model: "ThinkPad"}, [4]string{"ThinkPad", "KDE neon", "24.04", "Throne 1.0.8"}},
+	} {
+		d := describeDevice(c.r)
+		if got := [4]string{d.Model, d.OS, d.OSVersion, d.App}; got != c.want {
+			t.Errorf("%+v:\n got %q\nwant %q", c.r, got, c.want)
+		}
+	}
+}
+
+// A device known under a poorer name stays one entry, also when the app was
+// updated in the meantime.
+func TestDeviceGetsItsName(t *testing.T) {
+	s, ids := peopleForTest(t)
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, Inbounds: []int{ids["plain"]}}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	db := database.GetDB()
+	for _, d := range []model.PersonDevice{
+		{Key: digest("app", "HiddifyNext", "", ""), App: "HiddifyNext 5.9.15", UserAgent: "HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box"},
+		{Key: digest("app", "Streisand", "Apple", ""), OS: "Apple", App: "Streisand 1.7.1", UserAgent: "Streisand/1.7.1 CFNetwork/3860 Darwin/25.1.0"},
+	} {
+		d.PersonId = p.Id
+		if err := db.Create(&d).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ua := range []string{"HiddifyNext/6.0.0 (android) like ClashMeta v2ray sing-box", "HiddifyNext/6.0.1 (android) like ClashMeta v2ray sing-box", "Streisand/1.8.0 CFNetwork/3860 Darwin/25.1.0"} {
+		s.CheckDevice(p.SubID, DeviceRequest{UserAgent: ua})
+	}
+	var l []model.PersonDevice
+	if db.Where("person_id = ?", p.Id).Order("id").Find(&l); len(l) != 2 || l[0].OS != "Android" || l[0].App != "Hiddify 6.0.1" || l[1].OS != "iOS" || l[1].App != "Streisand 1.8.0" {
+		t.Fatalf("%+v", l)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,7 +33,7 @@ const personKeep = 90 * 24 * time.Hour
 // DeviceRequest is what an app says about its device when it fetches a
 // subscription. The x-* headers are a convention most apps share.
 type DeviceRequest struct {
-	HWID, OS, OSVersion, Model, AppVersion, UserAgent, IP string
+	HWID, OS, OSVersion, Model, Client, AppVersion, UserAgent, IP string
 }
 
 // DeviceVerdict tells the subscription server what to answer.
@@ -74,7 +73,7 @@ func (s *PersonService) CheckDevice(subID string, r DeviceRequest) DeviceVerdict
 		var known model.PersonDevice
 		err := tx.Where("person_id = ? AND key = ?", p.Id, d.Key).First(&known).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) && !d.Exact { // recorded when its name was read differently
-			err = tx.Where("person_id = ? AND user_agent = ? AND exact = ?", p.Id, d.UserAgent, false).First(&known).Error
+			err = tx.Where("person_id = ? AND exact = ? AND (user_agent = ? OR key IN ?)", p.Id, false, d.UserAgent, formerKeys(r, d)).First(&known).Error
 		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -119,114 +118,9 @@ func (s *PersonService) CheckDevice(subID string, r DeviceRequest) DeviceVerdict
 	return v
 }
 
-func describeDevice(r DeviceRequest) model.PersonDevice {
-	ua := clean(r.UserAgent, 200)
-	d := model.PersonDevice{UserAgent: ua, Model: clean(r.Model, 80), OS: clean(r.OS, 40), OSVersion: clean(r.OSVersion, 40)}
-	app, os, osVer := parseUserAgent(ua)
-	d.App = app
-	if v := clean(r.AppVersion, 30); v != "" && !strings.Contains(app, v) {
-		d.App = strings.TrimSpace(strings.SplitN(app, " ", 2)[0] + " " + v)
-	}
-	if d.OS == "" {
-		d.OS = os
-	}
-	if d.OSVersion == "" {
-		d.OSVersion = osVer
-	}
-	if name, ok := appleModels[d.Model]; ok {
-		d.Model = name
-	}
-	if id := strings.TrimSpace(r.HWID); len(id) >= 6 && len(id) <= 512 {
-		d.Exact = true
-		d.Key = digest("hwid", id)
-	} else {
-		// without an id, one app on one kind of device counts as one
-		d.Key = digest("app", strings.SplitN(d.App, " ", 2)[0], d.OS, d.Model)
-	}
-	return d
-}
-
 func digest(parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:])
-}
-
-var (
-	uaApp     = regexp.MustCompile(`^([A-Za-z][\w .+-]{0,30}?)/v?([\w.+-]{1,20})`)
-	uaAndroid = regexp.MustCompile(`(?i)\bandroid[ /]?([\d.]*)`)
-	uaIOS     = regexp.MustCompile(`(?i)(?:iphone os|cpu os|\bios)[ /]?([\d_.]*)`)
-	uaBrowser = regexp.MustCompile(`(Edg|OPR|SamsungBrowser|Firefox|FxiOS|CriOS|Chrome|Version)/(\d+)`)
-)
-
-// parseUserAgent reads the app and, if it is there, the system.
-func parseUserAgent(ua string) (app, os, osVersion string) {
-	low := strings.ToLower(ua)
-	// PassWall on OpenWrt routers asks as v2rayN unless told otherwise, with a
-	// version v2rayN itself never had
-	if low == "v2rayn/9.99" || low == "clash.meta/v9.99.99" {
-		return "PassWall", "OpenWrt", ""
-	}
-	switch {
-	case uaAndroid.MatchString(ua): // Hiddify writes it small
-		os = "Android"
-		if m := uaAndroid.FindStringSubmatch(ua); m != nil {
-			osVersion = m[1]
-		}
-	case strings.Contains(ua, "iPhone"), strings.Contains(ua, "iPad"), uaIOS.MatchString(ua):
-		os = "iOS"
-		if m := uaIOS.FindStringSubmatch(ua); m != nil {
-			osVersion = strings.ReplaceAll(m[1], "_", ".")
-		}
-	case strings.HasPrefix(low, "passwall"), strings.Contains(low, "openwrt"):
-		os = "OpenWrt"
-	case strings.Contains(low, "windows"):
-		os = "Windows"
-	case strings.Contains(low, "macintosh"), strings.Contains(low, "macos"), strings.Contains(low, "mac os"):
-		os = "macOS"
-	case strings.Contains(low, "darwin"):
-		os = "Apple"
-	case strings.Contains(low, "linux"):
-		os = "Linux"
-	case strings.HasPrefix(low, "v2rayng"), strings.HasPrefix(low, "nekobox"), strings.HasPrefix(low, "sfa/"):
-		os = "Android"
-	case strings.HasPrefix(low, "streisand"), strings.HasPrefix(low, "shadowrocket"), strings.HasPrefix(low, "sfi/"), strings.HasPrefix(low, "foxray"):
-		os = "iOS"
-	case strings.HasPrefix(low, "v2rayn"):
-		os = "Windows"
-	}
-	if strings.HasPrefix(ua, "Mozilla/") {
-		app = "Browser"
-		if m := uaBrowser.FindStringSubmatch(ua); m != nil {
-			names := map[string]string{"Edg": "Edge", "OPR": "Opera", "SamsungBrowser": "Samsung Internet", "FxiOS": "Firefox", "CriOS": "Chrome", "Version": "Safari"}
-			app = m[1]
-			if n, ok := names[m[1]]; ok {
-				app = n
-			}
-			app += " " + m[2]
-		}
-		return
-	}
-	if m := uaApp.FindStringSubmatch(ua); m != nil {
-		app = strings.TrimSpace(m[1]) + " " + m[2]
-		if v, ok := strings.CutPrefix(app, "passwall2 "); ok {
-			app = "PassWall2 " + v
-		}
-	} else {
-		app = truncateRunes(ua, 30)
-	}
-	return
-}
-
-// apps on iPhones report the hardware name
-var appleModels = map[string]string{
-	"iPhone11,2": "iPhone XS", "iPhone11,4": "iPhone XS Max", "iPhone11,6": "iPhone XS Max", "iPhone11,8": "iPhone XR",
-	"iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro", "iPhone12,5": "iPhone 11 Pro Max", "iPhone12,8": "iPhone SE (2nd gen)",
-	"iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12", "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
-	"iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13", "iPhone14,6": "iPhone SE (3rd gen)",
-	"iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus", "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max",
-	"iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus", "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
-	"iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max", "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus", "iPhone17,5": "iPhone 16e",
-	"iPhone18,1": "iPhone 17 Pro", "iPhone18,2": "iPhone 17 Pro Max", "iPhone18,3": "iPhone 17", "iPhone18,4": "iPhone Air",
 }
 
 // Unblocked says what a device needs after it was let in again.

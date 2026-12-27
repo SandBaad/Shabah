@@ -6,7 +6,7 @@ panel shows it before an update.
 ## 1.24.1
 
 - Fixed: after an update the page could stay at "The panel is restarting" until it was reloaded by hand. When nothing answers for a while it also says what to do about an SSH tunnel that was cut.
-- Fixed: Hiddify on Android and iPhone was listed as "Unknown device".
+- Devices: apps are recognised by one set of rules, tested with about fifty of them. Hiddify on Android and iPhone is no longer an "Unknown device", new iPhones and iPads have their names, computers and routers too when the app sends them. A device that was listed under a poorer name keeps its entry.
 - A new version shows up within a few minutes when the panel is open. It took up to a quarter of an hour, or a press on "Check now".
 - Xray Configs: "Family Protection" is gone. It only changed Xray's own DNS, which is not asked with the usual settings, so it blocked nothing. "Hide adult content" does that, for each client or for all. DNS servers it has set stay; they are under DNS.
 

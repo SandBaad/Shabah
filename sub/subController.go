@@ -143,9 +143,18 @@ func (a *SUBController) headers(c *gin.Context, subId, info string) {
 // Hiddify and others exchange with panels.
 func (a *SUBController) checkDevice(c *gin.Context, subId string) string {
 	h := c.Request.Header
+	// most apps use the first name of each, some have their own
+	first := func(names ...string) string {
+		for _, n := range names {
+			if v := h.Get(n); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
 	v := a.personService.CheckDevice(subId, service.DeviceRequest{
-		HWID: h.Get("X-Hwid"), OS: h.Get("X-Device-Os"), OSVersion: h.Get("X-Ver-Os"), Model: h.Get("X-Device-Model"),
-		AppVersion: h.Get("X-App-Version"), UserAgent: c.Request.UserAgent(), IP: requestIP(c),
+		HWID: first("X-Hwid", "X-Client-Hwid", "Hwid", "X-Device-Id"), OS: first("X-Device-Os", "X-Os"), OSVersion: first("X-Ver-Os", "X-Os-Version", "X-Device-Os-Version"),
+		Model: first("X-Device-Model", "X-Model", "Device-Model", "X-Device-Name"), Client: h.Get("X-Client"), AppVersion: h.Get("X-App-Version"), UserAgent: c.Request.UserAgent(), IP: requestIP(c),
 	})
 	out := c.Writer.Header()
 	if v.Limit > 0 || v.Blocked {

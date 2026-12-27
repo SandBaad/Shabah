@@ -172,7 +172,7 @@
                     <div v-if="tab === 'devices'">
                         <div v-for="d in info.devices" :key="d.id" class="pe-item" :class="{ 'is-bad': d.blocked }">
                             <span class="av"><svg class="sb-ic"><use :href="isPc(d) ? '#i-pc' : '#i-phone'"/></svg></span>
-                            <span class="tx"><b class="sb-cut">[[ d.model || d.os || T.unknownDevice ]]</b><span>[[ [d.model ? d.os + (d.osVersion ? ' ' + d.osVersion : '') : d.osVersion, d.app].filter(Boolean).join(' · ') ]]</span><span :title="stamp(d.lastSeen)">[[ d.blocked ? T.blocked + ' · ' : '' ]][[ T.updatedAgo.replace('{t}', ago(d.lastSeen)) ]]</span></span>
+                            <span class="tx"><b class="sb-cut">[[ d.model || osOf(d) || d.app || T.unknownDevice ]]</b><span>[[ [d.model ? osOf(d) : '', d.model || d.os ? d.app : ''].filter(Boolean).join(' · ') ]]</span><span :title="stamp(d.lastSeen)">[[ d.blocked ? T.blocked + ' · ' : '' ]][[ T.updatedAgo.replace('{t}', ago(d.lastSeen)) ]]</span></span>
                             <span style="display: flex"><button v-if="!d.blocked" type="button" class="sb-ib" :aria-label="T.block" :title="T.block" @click="ask = ask === 'd' + d.id ? '' : 'd' + d.id"><svg class="sb-ic"><use href="#i-ban"/></svg></button><button v-else type="button" class="sb-ib" :aria-label="T.unblock" :title="T.unblock" @click="act(sel, 'device/' + d.id + '/unblock')"><svg class="sb-ic"><use href="#i-check"/></svg></button><button type="button" class="sb-ib" :aria-label="T.more" :title="T.more" @click="ask = ask === 'm' + d.id ? '' : 'm' + d.id"><svg class="sb-ic"><use href="#i-dots"/></svg></button></span>
                             <div v-if="ask === 'd' + d.id" class="pe-ask"><p>[[ T.blockDeviceAsk ]]</p><div class="sb-btns"><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block')">[[ T.blockSub ]]</button><button type="button" class="sb-btn is-bad" @click="act(sel, 'device/' + d.id + '/block', { newKeys: true })">[[ T.blockCut ]]</button></div></div>
                             <div v-if="ask === 'm' + d.id" class="pe-ask" style="gap: 0"><div class="sb-kv"><span>[[ T.firstSeen ]]</span><b class="sb-ltr">[[ stamp(d.firstSeen) ]]</b></div><div class="sb-kv"><span>[[ T.lastUpdate ]]</span><b class="sb-ltr">[[ stamp(d.lastSeen) ]]</b></div><div class="sb-kv"><span>IP</span><b class="sb-ltr">[[ d.lastIp || '—' ]]</b></div><div class="sb-kv"><span>[[ T.updates ]]</span><b>[[ d.fetches ]]</b></div><div class="sb-kv"><span>[[ T.recognised ]]</span><b>[[ d.exact ? T.byId : T.byApp ]]</b></div><div class="sb-btns" style="padding-top: 10px"><button type="button" class="sb-btn" @click="act(sel, 'device/' + d.id + '/forget')">[[ T.forgetDevice ]]</button></div></div>
@@ -425,7 +425,8 @@
             },
             stamp(s) { return s ? DateUtil.formatMillis(s * 1000) : '—'; },
             land(c) { try { return c ? new Intl.DisplayNames([this.lang], { type: 'region' }).of(c) : ''; } catch (e) { return c; } },
-            isPc(d) { return /windows|mac|linux|ubuntu|openwrt/i.test(d.os || ''); },
+            isPc(d) { return /windows|mac|linux|ubuntu|openwrt/i.test(d.os || '') || !d.os && /clash verge|mihomo party|koala|prizrak|throne|nekoray/i.test(d.app || ''); },
+            osOf(d) { return d.os ? d.os + (d.osVersion ? ' ' + d.osVersion : '') : ''; },
             nameOf(email) { const c = this.sel.configs.find(x => x.email === email); return c ? c.name : email; },
             copy(t) { ClipboardUtil.copyToClipboard(t).then(ok => { if (ok) this.$message.success(this.T.copied); }); },
             share(l) { navigator.share({ title: this.sel.name, text: l.text }).catch(() => { }); },

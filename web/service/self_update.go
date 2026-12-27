@@ -66,6 +66,9 @@ type UpdateState struct {
 	All      bool   `json:"all"`     // they always do, without a question
 	// older than this panel, and nobody has decided about them yet
 	Behind int `json:"behind"`
+	// everyone in the update that is running or just ended, this panel first
+	Fleet      []NodeUpdateView `json:"fleet"`
+	FleetState string           `json:"fleetState"` // "", running, failed, done
 }
 
 type selfUpdate struct {
@@ -78,7 +81,6 @@ type selfUpdate struct {
 	phase    string
 	target   string
 	file     string // being downloaded
-	size     int64
 	err      string
 }
 
@@ -250,6 +252,7 @@ func (s *SelfUpdateService) State() UpdateState {
 	}
 	if !st.Member {
 		st.Behind = s.rollout.unasked()
+		st.Fleet, st.FleetState = s.fleet()
 	}
 	u := selfUp
 	u.mu.Lock()
@@ -259,13 +262,8 @@ func (s *SelfUpdateService) State() UpdateState {
 		st.Checked = u.checked.Unix()
 	}
 	st.CheckError, st.Phase, st.Target, st.Error = u.checkErr, u.phase, u.target, u.err
-	if u.phase == "downloading" && u.size > 0 {
-		for _, n := range []string{u.file + ".part", u.file} {
-			if i, err := os.Stat(n); err == nil {
-				st.Progress = int(min(99, 100*i.Size()/u.size))
-				break
-			}
-		}
+	if u.phase == "downloading" {
+		st.Progress = fileArrived(u.file)
 	}
 	if st.Member {
 		st.Latest = nil // the main panel decides
@@ -293,8 +291,8 @@ func (s *SelfUpdateService) Start(version string, all bool) error {
 		u.mu.Unlock()
 		return ErrUpdateBusy
 	}
-	u.phase, u.target, u.err, u.size = "downloading", trimV(version), "", 0
-	u.file = filepath.Join(updateDir(), "panel-"+trimV(version)+"-"+platform()+".tar.gz")
+	u.phase, u.target, u.err = "downloading", trimV(version), ""
+	u.file = releaseFile(updatePanel, version, platform())
 	u.mu.Unlock()
 	if err := s.rollout.Answer(version, all); err != nil {
 		u.finish(err)
@@ -303,11 +301,6 @@ func (s *SelfUpdateService) Start(version string, all bool) error {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 		defer cancel()
-		if n, err := remoteSize(ctx, panelReleaseURL+"/"+trimV(version)+"/x-ui-linux-"+platform()+".tar.gz"); err == nil {
-			u.mu.Lock()
-			u.size = n
-			u.mu.Unlock()
-		}
 		f, err := FetchRelease(ctx, updatePanel, version, platform())
 		if err != nil {
 			u.finish(err)
@@ -346,19 +339,6 @@ func (u *selfUpdate) finish(err error) {
 	}
 }
 
-func remoteSize(ctx context.Context, url string) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
-	if err != nil {
-		return 0, err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	resp.Body.Close()
-	return resp.ContentLength, nil
-}
-
 // StartUpdateWatch looks for new versions as long as the panel runs, and
 // accepts this version if an update script is waiting for it.
 func StartUpdateWatch(ctx context.Context, webOK func() bool) {
@@ -371,6 +351,7 @@ func StartUpdateWatch(ctx context.Context, webOK func() bool) {
 			selfUp.mu.Unlock()
 		}
 		go acceptUpdate(ctx, webOK)
+		go s.rollout.Warm()
 	}
 	go func() {
 		wait := 20 * time.Second

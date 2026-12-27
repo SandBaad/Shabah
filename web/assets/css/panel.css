@@ -560,6 +560,16 @@ html.is-rtl .ant-message-notice .anticon { margin-right: 0; margin-left: 8px; }
 
 .up-cmd { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); direction: ltr; } .up-cmd code { font-family: var(--sb-mono); background: none; border: 0; color: var(--sb-text); }
 .up-run { animation: up-run 1.2s ease-in-out infinite alternate; } @keyframes up-run { from { opacity: .4; } to { opacity: 1; } }
+.up-bar.is-moving { position: relative; border-bottom-color: var(--sb-line); }
+.up-line { position: absolute; inset: auto 0 -1px 0; height: 3px; background: var(--sb-grid); overflow: hidden; } .up-line > i, .up-track > i { display: block; height: 100%; background: var(--sb-accent); transition: width .8s ease; }
+.up-bar.is-bad .up-line > i { background: var(--sb-bad); } .up-bar.is-done .up-line > i { background: var(--sb-ok); }
+.up-pc { flex: none; min-width: 40px; text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sb-text); } .up-tick { flex: none; color: var(--sb-ok); }
+.up-count { font-size: 13px; font-weight: 500; color: var(--sb-mute); }
+.up-fleet { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; } .up-fleet li > div { display: flex; align-items: center; gap: 12px; min-height: 24px; }
+.up-fleet li > div > b:first-child { flex: 1; min-width: 0; font-weight: 600; } .up-fleet li > div > span { flex: none; font-size: 13px; color: var(--sb-mute); } .up-fleet .is-failed > div > span { color: var(--sb-bad); } .up-fleet small { display: block; margin-top: 6px; font-size: 12px; color: var(--sb-bad); overflow-wrap: anywhere; }
+.up-track { display: block; height: 6px; margin-top: 6px; background: var(--sb-grid); border-radius: 3px; overflow: hidden; } .up-track > i { border-radius: 3px; } .up-fleet .is-ok .up-track > i { background: var(--sb-ok); }
+.nv .up-track { margin: 4px 0; } .nv .up-pc { margin-inline-start: 8px; }
+@media (prefers-reduced-motion: reduce) { .up-run { animation: none; } .up-line > i, .up-track > i { transition: none; } }
 @media (max-width: 768px) { .up-bar { padding: 8px 18px; padding-inline-end: 8px; } }
 
 /* counts in plain words, right above the list they are about */

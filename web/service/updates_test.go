@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -96,7 +97,7 @@ func TestRolloutOrder(t *testing.T) {
 	firstDevVersion = "0.0.1" // also when this build is a test version
 	newClusterForTest(t)
 	t.Setenv("XUI_DB_FOLDER", t.TempDir())
-	roll = &rollout{files: map[string]*UpdateFile{}, fetching: map[string]bool{}, fetchErr: map[string]fetchFailure{}}
+	roll = &rollout{sent: map[int]handover{}, files: map[string]*UpdateFile{}, fetching: map[string]bool{}, fetchErr: map[string]fetchFailure{}}
 	_ = os.MkdirAll(updateDir(), 0o700)
 	for _, k := range []string{updateCore, updatePanel} {
 		v := "26.12.1"
@@ -180,6 +181,72 @@ func TestRolloutOrder(t *testing.T) {
 	_ = s.SetAuto(true)
 	if o := s.OrderFor(ids["backup"]); o == nil || o.Kind != updatePanel {
 		t.Errorf("always follow, got %+v", o)
+	}
+
+	// what the admin sees of it
+	row := func(name string) NodeUpdateView {
+		t.Helper()
+		rows, _ := (&SelfUpdateService{}).fleet()
+		for _, r := range rows {
+			if r.Name == name {
+				return r
+			}
+		}
+		return NodeUpdateView{}
+	}
+	is := func(name, state string, percent int) {
+		t.Helper()
+		if r := row(name); r.State != state || r.Percent != percent {
+			t.Errorf("%s is %q %d%%, want %q %d%%", name, r.State, r.Percent, state, percent)
+		}
+	}
+	is("backup", "downloading", 15)
+	c := &counted{ReadSeeker: strings.NewReader(strings.Repeat("x", 200)), node: ids["backup"], size: 200}
+	_, _ = c.Seek(0, io.SeekEnd) // http.ServeContent asks for the size this way
+	_, _ = c.Seek(0, io.SeekStart)
+	_, _ = c.Read(make([]byte, 100))
+	is("backup", "downloading", 50)
+	_, _ = c.Read(make([]byte, 100))
+	is("backup", "installing", 90)
+	is("exit", "ok", 100) // same Shabah already, its Xray does not matter here
+	report(t, ids["exit"], "0.0.1", old, now)
+	is("exit", "waiting", 0)
+	fleet := (&SelfUpdateService{}).fleet
+	if rows, st := fleet(); st != "running" || len(rows) != 4 {
+		t.Errorf("fleet is %q with %d rows", st, len(rows))
+	}
+	broken := old
+	broken.Last = &UpdateResult{Kind: updatePanel, Version: cur, Attempt: s.attempt(), Error: "no space"}
+	report(t, ids["backup"], "0.0.1", broken, now)
+	if _, st := fleet(); st != "failed" {
+		t.Errorf("a failed server makes it %q", st)
+	}
+	report(t, ids["backup"], "0.0.1", old, now)
+	fleet()
+	report(t, ids["exit"], "0.0.1", old, now.Add(-time.Hour)) // nobody waits for a server that is away
+	report(t, ids["backup"], cur, old, now)
+	if _, st := fleet(); st != "done" {
+		t.Errorf("everyone is ready, but it is %q", st)
+	}
+	is("exit", "offline", 0)
+	fleetWas.done = time.Time{}
+	if _, st := fleet(); st != "" {
+		t.Errorf("it never ends: %q", st)
+	}
+
+	// this panel itself goes first
+	selfUp.phase, selfUp.target, selfUp.file = "downloading", "999.0.0", filepath.Join(updateDir(), "f")
+	defer func() { selfUp.phase, selfUp.target, selfUp.file = "", "", "" }()
+	_ = os.WriteFile(selfUp.file+".part", make([]byte, 40), 0o600)
+	arriving.Store(selfUp.file+".part", int64(100))
+	rows, st := fleet()
+	if st != "running" || len(rows) != 4 || rows[0].State != "downloading" || rows[0].Percent != 34 || rows[1].State != "waiting" {
+		t.Errorf("own update: %q %+v", st, rows)
+	}
+	_ = s.SetAuto(false)
+	_ = s.Answer("999.0.0", false)
+	if rows, _ := fleet(); len(rows) != 1 {
+		t.Errorf("only this panel was asked for, got %d rows", len(rows))
 	}
 }
 

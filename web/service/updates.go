@@ -249,6 +249,9 @@ func downloadPart(ctx context.Context, c *http.Client, url, part string) error {
 	default:
 		return fmt.Errorf("download failed: %s", resp.Status)
 	}
+	if resp.ContentLength > 0 {
+		arriving.Store(part, have+resp.ContentLength)
+	}
 	buf := make([]byte, 64<<10)
 	for total := have; ; {
 		n, err := resp.Body.Read(buf)

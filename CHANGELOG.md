@@ -3,8 +3,12 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
-## 1.24.1
+## 1.25.0
 
+- Updates show how far they are. While a new version is being installed, every page has a progress line at the top, and its details list this panel and each server that follows, with a bar of its own: waiting, downloading, installing, ready, or what went wrong. It goes on after this panel has restarted, until the last server is done. The Servers page shows the same bars, also for Xray.
+- The first server starts right after this panel is back, not half a minute later.
+- Terminal: `shabah` has a new face. The logo, the state of panel, Xray and autostart at a glance, and a menu in groups that also fits a phone. The numbers are the same as before.
+- Installer: the logo, a line for each step, a progress bar for the download, and the login in one place that is easy to copy. The output of the package manager stays out of the way unless something fails.
 - Fixed: after an update the page could stay at "The panel is restarting" until it was reloaded by hand. When nothing answers for a while it also says what to do about an SSH tunnel that was cut.
 - Devices: apps are recognised by one set of rules, tested with about fifty of them. Hiddify on Android and iPhone is no longer an "Unknown device", new iPhones and iPads have their names, computers and routers too when the app sends them. A device that was listed under a poorer name keeps its entry.
 - A new version shows up within a few minutes when the panel is open. It took up to a quarter of an hour, or a press on "Check now".

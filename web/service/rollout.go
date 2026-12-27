@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -60,9 +61,13 @@ type NodeUpdateView struct {
 	Online bool   `json:"online"`
 	Core   string `json:"core"`
 	Panel  string `json:"panel"`
-	// ok | waiting | preparing | installing | failed | offline | old | manual | behind
-	State string `json:"state"`
-	Error string `json:"error,omitempty"`
+	// ok | waiting | preparing | downloading | installing | failed | offline | old | manual | behind
+	State   string `json:"state"`
+	Percent int    `json:"percent"` // of the step that is running
+	Error   string `json:"error,omitempty"`
+
+	step    string // what it still has to install
+	blocked bool   // cannot replace its own panel
 }
 
 type RolloutView struct {
@@ -84,6 +89,7 @@ type rollout struct {
 	turnNode int
 	turnKind string
 	turnTill time.Time
+	sent     map[int]handover // files on their way to a server
 	files    map[string]*UpdateFile
 	fetching map[string]bool
 	fetchErr map[string]fetchFailure
@@ -96,7 +102,7 @@ type fetchFailure struct {
 	at  time.Time
 }
 
-var roll = &rollout{files: map[string]*UpdateFile{}, fetching: map[string]bool{}, fetchErr: map[string]fetchFailure{}}
+var roll = &rollout{sent: map[int]handover{}, files: map[string]*UpdateFile{}, fetching: map[string]bool{}, fetchErr: map[string]fetchFailure{}}
 
 type RolloutService struct {
 	settingService SettingService
@@ -343,6 +349,7 @@ func (s *RolloutService) OrderFor(id int) *UpdateFile {
 	roll.mu.Lock()
 	if roll.turnNode != id || roll.turnKind != kind {
 		roll.turnNode, roll.turnKind, roll.turnTill = id, kind, time.Now().Add(turnTimeout)
+		delete(roll.sent, id)
 		logger.Infof("server network: %q is told to install %s %s", me.Name, kind, version)
 	}
 	roll.mu.Unlock()
@@ -492,7 +499,12 @@ func (s *RolloutService) View() (*RolloutView, error) {
 	auto, _ := s.follow()
 	roll.mu.Lock()
 	turn, turnKind, selfErr, selfBusy := roll.turnNode, roll.turnKind, roll.selfErr, roll.selfBusy
+	handed, started := roll.sent[turn]
+	fetching := maps.Clone(roll.fetching)
 	roll.mu.Unlock()
+	selfUp.mu.Lock()
+	phase, selfFile := selfUp.phase, selfUp.file
+	selfUp.mu.Unlock()
 	v := &RolloutView{Target: s.target(), Core: trimV(core), Panel: config.GetVersion(), Auto: s.Auto(), Member: LoadNodeIdentity() != nil, Nodes: []NodeUpdateView{}}
 	self := NodeUpdateView{Name: (&ClusterService{}).SelfName(), Role: (&ClusterService{}).SelfRole(), Online: true,
 		Core: InstalledCoreVersion(), Panel: config.GetVersion(), State: "ok"}
@@ -503,8 +515,15 @@ func (s *RolloutService) View() (*RolloutView, error) {
 	case selfErr != "":
 		self.State, self.Error = "failed", selfErr
 		v.Paused, v.Error = true, self.Name+": "+selfErr
+	case phase == "downloading":
+		self.State, self.Percent = "downloading", fileArrived(selfFile)*barSent/100
+	case phase != "":
+		self.State, self.Percent = "installing", barInstalled
 	case selfBusy:
-		self.State = "installing"
+		self.State, self.Percent = "installing", barInstalled
+		if got := fileArrived(releaseFile(updateCore, core, platform())); got < 100 {
+			self.State, self.Percent = "downloading", got*barSent/100
+		}
 	case trimV(self.Core) != trimV(core):
 		self.State = "waiting"
 	}
@@ -517,6 +536,7 @@ func (s *RolloutService) View() (*RolloutView, error) {
 		if kind == updatePanel {
 			want = config.GetVersion()
 		}
+		l.step, l.blocked = kind, panelBlock(n) != ""
 		switch {
 		case !n.knows:
 			l.State = "old"
@@ -533,7 +553,9 @@ func (s *RolloutService) View() (*RolloutView, error) {
 		case !n.online:
 			l.State = "offline"
 		case turn == n.Id && turnKind == kind:
-			l.State = "installing"
+			l.State, l.Percent = turnProgress(handed, started)
+		case fetching[fileKey(kind, want, n.rep.Platform)]:
+			l.State, l.Percent = "preparing", fileArrived(releaseFile(kind, want, n.rep.Platform))*barFetched/100
 		default:
 			l.State = "waiting"
 			if e := roll.fetchError(kind, want, n.rep.Platform); e != "" {
@@ -547,7 +569,8 @@ func (s *RolloutService) View() (*RolloutView, error) {
 
 // serveFile gives a joined server the file it was ordered to install.
 func (h *clusterHandler) serveFile(w http.ResponseWriter, r *http.Request) {
-	if h.verifiedNode(w, r) == nil {
+	node := h.verifiedNode(w, r)
+	if node == nil {
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/v1/file/")
@@ -567,10 +590,15 @@ func (h *clusterHandler) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	// slow links between countries: far more than the server's normal 20 s
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Minute))
 	w.Header().Set("Content-Type", "application/octet-stream")
-	http.ServeContent(w, r, "", time.Time{}, f)
+	http.ServeContent(w, r, "", time.Time{}, &counted{ReadSeeker: f, node: node.Id, size: st.Size()})
 }
 
 // ---------- the joined server's side

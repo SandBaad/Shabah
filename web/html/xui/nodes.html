@@ -145,7 +145,7 @@
                             <div v-if="roll.paused" class="sb-btns" style="flex-wrap: nowrap"><button type="button" class="sb-btn is-main is-grow" @click="rollAct('retry')">{{ i18n "sb.retry" }}</button><button v-if="roll.target" type="button" class="sb-btn is-grow" @click="rollAct('cancel')">{{ i18n "sb.giveUp" }}</button></div>
                         </div>
                         <div class="sb-sec" style="gap: 0; padding-top: 4px">
-                            <div v-for="n in roll.nodes" :key="n.id" class="nv"><div><b class="sb-cut">[[ n.name ]]</b><small :class="{ failed: 'is-bad-t', installing: 'is-warn-t', preparing: 'is-warn-t', ok: 'is-ok-t' }[n.state]" style="flex: none">[[ stateName(n.state) ]]</small></div><div><small class="sb-ltr">Xray <span>[[ n.core || '—' ]]</span></small><small class="sb-ltr">Shabah <span>[[ n.panel || '—' ]]</span></small></div><small v-if="n.error" dir="auto" style="overflow-wrap: anywhere">[[ n.error ]]</small></div>
+                            <div v-for="n in roll.nodes" :key="n.id" class="nv"><div><b class="sb-cut">[[ n.name ]]</b><small :class="{ failed: 'is-bad-t', installing: 'is-warn-t', downloading: 'is-warn-t', preparing: 'is-warn-t', ok: 'is-ok-t' }[n.state]" style="flex: none">[[ stateName(n.state) ]]<b v-if="n.percent" class="up-pc sb-ltr">[[ n.percent ]]%</b></small></div><span v-if="n.percent" class="up-track"><i :class="{ 'up-run': n.state === 'installing' }" :style="{ width: n.percent + '%' }"></i></span><div><small class="sb-ltr">Xray <span>[[ n.core || '—' ]]</span></small><small class="sb-ltr">Shabah <span>[[ n.panel || '—' ]]</span></small></div><small v-if="n.error" dir="auto" style="overflow-wrap: anywhere">[[ n.error ]]</small></div>
                         </div>
                         <div v-if="roll.news" class="sb-alert"><svg><use href="#i-dl"/></svg><span>[[ "{{ i18n "sb.coreNew" }}".replace('{v}', '\u2066' + roll.news + '\u2069') ]]<br><a href="{{ .base_path }}xui/#xray" style="text-decoration: underline">{{ i18n "sb.coreSee" }}</a></span></div>
                         <button v-if="roll.nodes.some(n => n.state === 'behind')" type="button" class="sb-btn is-main" @click="rollAct('others')"><svg class="sb-ic "><use href="#i-dl"/></svg>[[ "{{ i18n "sb.updateOthers" }}".replace('{v}', '\u2066' + roll.panel + '\u2069') ]]</button>
@@ -561,7 +561,7 @@
                 if (msg.success) { this.detail.node = { ...n, mirrorWake: on }; this.load(true); }
             },
             ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
-            stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}', behind: '{{ i18n "sb.stBehind" }}' }[k] || k; },
+            stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}', behind: '{{ i18n "sb.stBehind" }}' }[k] || k; },
             async loadVersions() {
                 const msg = await HttpUtil.post('/xui/nodes/versions', {}, { silent: true });
                 if (msg.success) this.roll = msg.obj;

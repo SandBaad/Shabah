@@ -1,11 +1,18 @@
 {{define "component/updateBarTemplate"}}
 <div>
-    <div v-if="bar" class="up-bar" :class="{ 'is-bad': s.error && !s.phase }" role="status">
-        <span class="up-t"><b>[[ s.phase ? T.updating.replace('{v}', ltr(s.target)) : s.error ? T.failed : s.latest.dev ? T.newDev : T.newVersion ]]</b>
-            <span v-if="!s.phase && s.latest" class="up-v"><span class="sb-ltr">[[ s.current ]]</span><svg class="sb-ic flip" aria-hidden="true"><use href="#i-to"/></svg><b class="sb-ltr">[[ s.latest.version ]]</b></span>
-            <span v-else-if="s.phase">[[ phaseText ]]</span></span>
-        <button type="button" class="sb-btn is-main" @click="asking = false; open = true">[[ s.phase || s.error ? T.details : T.see ]]</button>
-        <button v-if="!s.phase" type="button" class="sb-ib" :aria-label="T.later" :title="T.later" @click="dismiss"><svg class="sb-ic"><use href="#i-x"/></svg></button>
+    <div v-if="moving" class="up-bar is-moving" :class="{ 'is-bad': s.fleetState === 'failed', 'is-done': done }" role="status">
+        <span class="up-t"><b>[[ moveTitle ]]</b><span v-if="moveText">[[ moveText ]]</span></span>
+        <b v-if="!done && s.fleetState !== 'failed'" class="up-pc sb-ltr">[[ total ]]%</b>
+        <svg v-else-if="done" class="sb-ic up-tick" aria-hidden="true"><use href="#i-check"/></svg>
+        <button v-if="!done" type="button" class="sb-btn is-main" @click="asking = false; open = true">[[ T.details ]]</button>
+        <button v-if="!s.phase" type="button" class="sb-ib" :aria-label="T.close" :title="T.close" @click="dismissMove"><svg class="sb-ic"><use href="#i-x"/></svg></button>
+        <span class="up-line" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="total"><i :class="{ 'up-run': runs }" :style="{ width: total + '%' }"></i></span>
+    </div>
+    <div v-else-if="bar" class="up-bar" :class="{ 'is-bad': s.error }" role="status">
+        <span class="up-t"><b>[[ s.error ? T.failed : s.latest.dev ? T.newDev : T.newVersion ]]</b>
+            <span v-if="s.latest" class="up-v"><span class="sb-ltr">[[ s.current ]]</span><svg class="sb-ic flip" aria-hidden="true"><use href="#i-to"/></svg><b class="sb-ltr">[[ s.latest.version ]]</b></span></span>
+        <button type="button" class="sb-btn is-main" @click="asking = false; open = true">[[ s.error ? T.details : T.see ]]</button>
+        <button type="button" class="sb-ib" :aria-label="T.later" :title="T.later" @click="dismiss"><svg class="sb-ic"><use href="#i-x"/></svg></button>
     </div>
     <div v-else-if="behind" class="up-bar is-ask" role="status">
         <span class="up-t"><b>[[ T.othersOld.replace('{n}', s.behind) ]]</b><span>[[ T.othersAsk.replace('{v}', ltr(s.current)) ]]</span></span>
@@ -17,8 +24,15 @@
             <div class="up-now"><div><span>[[ T.yours ]]</span><b class="sb-ltr">[[ s.current ]]</b></div><svg v-if="s.latest || s.phase" class="sb-ic flip" aria-hidden="true"><use href="#i-to"/></svg><div v-if="s.latest || s.phase"><span>[[ s.latest && s.latest.dev ? T.testVersion : T.newOne ]]</span><b class="sb-ltr">[[ s.phase ? s.target : s.latest.version ]]</b></div><div v-else><span>[[ s.member ? '' : s.checked ? T.upToDate : T.notChecked ]]</span></div></div>
             <p v-if="s.member" class="pe-note">[[ T.member ]]</p>
             <template v-else>
-                <div v-if="s.phase" class="up-sec"><div class="sb-kv"><span>[[ phaseText ]]</span><b v-if="s.phase === 'downloading'" class="sb-ltr">[[ s.progress ]]%</b></div><span class="sb-bar" style="height: 4px"><i :class="{ 'up-run': s.phase !== 'downloading' }" :style="{ width: s.phase === 'downloading' ? s.progress + '%' : '100%', transition: 'width .5s' }"></i></span><p class="pe-note">[[ lost ? T.lost : T.stay ]]</p></div>
-                <div v-else-if="s.error" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>[[ T.failed ]]<template v-if="!s.error.includes('did not report back')"><br><span dir="auto" class="sb-mute" style="overflow-wrap: anywhere">[[ s.error ]]</span></template></span></div>
+                <div v-if="rows.length && s.fleetState" class="up-sec">
+                    <div class="sb-kv"><h2 class="sb-h2">[[ moveTitle ]]</h2><b v-if="rows.length > 1" class="up-count">[[ readyText ]]</b></div>
+                    <ul class="up-fleet"><li v-for="r in rows" :key="r.id" :class="'is-' + r.state">
+                        <div><b class="sb-cut" dir="auto">[[ r.name ]]</b><span>[[ rowText(r) ]]</span><b v-if="live(r)" class="up-pc sb-ltr">[[ r.percent ]]%</b><svg v-else-if="r.state === 'ok'" class="sb-ic up-tick" aria-hidden="true"><use href="#i-check"/></svg></div>
+                        <span class="up-track"><i :class="{ 'up-run': r.state === 'installing' }" :style="{ width: r.percent + '%' }"></i></span>
+                        <small v-if="r.error" dir="auto">[[ r.error ]]</small></li></ul>
+                    <p v-if="s.phase" class="pe-note">[[ lost ? T.lost : T.stay ]]</p>
+                    <a v-else-if="s.fleetState === 'failed'" class="sb-btn" :href="base + 'xui/nodes'">[[ T.toServers ]]</a></div>
+                <div v-if="s.error && !s.phase" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span>[[ T.failed ]]<template v-if="!s.error.includes('did not report back')"><br><span dir="auto" class="sb-mute" style="overflow-wrap: anywhere">[[ s.error ]]</span></template></span></div>
                 <template v-if="s.latest && !s.phase">
                     <div v-if="s.latest.notes" class="up-sec"><h2 class="sb-h2">[[ T.whatsNew ]]</h2><div class="up-notes" dir="auto">[[ s.latest.notes ]]</div></div>
                     <div v-if="s.block" class="up-sec"><p class="pe-note">[[ T.byHand ]]</p><div class="up-cmd"><code class="sb-ltr">shabah update</code><button type="button" class="sb-ib" :aria-label="T.copy" @click="copy"><svg class="sb-ic"><use href="#i-copy"/></svg></button></div><p class="pe-note" dir="ltr" style="text-align: start">[[ s.block ]]</p></div>
@@ -48,19 +62,38 @@
         delimiters: ['[[', ']]'],
         template: `{{template "component/updateBarTemplate"}}`,
         data: () => ({
-            s: null, open: false, asking: false, busy: false, restarting: false, lost: false, hidden: '',
+            s: null, base: '{{ .base_path }}', just: '', open: false, asking: false, busy: false, restarting: false, lost: false, hidden: '',
             T: {
                 title: '{{ i18n "sb.upTitle" }}', newVersion: '{{ i18n "sb.upNew" }}', newDev: '{{ i18n "sb.upNewDev" }}', updating: '{{ i18n "sb.upUpdating" }}', failed: '{{ i18n "sb.upFailed" }}', details: '{{ i18n "sb.upDetails" }}', see: '{{ i18n "sb.upSee" }}', later: '{{ i18n "sb.upLater" }}', yours: '{{ i18n "sb.upYours" }}', newOne: '{{ i18n "sb.upNewOne" }}', testVersion: '{{ i18n "sb.upTest" }}',
+                close: '{{ i18n "close" }}', thisDone: '{{ i18n "sb.upThisDone" }}', allDone: '{{ i18n "sb.upAllDone" }}', stopped: '{{ i18n "sb.upStopped" }}', ready: '{{ i18n "sb.upReady" }}', toServers: '{{ i18n "sb.upToServers" }}', st: { ok: '{{ i18n "sb.upRowOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}' },
                 upToDate: '{{ i18n "sb.stOk" }}', notChecked: '{{ i18n "sb.upNotChecked" }}', member: '{{ i18n "sb.memberVersions" }}', stay: '{{ i18n "sb.upStay" }}', lost: '{{ i18n "sb.upLost" }}', whatsNew: '{{ i18n "sb.upWhatsNew" }}', othersOld: '{{ i18n "sb.upOthersOld" }}', othersAsk: '{{ i18n "sb.upOthersAsk" }}', othersYes: '{{ i18n "sb.upOthersYes" }}', othersNo: '{{ i18n "sb.upOthersNo" }}', byHand: '{{ i18n "sb.upByHand" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', whom: '{{ i18n "sb.upWhom" }}', everyone: '{{ i18n "sb.upEveryone" }}', everyoneHint: '{{ i18n "sb.upEveryoneHint" }}', onlyThis: '{{ i18n "sb.upOnlyThis" }}', onlyThisHint: '{{ i18n "sb.upOnlyThisHint" }}',
                 install: '{{ i18n "sb.upInstall" }}', safe: '{{ i18n "sb.upSafe" }}', onGithub: '{{ i18n "sb.upOnGithub" }}', channel: '{{ i18n "sb.upChannel" }}', stableHint: '{{ i18n "sb.upStableHint" }}', devHint: '{{ i18n "sb.upDevHint" }}', leftDev: '{{ i18n "sb.upLeftDev" }}', checkFailed: '{{ i18n "sb.upCheckFailed" }}', checkedAt: '{{ i18n "sb.upCheckedAt" }}', checkNow: '{{ i18n "sb.upCheckNow" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.upInstalling" }}', restarting: '{{ i18n "sb.upRestarting" }}',
             },
         }),
         computed: {
             themeSwitcher() { return themeSwitcher; },
-            bar() { return this.s && !this.s.member && (this.s.phase || (this.s.latest && this.hidden !== this.s.latest.version) || (this.s.error && this.hidden !== 'x' + this.s.target)); },
-            behind() { return this.s && !this.s.member && !this.bar && this.s.behind > 0; },
+            // an update that is running, here or on a server that follows, or just ended
+            moving() { return this.s && !this.s.member && (this.s.phase || (this.s.fleetState ? this.hidden !== this.moveKey : this.just)); },
+            moveKey() { return this.s.fleetState + this.s.current; },
+            rows() { return this.s.fleet || []; },
+            here() { return this.rows.filter(r => r.state !== 'offline'); },
+            done() { return !this.s.phase && this.s.fleetState !== 'running' && this.s.fleetState !== 'failed'; },
+            total() { return this.done || !this.here.length ? 100 : Math.floor(this.here.reduce((n, r) => n + r.percent, 0) / this.here.length); },
+            runs() { return this.here.some(r => r.state === 'installing'); },
+            ready() { return this.rows.filter(r => r.state === 'ok').length; },
+            readyText() { return this.T.ready.replace('{n}', this.ltr(this.ready)).replace('{m}', this.ltr(this.rows.length)); },
+            moveTitle() {
+                const s = this.s, t = s.phase ? this.T.updating : s.fleetState === 'running' ? this.T.updating : s.fleetState === 'failed' ? this.T.stopped : s.fleetState && this.rows.length > 1 && this.ready === this.rows.length ? this.T.allDone : this.T.thisDone;
+                return t.replace('{v}', this.ltr(s.phase ? s.target : s.current));
+            },
+            moveText() {
+                if (this.done) return '';
+                const now = this.rows.find(r => this.live(r)) || this.rows.find(r => r.state === 'failed'), text = now ? (this.rows.length > 1 ? '\u2068' + now.name + '\u2069: ' : '') + this.rowText(now) : '';
+                return this.rows.length > 1 ? this.readyText + (text ? '  ·  ' + text : '') : text;
+            },
+            bar() { return this.s && !this.s.member && !this.s.phase && ((this.s.latest && this.hidden !== this.s.latest.version) || (this.s.error && this.hidden !== 'x' + this.s.target)); },
+            behind() { return this.s && !this.s.member && !this.moving && !this.bar && this.s.behind > 0; },
             isDev() { return this.s.current.includes('-dev.'); },
-            phaseText() { return this.restarting ? this.T.restarting : this.s.phase === 'downloading' ? this.T.downloading : this.T.installing; },
         },
         methods: {
             ltr(v) { return '\u2066' + v + '\u2069'; },
@@ -69,6 +102,16 @@
             dismiss() {
                 this.hidden = this.s.latest ? this.s.latest.version : 'x' + this.s.target;
                 try { localStorage.setItem('updateLater', this.hidden); } catch (e) { }
+            },
+            dismissMove() {
+                this.hidden = this.moveKey; this.just = '';
+                try { localStorage.setItem('updateLater', this.hidden); } catch (e) { }
+            },
+            live(r) { return ['preparing', 'downloading', 'installing'].includes(r.state); },
+            rowText(r) { return r.id === 0 && r.state === 'installing' ? (this.restarting ? this.T.restarting : this.T.installing) : this.T.st[r.state] || r.state; },
+            again() {
+                try { sessionStorage.setItem('updatedTo', this.s.target); } catch (e) { }
+                location.reload();
             },
             take(msg) { if (msg.success) this.s = msg.obj; return msg.success; },
             async load() { return this.take(await HttpUtil.post('/xui/update/state', {}, { silent: true, timeout: 6000 })); },
@@ -100,8 +143,8 @@
                     if (!ok && this.s.phase === 'installing') this.restarting = true;
                     this.lost = Date.now() - heard > 25000;
                     // the page itself is there again although the question fails: do what the reload button does
-                    if (Date.now() - heard > 12000 && await this.pageAnswers()) { location.reload(); return; }
-                    if (ok && this.s.current === target) { location.reload(); return; }
+                    if (Date.now() - heard > 12000 && await this.pageAnswers()) return this.again();
+                    if (ok && this.s.current === target) return this.again();
                     if (ok && !this.s.phase) {
                         this.restarting = false;
                         if (this.s.error) return;
@@ -121,7 +164,13 @@
                 }
             });
             setInterval(() => { if (!document.hidden && !(this.s && this.s.phase)) this.load(); }, 60000);
+            // while the other servers follow, one after the other
+            setInterval(() => { if (!document.hidden && this.s && !this.s.phase && ['running', 'done'].includes(this.s.fleetState)) this.load(); }, 2000);
             await this.load();
+            try {
+                if (this.s && sessionStorage.getItem('updatedTo') === this.s.current) { this.just = this.s.current; setTimeout(() => { this.just = ''; }, 20000); }
+                if (this.s) sessionStorage.removeItem('updatedTo');
+            } catch (e) { }
             if (this.s && this.s.phase) return this.follow();
             setTimeout(() => this.load(), 6000); // opening the panel makes it look for a new version
         },

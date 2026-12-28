@@ -5,8 +5,8 @@ panel shows it before an update.
 
 ## 1.26.0
 
-- Fixed: taking a config away from a client, or deleting an inbound, also deleted what the client had used on it, so the total became smaller and the quota larger. The usage now stays with the client until it is reset, and still counts for the quota.
-- Fixed: a config that was taken away from a client and given back got new keys, so apps that still had it could not connect until their subscription was updated. It is now the same config again, unless the client got new keys in between.
+- Usage is kept until the client is deleted. Taking a config away or deleting an inbound used to delete what the client had used there; now it still counts for the total and the quota. Resets and automatic renewals start a new count, but the usage from before stays visible as "All time". The daily usage is no longer dropped after 90 days.
+- Giving a config back asks which keys it should have: the same as before, so that the link the client already has works again, or new ones. It always got new keys until now.
 - "Used so far" can be corrected when editing a client, for instance after restoring an older backup.
 - Terminal: the logo is drawn with fine lines, close to the real one. The menu shows processor, memory, disk, traffic and how many people are online, and everything fits on the screen of a phone.
 - Fixed: `shabah help` showed some commands as headings.

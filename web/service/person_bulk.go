@@ -15,9 +15,10 @@ type PersonBulk struct {
 	Ids      []int   `json:"ids"`
 	Action   string  `json:"action"` // enable, disable, reset, delete, group, extend, attach, detach
 	Group    string  `json:"group"`
-	Days     int     `json:"days"`     // added to the end date; negative shortens
-	GB       float64 `json:"gb"`       // added to the quota; negative reduces
-	Inbounds []int   `json:"inbounds"` // for attach and detach
+	Days     int     `json:"days"`      // added to the end date; negative shortens
+	GB       float64 `json:"gb"`        // added to the quota; negative reduces
+	Inbounds []int   `json:"inbounds"`  // for attach and detach
+	Fresh    bool    `json:"freshKeys"` // attach: see PersonInput
 }
 
 var (
@@ -80,6 +81,7 @@ func (s *PersonService) bulkEdit(b PersonBulk) (restart bool, done int, err erro
 				continue // nothing to extend
 			}
 		case "attach":
+			in.FreshKeys = b.Fresh
 			for _, id := range b.Inbounds {
 				if !slices.Contains(in.Inbounds, id) {
 					in.Inbounds = append(in.Inbounds, id)

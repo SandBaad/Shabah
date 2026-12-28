@@ -1226,13 +1226,18 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 			return false, 0, err
 		}
 	}
+	var renewed []int
+	var emails []string
+	for _, traffic := range traffics {
+		renewed = append(renewed, traffic.PersonId)
+		emails = append(emails, traffic.Email)
+	}
+	if err = pastForPeople(tx, "email IN ?", emails); err != nil {
+		return false, 0, err
+	}
 	err = tx.Save(traffics).Error
 	if err != nil {
 		return false, 0, err
-	}
-	var renewed []int
-	for _, traffic := range traffics {
-		renewed = append(renewed, traffic.PersonId)
 	}
 	if err = forgetKept(tx, "shared = ? AND id IN ?", true, renewed); err != nil {
 		return false, 0, err
@@ -1390,25 +1395,36 @@ func (s *InboundService) UpdateClientStat(tx *gorm.DB, email string, client *mod
 }
 
 // forgetKept starts these people's count again, together with their configs.
+// What they used until now moves to their past.
 func forgetKept(tx *gorm.DB, where string, args ...any) error {
 	return tx.Model(&model.Person{}).Where("kept_up + kept_down > 0").Where(where, args...).
-		Updates(map[string]any{"kept_up": 0, "kept_down": 0}).Error
+		Updates(map[string]any{"past_up": gorm.Expr("past_up + kept_up"), "past_down": gorm.Expr("past_down + kept_down"),
+			"kept_up": 0, "kept_down": 0}).Error
 }
 
 // keepForPeople is called before clients' numbers are deleted: what somebody
 // used does not become less because a config is taken away.
 func keepForPeople(tx *gorm.DB, where string, args ...any) error {
-	var gone []xray.ClientTraffic
+	return addForPeople(tx, "kept", where, args...)
+}
+
+// pastForPeople is called before clients' numbers go back to zero.
+func pastForPeople(tx *gorm.DB, where string, args ...any) error {
+	return addForPeople(tx, "past", where, args...)
+}
+
+func addForPeople(tx *gorm.DB, to, where string, args ...any) error {
+	var sums []xray.ClientTraffic
 	if err := tx.Model(&xray.ClientTraffic{}).Select("person_id, SUM(up) AS up, SUM(down) AS down").
-		Where("person_id > 0").Where(where, args...).Group("person_id").Scan(&gone).Error; err != nil {
+		Where("person_id > 0").Where(where, args...).Group("person_id").Scan(&sums).Error; err != nil {
 		return err
 	}
-	for _, g := range gone {
-		if g.Up+g.Down == 0 {
+	for _, t := range sums {
+		if t.Up+t.Down == 0 {
 			continue
 		}
-		if err := tx.Model(&model.Person{}).Where("id = ?", g.PersonId).Updates(map[string]any{
-			"kept_up": gorm.Expr("kept_up + ?", g.Up), "kept_down": gorm.Expr("kept_down + ?", g.Down)}).Error; err != nil {
+		if err := tx.Model(&model.Person{}).Where("id = ?", t.PersonId).Updates(map[string]any{
+			to + "_up": gorm.Expr(to+"_up + ?", t.Up), to + "_down": gorm.Expr(to+"_down + ?", t.Down)}).Error; err != nil {
 			return err
 		}
 	}
@@ -1462,11 +1478,14 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 		}
 	}
 
+	db := database.GetDB()
+	if err = pastForPeople(db, "email = ?", clientEmail); err != nil {
+		return false, err
+	}
 	traffic.Up = 0
 	traffic.Down = 0
 	traffic.Enable = true
 
-	db := database.GetDB()
 	err = db.Save(traffic).Error
 	if err != nil {
 		return false, err
@@ -1485,6 +1504,9 @@ func (s *InboundService) ResetAllClientTraffics(id int) error {
 		whereText += " = ?"
 	}
 
+	if err := pastForPeople(db, whereText, id); err != nil {
+		return err
+	}
 	result := db.Model(xray.ClientTraffic{}).
 		Where(whereText, id).
 		Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0})

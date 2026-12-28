@@ -25,7 +25,8 @@ import (
 // What the panel knows about a person beyond the quota: the devices that
 // fetched the subscription (apps describe the device in request headers), the
 // addresses the configs were used from, and traffic per day. Sites people
-// visit are not recorded. Everything older than personKeep is dropped.
+// visit are not recorded. Devices and addresses older than personKeep are
+// dropped; the daily usage stays as long as the person.
 const personKeep = 90 * 24 * time.Hour
 
 // ---------- devices ----------
@@ -398,7 +399,6 @@ func CleanupPeopleRecords() {
 	old := time.Now().Add(-personKeep)
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonIP{})
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonDevice{})
-	db.Where("day < ?", old.Format("2006-01-02")).Delete(&model.PersonDay{})
 }
 
 // ---------- details of one person ----------
@@ -448,13 +448,13 @@ func (s *PersonService) Details(id int) (*PersonDetails, error) {
 	return d, err
 }
 
-// Forget erases what was recorded about a person; blocks stay in force.
+// Forget erases a person's devices and addresses; blocks stay in force, and so
+// does the usage.
 func (s *PersonService) Forget(id int) error {
 	return database.GetDB().Transaction(func(tx *gorm.DB) error {
 		return errors.Join(
 			tx.Where("person_id = ? AND blocked = ?", id, false).Delete(&model.PersonDevice{}).Error,
 			tx.Where("person_id = ? AND blocked = ?", id, false).Delete(&model.PersonIP{}).Error,
-			tx.Where("person_id = ?", id).Delete(&model.PersonDay{}).Error,
 			tx.Model(&model.Person{}).Where("id = ?", id).Update("last_online", 0).Error)
 	})
 }

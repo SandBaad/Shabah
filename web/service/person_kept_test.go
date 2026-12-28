@@ -42,6 +42,12 @@ func TestUsageSurvivesALostConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	past := func(what string, want int64) {
+		t.Helper()
+		if p := only(t, s); p.PastUp+p.PastDown != want {
+			t.Errorf("%s: %d GB in the past, want %d", what, (p.PastUp+p.PastDown)/gb, want/gb)
+		}
+	}
 	use(ids["plain"], 100*gb, 568*gb)
 	use(ids["trojan"], 0, 2*gb)
 	used("at first", 670*gb)
@@ -92,6 +98,7 @@ func TestUsageSurvivesALostConfig(t *testing.T) {
 		t.Error("below the quota again, but stopped")
 	}
 	set(0)
+	past("a wrong number is no past", 0)
 
 	// a whole inbound goes
 	use(ids["trojan"], 0, 5*gb)
@@ -105,11 +112,14 @@ func TestUsageSurvivesALostConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	used("after a reset", 0)
+	past("after a reset", 5*gb)
+	use(ids["plain"], 0, 3*gb)
 	db.Model(&model.Person{}).Where("1 = 1").Update("kept_down", gb)
 	if err := s.inboundService.ResetAllClientTraffics(-1); err != nil {
 		t.Fatal(err)
 	}
 	used("after the reset for all", 0)
+	past("after the reset for all", 9*gb)
 
 	// the same when the account renews itself
 	db.Model(&model.Person{}).Where("1 = 1").Update("kept_down", gb)
@@ -118,6 +128,25 @@ func TestUsageSurvivesALostConfig(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	used("after renewal", 0)
+	past("after renewal", 11*gb)
+
+	// the daily numbers stay with the person as well
+	id := only(t, s).Id
+	db.Create(&model.PersonDay{PersonId: id, Day: "2020-01-01", Down: gb})
+	CleanupPeopleRecords()
+	if err := s.Forget(id); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if db.Model(&model.PersonDay{}).Count(&n); n != 1 {
+		t.Error("the daily usage is gone")
+	}
+	if _, err := s.Delete(id); err != nil {
+		t.Fatal(err)
+	}
+	if db.Model(&model.PersonDay{}).Count(&n); n != 0 {
+		t.Error("the usage of a deleted client is still there")
+	}
 }
 
 // A config that is given back is the one that was taken away: apps that still
@@ -180,9 +209,43 @@ func TestConfigComesBackTheSame(t *testing.T) {
 		t.Errorf("not the same:\n%v\n%v", before, after)
 	}
 
-	// somebody else has the address and the key by now
+	// the admin may want new keys instead: then every old link stays dead
 	choose([]int{}, nil)
-	if _, _, err := s.Save(PersonInput{Name: "thief", Enable: true, UUID: "11111111-2222-4333-8444-555555555555", Inbounds: every}); err != nil {
+	if in := only(t, s).TakenIn; len(in) != 4 {
+		t.Errorf("the panel can ask about %v only", in)
+	}
+	choose(every, func(in *PersonInput) { in.FreshKeys = true })
+	if p := only(t, s); len(p.TakenIn) != 0 || len(p.Configs) != 4 {
+		t.Errorf("%d configs, still to ask about %v", len(p.Configs), p.TakenIn)
+	}
+	fresh := look()
+	_, mine, _, _ = s.find(p.Id)
+	for _, m := range mine {
+		var was map[string]any
+		_ = json.Unmarshal([]byte(before[m.in.Id]), &was)
+		secret := func(c map[string]any) string { return str(c, "id") + str(c, "password") + str(c, "privateKey") }
+		if now := secret(m.raw); now == "" || now == secret(was) {
+			t.Errorf("inbound %d (%s) has its old keys", m.in.Id, m.in.Protocol)
+		}
+	}
+	choose(every, nil) // a later save changes nothing
+	if !maps.Equal(fresh, look()) {
+		t.Error("the new keys did not last")
+	}
+	if _, _, err := s.Bulk(PersonBulk{Action: "detach", Ids: []int{p.Id}, Inbounds: every}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Bulk(PersonBulk{Action: "attach", Ids: []int{p.Id}, Inbounds: every}); err != nil || !maps.Equal(fresh, look()) {
+		t.Error("for many at once: not the same keys", err)
+	}
+	before = look()
+
+	// somebody else has the address and the key by now
+	var plain map[string]any
+	_ = json.Unmarshal([]byte(before[ids["plain"]]), &plain)
+	plainKey := str(plain, "id")
+	choose([]int{}, nil)
+	if _, _, err := s.Save(PersonInput{Name: "thief", Enable: true, UUID: plainKey, Inbounds: every}); err != nil {
 		t.Fatal(err)
 	}
 	in := PersonInput{}

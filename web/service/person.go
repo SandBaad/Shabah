@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math/big"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,7 @@ type PersonView struct {
 	Down    int64          `json:"down"`
 	Active  bool           `json:"active"`
 	Devices int            `json:"devices"`
+	TakenIn []int          `json:"takenIn"` // inbounds where the keys from before can come back
 }
 
 // PersonInput is the form for adding or editing a person.
@@ -75,7 +77,8 @@ type PersonInput struct {
 	Count       int    `json:"count"` // more than 1: name-1, name-2, ...
 	Ads         *bool  `json:"ads"`   // the site filters; nil leaves them as they are
 	Adult       *bool  `json:"adult"`
-	Used        *int64 `json:"used"` // correct what was used so far; nil leaves it as it is
+	Used        *int64 `json:"used"`      // correct what was used so far; nil leaves it as it is
+	FreshKeys   bool   `json:"freshKeys"` // configs that are given back get new keys, not the ones from before
 }
 
 var (
@@ -358,6 +361,12 @@ func (s *PersonService) views() ([]PersonView, error) {
 func withConfigs(v PersonView, ms []member) PersonView {
 	allOut := len(ms) > 0
 	v.Up, v.Down = v.KeptUp, v.KeptDown
+	v.TakenIn = []int{}
+	if v.Taken != "" {
+		taken := map[int]json.RawMessage{}
+		_ = json.Unmarshal([]byte(v.Taken), &taken)
+		v.TakenIn = slices.Sorted(maps.Keys(taken))
+	}
 	for _, m := range ms {
 		on, ok := m.raw["enable"].(bool)
 		c := PersonConfig{InboundId: m.in.Id, Email: str(m.raw, "email"), Enable: on || !ok, Active: true,
@@ -459,7 +468,7 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 	p.Name, p.Enable, p.Total, p.ExpiryTime, p.Reset = in.Name, in.Enable, max(in.Total, 0), in.ExpiryTime, max(in.Reset, 0)
 	p.LimitIP, p.DeviceLimit, p.TgID, p.Note = in.LimitIP, max(in.DeviceLimit, 0), strings.TrimSpace(in.TgID), truncateRunes(strings.TrimSpace(in.Note), 200)
 	p.Group = cleanGroup(in.Group)
-	p.SubID, p.UUID, p.Password, p.Shared = in.SubID, in.UUID, in.Password, true
+	p.SubID, p.UUID, p.Password, p.Shared, p.Fresh = in.SubID, in.UUID, in.Password, true, in.FreshKeys
 	if p.CreatedAt == 0 {
 		p.CreatedAt = time.Now().Unix()
 	}
@@ -555,6 +564,13 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 			errs = append(errs, fmt.Errorf("inbound %d cannot take clients", id))
 			continue
 		}
+		who := p
+		if p.Fresh && taken[id] != nil { // old links to this one stay dead
+			q := *p
+			q.UUID, q.Password = randomUUID(), randomToken(18)
+			who = &q
+			delete(taken, id)
+		}
 		if c := s.sameClient(in, settings[id], p, taken[id]); c != nil {
 			if r, err := s.inboundService.AddInboundClient(clientData(id, c)); err == nil {
 				restart = restart || r
@@ -563,7 +579,7 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 			}
 		}
 		delete(taken, id)
-		c, err := s.newClient(in, settings[id], p)
+		c, err := s.newClient(in, settings[id], who)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -808,8 +824,14 @@ func (s *PersonService) setUsed(id int, used int64) (restart bool, err error) {
 	}
 	have, err := now()
 	if err == nil && used < have {
+		var p model.Person
+		if err = db.First(&p, id).Error; err != nil {
+			return false, err
+		}
 		if restart, err = s.resetTraffic(id); err == nil {
-			have, err = now()
+			// a wrong number is no past
+			err = db.Model(&p).Updates(map[string]any{"past_up": p.PastUp, "past_down": p.PastDown}).Error
+			have = 0
 		}
 	}
 	if err != nil || used <= have {

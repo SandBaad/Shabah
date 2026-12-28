@@ -35,6 +35,8 @@
     .pe-item .tx span { overflow-wrap: anywhere; }
     .pe-ask { grid-column: 1 / -1; margin-top: 8px; padding: 12px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); background: var(--sb-bg); display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.7; }
     .pe-ask p { margin: 0; color: var(--sb-mute); }
+    .pe-choice { display: block; width: 100%; margin-bottom: 10px; padding: 12px 14px; text-align: start; background: none; border: 1px solid var(--sb-line); border-radius: 4px; color: var(--sb-text); cursor: pointer; }
+    .pe-choice:hover, .pe-choice:focus-visible { border-color: var(--sb-text); } .pe-choice > b { display: block; font-weight: 600; } .pe-choice > span { display: block; margin-top: 2px; font-size: 13px; color: var(--sb-mute); }
     .pe-days { display: flex; align-items: flex-end; gap: 2px; height: 116px; border-bottom: 1px solid var(--sb-line); direction: ltr; }
     .pe-days i { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
     .pe-days i::after { content: ''; width: 100%; height: var(--h); min-height: var(--m, 0); border-radius: 2px 2px 0 0; background: var(--sb-accent); }
@@ -199,6 +201,7 @@
                         <div class="sb-axis" style="padding: 0"><span>[[ usage.days[0].label ]]</span><span>[[ T.today ]]</span></div>
                         <div class="sb-kv"><span>[[ T.today ]]</span><b class="sb-ltr">[[ sizeFormat(usage.today) ]]</b></div><div class="sb-kv" style="margin-top: -10px"><span>[[ T.last7 ]]</span><b class="sb-ltr">[[ sizeFormat(usage.week) ]]</b></div>
                         <div v-if="sel.configs.length > 1 || sel.keptUp + sel.keptDown > 0"><h2 class="sb-h2" style="margin-bottom: 6px">[[ T.perConfig ]]</h2><div v-for="c in sel.configs" :key="c.email" class="sb-kv"><span class="sb-cut" style="flex: 0 1 auto">[[ c.name ]]</span><b class="sb-ltr">[[ sizeFormat(c.up + c.down) ]]</b></div><div v-if="sel.keptUp + sel.keptDown > 0" class="sb-kv"><span class="sb-cut sb-mute" style="flex: 0 1 auto">[[ T.keptUsage ]]</span><b class="sb-ltr">[[ sizeFormat(sel.keptUp + sel.keptDown) ]]</b></div></div>
+                        <div v-if="sel.past > 0" class="sb-kv" :title="T.allTimeHint"><span>[[ T.allTime ]]</span><b class="sb-ltr">[[ sizeFormat(sel.used + sel.past) ]]</b></div>
                     </div>
 
                     <details class="pe-keys"><summary class="sb-h2" style="cursor: pointer; min-height: 32px">[[ T.moreDetails ]]</summary>
@@ -257,6 +260,11 @@
                 <p v-if="!groups.some(g => g.name)" class="pe-note" style="padding-top: 10px">[[ T.noGroups ]]</p>
             </a-modal>
 
+            <a-modal :visible="keys.open" :title="T.keysTitle" :footer="null" width="460px" :class="themeSwitcher.currentTheme" @cancel="keys.done('')">
+                <p style="margin: 0 0 16px">[[ T.keysAsk ]] <b dir="auto">[[ keys.names.join(', ') ]]</b></p>
+                <button type="button" class="pe-choice" @click="keys.done('same')"><b>[[ T.keysSame ]]</b><span>[[ T.keysSameHint ]]</span></button>
+                <button type="button" class="pe-choice" @click="keys.done('fresh')"><b>[[ T.keysFresh ]]</b><span>[[ T.keysFreshHint ]]</span></button>
+            </a-modal>
             <a-modal v-model="bulk.open" :title="bulk.title" :ok-text="T.save" :cancel-text="T.cancel" :confirm-loading="bulk.busy" :ok-button-props="{ props: { disabled: ['attach', 'detach'].includes(bulk.what) && !bulk.inbounds.length || bulk.what === 'extend' && !bulk.days && !bulk.gb } }" width="560px" :class="themeSwitcher.currentTheme" @ok="runBulk({ action: bulk.what, group: bulk.group, days: bulk.days || 0, gb: bulk.gb || 0, inbounds: bulk.inbounds })">
                 <div class="pe-form">
                     <label v-if="bulk.what === 'group'" class="sb-field is-wide"><span>[[ T.group ]]</span><a-auto-complete v-model="bulk.group" :data-source="groups.map(g => g.name).filter(Boolean)" :dropdown-class-name="themeSwitcher.currentTheme"></a-auto-complete><span class="hint">[[ T.groupHint ]]</span></label>
@@ -281,7 +289,7 @@
                 online1: '{{ i18n "sb.clientsOnline" }}', near: '{{ i18n "sb.clientsNear" }}', fine: '{{ i18n "sb.clientsFine" }}', totalUsage: '{{ i18n "sb.totalUsage" }}', onlineIps: '{{ i18n "sb.onlineIps" }}', devices: '{{ i18n "sb.devices" }}',
                 addClient: '{{ i18n "sb.addClient" }}', editClient: '{{ i18n "sb.editClient" }}', actions: '{{ i18n "sb.actions" }}', copyAllSubs: '{{ i18n "sb.copyAllSubs" }}', exportCsv: '{{ i18n "sb.exportCsv" }}', delDepleted: '{{ i18n "pages.inbounds.delDepletedClients" }}', delDepletedAsk: '{{ i18n "sb.delDepletedAsk" }}',
                 config: '{{ i18n "sb.configs" }}', allConfigs: '{{ i18n "sb.allConfigs" }}', search: '{{ i18n "search" }}', client: '{{ i18n "sb.client" }}', mayUse: '{{ i18n "sb.mayUse" }}', traffic: '{{ i18n "sb.traffic" }}', expiry: '{{ i18n "sb.expiry" }}', expires: '{{ i18n "sb.expires" }}', enable: '{{ i18n "enable" }}', noConfig: '{{ i18n "sb.noConfig" }}',
-                linksQr: '{{ i18n "sb.linksQr" }}', links: '{{ i18n "sb.links" }}', edit: '{{ i18n "edit" }}', resetTraffic: '{{ i18n "pages.inbounds.resetTraffic" }}', usedSoFar: '{{ i18n "sb.usedSoFar" }}', usedHint: '{{ i18n "sb.usedHint" }}', keptUsage: '{{ i18n "sb.keptUsage" }}', resetAsk: '{{ i18n "sb.resetAsk" }}', reset: '{{ i18n "reset" }}', del: '{{ i18n "delete" }}', delAsk: '{{ i18n "sb.delAsk" }}', cancel: '{{ i18n "cancel" }}', save: '{{ i18n "sb.save" }}', create: '{{ i18n "sb.create" }}',
+                linksQr: '{{ i18n "sb.linksQr" }}', links: '{{ i18n "sb.links" }}', edit: '{{ i18n "edit" }}', resetTraffic: '{{ i18n "pages.inbounds.resetTraffic" }}', usedSoFar: '{{ i18n "sb.usedSoFar" }}', usedHint: '{{ i18n "sb.usedHint" }}', keptUsage: '{{ i18n "sb.keptUsage" }}', allTime: '{{ i18n "sb.allTime" }}', allTimeHint: '{{ i18n "sb.allTimeHint" }}', keysTitle: '{{ i18n "sb.keysTitle" }}', keysAsk: '{{ i18n "sb.keysAsk" }}', keysSame: '{{ i18n "sb.keysSame" }}', keysSameHint: '{{ i18n "sb.keysSameHint" }}', keysFresh: '{{ i18n "sb.keysFresh" }}', keysFreshHint: '{{ i18n "sb.keysFreshHint" }}', resetAsk: '{{ i18n "sb.resetAsk" }}', reset: '{{ i18n "reset" }}', del: '{{ i18n "delete" }}', delAsk: '{{ i18n "sb.delAsk" }}', cancel: '{{ i18n "cancel" }}', save: '{{ i18n "sb.save" }}', create: '{{ i18n "sb.create" }}',
                 showMore: '{{ i18n "sb.showMore" }}', nothing: '{{ i18n "sb.nothingFound" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}', noClients: '{{ i18n "sb.noClients" }}', noInbounds: '{{ i18n "sb.noInboundsYet" }}', toInbounds: '{{ i18n "sb.toInbounds" }}', close: '{{ i18n "sb.close" }}', lastSeen: '{{ i18n "sb.lastSeen" }}',
                 online: '{{ i18n "sb.online" }}', idle: '{{ i18n "sb.onIdleState" }}', offline: '{{ i18n "sb.offline" }}', disabled: '{{ i18n "disabled" }}', depleted: '{{ i18n "depleted" }}', soon: '{{ i18n "depletingSoon" }}', all: '{{ i18n "sb.all" }}', ofTotal: '{{ i18n "sb.ofTotal" }}', noLimit: '{{ i18n "sb.noLimit" }}', never: '{{ i18n "sb.never" }}', startsOnUse: '{{ i18n "sb.startsOnUse" }}', ended: '{{ i18n "sb.ended" }}', days: '{{ i18n "sb.days" }}', hours: '{{ i18n "sb.hours" }}',
                 down: '{{ i18n "sb.down" }}', up: '{{ i18n "sb.up" }}', copy: '{{ i18n "copy" }}', copied: '{{ i18n "copied" }}', share: '{{ i18n "sb.share" }}', saveQr: '{{ i18n "sb.saveQr" }}', saveFile: '{{ i18n "sb.saveFile" }}', usingNow: '{{ i18n "sb.usingNow" }}', subHint: '{{ i18n "sb.subHint" }}', subscription: '{{ i18n "sb.subscription" }}',
@@ -296,6 +304,7 @@
             sub: { enable: false, uri: '', json: '' }, remarkModel: '-ieo', expireDiff: 0, trafficDiff: 0,
             group: '*', sort: { by: 'new', back: false }, picking: false, picked: {}, groupsOpen: false, renaming: null, newName: '',
             flt: { ads: { on: false, all: false }, adult: { on: false, all: false } },
+            keys: { open: false, names: [], done: () => { } },
             bulk: { open: false, busy: false, what: '', title: '', group: '', days: 30, gb: 0, inbounds: [] },
             filter: '', inbound: 0, search: '', shown: 60,
             sel_: 0, tab: 'links', linkId: 'sub', ask: '', day: null,
@@ -316,7 +325,7 @@
                     if (p.live) c.online++;
                     if (p.state.id === 'near') c.near++;
                     if (p.state.id === 'out') c.out++;
-                    c.used += p.used; c.devices += p.devices;
+                    c.used += p.used + p.past; c.devices += p.devices;
                 });
                 this.onlines.forEach(u => Object.keys(u.ips || {}).forEach(i => ips.add(i)));
                 c.ips = ips.size;
@@ -339,7 +348,7 @@
             },
             groups() {
                 const m = {};
-                this.people.forEach(p => { const g = m[p.group] = m[p.group] || { name: p.group, n: 0, online: 0, used: 0 }; g.n++; g.used += p.used; if (p.live) g.online++; });
+                this.people.forEach(p => { const g = m[p.group] = m[p.group] || { name: p.group, n: 0, online: 0, used: 0 }; g.n++; g.used += p.used + p.past; if (p.live) g.online++; });
                 const l = Object.values(m).sort((a, b) => !a.name - !b.name || a.name.localeCompare(b.name, undefined, { numeric: true }));
                 return l.some(g => g.name) ? l : [];
             },
@@ -350,7 +359,7 @@
                 const m = {};
                 if (this.sort.by !== 'group' || !this.groups.length) return m;
                 let last = null;
-                this.found.forEach(p => { if (p.group !== last) { const l = this.found.filter(x => x.group === p.group); m[p.id] = { n: l.length, online: l.filter(x => x.live).length, used: l.reduce((n, x) => n + x.used, 0) }; last = p.group; } });
+                this.found.forEach(p => { if (p.group !== last) { const l = this.found.filter(x => x.group === p.group); m[p.id] = { n: l.length, online: l.filter(x => x.live).length, used: l.reduce((n, x) => n + x.used + x.past, 0) }; last = p.group; } });
                 return m;
             },
             chosen() { return this.people.filter(p => this.picked[p.id]); },
@@ -415,7 +424,7 @@
                 const near = expiry > 0 && expiry - now < this.expireDiff || quota > 0 && quota - used < this.trafficDiff;
                 const state = !r.enable ? { id: 'off', text: T.disabled, cls: 'sb-mute', bar: '' } : !r.active ? { id: 'out', text: T.depleted, cls: 'is-bad-t', bar: 'is-bad' }
                     : near ? { id: 'near', text: (live ? on + ' · ' : '') + T.soon, cls: 'is-warn-t', bar: 'is-warn' } : { id: 'ok', text: live ? on : T.offline, cls: live ? 'is-ok-t' : 'sb-mute', bar: '' };
-                return { ...r, group: r.group || '', configs, live, used, quota: Math.max(0, quota), expiry, state };
+                return { ...r, group: r.group || '', configs, live, used, past: r.pastUp + r.pastDown, quota: Math.max(0, quota), expiry, state };
             },
             quotaText(p) { return p.quota > 0 ? this.T.ofTotal.replace('{n}', '\u2066' + sizeFormat(p.quota) + '\u2069') : this.T.noLimit; },
             span(ms) { const h = ms / 3600000; return h >= 48 ? this.T.days.replace('{n}', Math.floor(h / 24)) : this.T.hours.replace('{n}', Math.max(1, Math.round(h))); },
@@ -466,6 +475,9 @@
                 this.bulk = { open: true, busy: false, what, title, group: same.size === 1 ? [...same][0] : '', days: 30, gb: 0, inbounds: [] };
             },
             async runBulk(data) {
+                const how = data.action === 'attach' ? await this.whichKeys(this.chosen, data.inbounds) : 'same';
+                if (!how) return;
+                data = { ...data, freshKeys: how === 'fresh' };
                 this.bulk.busy = true;
                 const msg = await HttpUtil.post('/xui/clients/bulk', { data: JSON.stringify({ ids: this.chosen.map(p => p.id), ...data }) }, { timeout: 180000 });
                 this.bulk.busy = false;
@@ -510,12 +522,20 @@
                 if (!p && !this.narrow) setTimeout(() => { const el = document.getElementById('pe-name'); if (el) el.focus(); }, 200);
             },
             toggle(id) { const i = this.form.inbounds.indexOf(id); if (i < 0) this.form.inbounds.push(id); else this.form.inbounds.splice(i, 1); },
+            // configs that somebody had before can come back with the same keys: the admin decides
+            async whichKeys(people, inbounds) {
+                const back = [...new Set(people.reduce((l, p) => l.concat((p.takenIn || []).filter(i => inbounds.includes(i) && !p.configs.some(c => c.inboundId === i))), []))];
+                if (!back.length) return 'same';
+                return new Promise(done => { this.keys = { open: true, names: back.map(i => (this.byId[i] || {}).name || i), done: how => { this.keys.open = false; done(how); } }; });
+            },
             async save() {
                 const f = this.form;
                 if (!f.name) return this.$message.error(this.T.pickName);
                 if (f.exp === 'date' && !f.date) return this.$message.error(this.T.pickDate);
+                const how = f.id ? await this.whichKeys(this.people.filter(p => p.id === f.id), f.inbounds) : 'same';
+                if (!how) return;
                 f.busy = true;
-                const data = { id: f.id, name: f.name, enable: f.enable, total: f.id && f.gb === +(f.quota / 1073741824).toFixed(2) ? f.quota : Math.round((f.gb || 0) * 1073741824), expiryTime: f.exp === 'date' ? f.date.valueOf() : f.exp === 'use' ? -86400000 * (f.days || 30) : 0, reset: f.reset || 0, limitIp: f.limitIp || 0, deviceLimit: f.deviceLimit || 0, tgId: f.tgId || '', subId: f.subId, note: f.note || '', group: f.group || '', uuid: f.uuid, password: f.password, inbounds: f.inbounds, count: f.id ? 1 : f.count || 1 };
+                const data = { freshKeys: how === 'fresh', id: f.id, name: f.name, enable: f.enable, total: f.id && f.gb === +(f.quota / 1073741824).toFixed(2) ? f.quota : Math.round((f.gb || 0) * 1073741824), expiryTime: f.exp === 'date' ? f.date.valueOf() : f.exp === 'use' ? -86400000 * (f.days || 30) : 0, reset: f.reset || 0, limitIp: f.limitIp || 0, deviceLimit: f.deviceLimit || 0, tgId: f.tgId || '', subId: f.subId, note: f.note || '', group: f.group || '', uuid: f.uuid, password: f.password, inbounds: f.inbounds, count: f.id ? 1 : f.count || 1 };
                 this.siteFilters.forEach(x => { if (f[x.id] !== null) data[x.id] = f[x.id]; });
                 if (f.id && typeof f.usedGb === 'number' && f.usedGb !== f.usedWas) data.used = Math.round(f.usedGb * 1073741824);
                 const msg = await HttpUtil.post('/xui/clients/save', { data: JSON.stringify(data) });

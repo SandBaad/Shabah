@@ -319,9 +319,13 @@ type Person struct {
 	// used on configs that were taken away since the last reset; it still counts
 	KeptUp   int64 `json:"keptUp" gorm:"not null;default:0"`
 	KeptDown int64 `json:"keptDown" gorm:"not null;default:0"`
+	// used before resets and renewals: not part of the quota, but never forgotten
+	PastUp   int64 `json:"pastUp" gorm:"not null;default:0"`
+	PastDown int64 `json:"pastDown" gorm:"not null;default:0"`
 	// configs that were taken away, by inbound, as they were (JSON): given back,
 	// they are the same again and work in the apps that still have them
 	Taken string `json:"-" gorm:"not null;default:''"`
+	Fresh bool   `json:"-" gorm:"-"` // while saving: new keys for the ones given back
 	// ad blocking: 1 wants it, -1 does not, 0 has not chosen and gets what
 	// the panel does for everybody
 	Ads int `json:"ads" gorm:"not null;default:0"`

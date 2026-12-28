@@ -301,7 +301,7 @@ func clientRules(cfg *xray.Config, routing json_util.RawMessage) json_util.RawMe
 	if len(rules) > 0 && len(outs) == 0 {
 		outs = append(outs, blockOutbound())
 	}
-	rules = append(rules, filterRules()...)
+	rules = append(rules, filterRules(nil)...)
 	cfg.OutboundConfigs = append(cfg.OutboundConfigs, outs...)
 	if len(rules) == 0 {
 		return routing

@@ -872,6 +872,10 @@ func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId strin
 			return false, err
 		}
 	}
+	// before the core hears of it: should this fail, both still have the old client
+	if err = tx.Save(oldInbound).Error; err != nil {
+		return false, err
+	}
 	needRestart := false
 	if len(oldEmail) > 0 {
 		var onlineIPs []string
@@ -912,17 +916,14 @@ func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId strin
 		logger.Debug("Client old email not found")
 		needRestart = true
 	}
-	err = tx.Save(oldInbound).Error
-	if err == nil {
-		removeEmails := []string{}
-		if oldEmail != "" && oldEmail != clients[0].Email {
-			removeEmails = append(removeEmails, oldEmail)
-		}
-		update := ipLimitUpdatesFromClients(oldInbound, []model.Client{clients[0]})
-		update[0].ResetIPs = true
-		s.syncIpLimitStore(update, removeEmails)
+	removeEmails := []string{}
+	if oldEmail != "" && oldEmail != clients[0].Email {
+		removeEmails = append(removeEmails, oldEmail)
 	}
-	return needRestart, err
+	update := ipLimitUpdatesFromClients(oldInbound, []model.Client{clients[0]})
+	update[0].ResetIPs = true
+	s.syncIpLimitStore(update, removeEmails)
+	return needRestart, nil
 }
 
 func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) (error, bool) {

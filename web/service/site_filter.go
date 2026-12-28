@@ -53,6 +53,7 @@ type SiteFilter struct {
 	busy bool
 	err  string
 	last time.Time // the last download that began
+	told time.Time // when a problem was last put in the log
 }
 
 var (
@@ -143,6 +144,7 @@ type SiteFilterState struct {
 var (
 	ErrAdsOff     = errors.New("ad blocking is switched off")
 	ErrAdsTooSoon = errors.New("wait a moment and try again")
+	errNoList     = errors.New("there is no list yet")
 
 	adsKick = make(chan struct{}, 1)
 
@@ -177,6 +179,9 @@ func (s *SiteFilter) State() SiteFilterState {
 	s.mu.Lock()
 	st.Busy, st.Error = s.busy, s.err
 	s.mu.Unlock()
+	if st.On && st.Domains > 0 && !st.Busy && st.Error == "" && s.lost() {
+		st.Error = "the file of this list is missing; it is fetched again"
+	}
 	db := database.GetDB()
 	var n, of int64
 	db.Model(&model.Person{}).Count(&of)
@@ -206,7 +211,7 @@ func (s *SiteFilter) Save(on, all bool) error {
 		// only a restart changes how a running inbound looks at connections
 		isNeedXrayRestart.Store(true)
 	}
-	if on && s.readList() == nil {
+	if on && s.asset() == "" {
 		return s.Update()
 	}
 	s.changed()
@@ -289,7 +294,7 @@ func StartSiteFilters(ctx context.Context) {
 			}
 			nightly(time.Now())
 			for _, s := range siteFilters {
-				if s.On() && s.readList() == nil {
+				if s.On() && s.asset() == "" {
 					s.mu.Lock()
 					due := !s.busy && time.Since(s.last) > adsRetry
 					s.mu.Unlock()
@@ -447,16 +452,23 @@ func fetchDomains(ctx context.Context, url string) ([]string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s answers %s", hostOf(url), resp.Status)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, adsMaxSize))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, adsMaxSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("the download from %s stopped halfway", hostOf(url))
 	}
-	return parseDomains(b), nil
+	if len(b) > adsMaxSize {
+		return nil, fmt.Errorf("the list from %s is too large", hostOf(url))
+	}
+	out, err := parseDomains(b)
+	if err != nil {
+		return nil, fmt.Errorf("the list from %s cannot be read: %w", hostOf(url), err)
+	}
+	return out, nil
 }
 
 // parseDomains reads plain lists of domains, hosts files and the simplest of
 // the rules ad blockers in browsers use.
-func parseDomains(b []byte) []string {
+func parseDomains(b []byte) ([]string, error) {
 	out := []string{}
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
@@ -477,7 +489,7 @@ func parseDomains(b []byte) []string {
 			out = append(out, l)
 		}
 	}
-	return out
+	return out, sc.Err()
 }
 
 func isDomain(d string) bool {
@@ -562,19 +574,37 @@ func (s *SiteFilter) asset() string {
 	return l.File
 }
 
+// lost reports whether the list is known but its file is gone.
+func (s *SiteFilter) lost() bool {
+	l := s.readList()
+	if l == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.path(), l.File))
+	_, err2 := os.Stat(filepath.Join(config.GetBinFolderPath(), l.File))
+	return err != nil && err2 != nil
+}
+
 // ---------- in the core ----------
 
 // rules closes the addresses on the list for those who have the filter; nil
-// when nobody does.
-func (s *SiteFilter) rules() []any {
-	if !s.On() {
-		return nil
+// when nobody does. An error means that it is not known who does, or that the
+// list is not there; that is no reason to open what is closed.
+func (s *SiteFilter) rules() ([]any, error) {
+	if on, err := s.settingService.getBool(s.on); err != nil || !on {
+		return nil, err
+	}
+	all, err := s.settingService.getBool(s.all)
+	if err != nil {
+		return nil, err
 	}
 	file := s.asset()
 	if file == "" {
-		return nil
+		if s.readList() == nil {
+			return nil, errNoList
+		}
+		return nil, fmt.Errorf("the file of the list %q is missing", strings.TrimSuffix(s.prefix, "-"))
 	}
-	all := s.All()
 	var emails []string
 	q := database.GetDB().Model(&xray.ClientTraffic{}).Joins("LEFT JOIN people ON people.id = client_traffics.person_id")
 	if all {
@@ -583,11 +613,10 @@ func (s *SiteFilter) rules() []any {
 		q = q.Where("people." + s.who(all))
 	}
 	if err := q.Order("client_traffics.email").Pluck("client_traffics.email", &emails).Error; err != nil {
-		logger.Warning("site filters: ", err)
-		return nil
+		return nil, err
 	}
 	if emails = slices.DeleteFunc(emails, func(e string) bool { return e == "" }); len(emails) == 0 {
-		return nil
+		return nil, nil
 	}
 	rule := func(tag, match, to string) any {
 		return map[string]any{"type": "field", "ruleTag": tag, "user": emails, "domain": []string{match}, "outboundTag": to}
@@ -598,30 +627,54 @@ func (s *SiteFilter) rules() []any {
 			out = append(out, rule(e.tag, e.match, e.tag))
 		}
 	}
+	return out, nil
+}
+
+// filterRules are the rules of all filters. One that cannot be made now stays
+// as it is in running, the rules the core has.
+func filterRules(running []any) []any {
+	out := []any{}
+	for _, s := range siteFilters {
+		r, err := s.rules()
+		if err != nil {
+			for _, x := range running {
+				if m, _ := x.(map[string]any); s.owns(m["ruleTag"]) {
+					r = append(r, x)
+				}
+			}
+			s.complain(err, len(r) > 0)
+		}
+		out = append(out, r...)
+	}
 	return out
 }
 
-func filterRules() []any {
-	out := []any{}
-	for _, s := range siteFilters {
-		out = append(out, s.rules()...)
+// complain says once an hour what is wrong. A first list on its way is nothing to complain about.
+func (s *SiteFilter) complain(err error, kept bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if errors.Is(err, errNoList) && !kept || time.Since(s.told) < time.Hour {
+		return
 	}
-	return out
+	s.told = time.Now()
+	if kept {
+		logger.Warning("site filters: the rules stay as they are: ", err)
+	} else {
+		logger.Warning("site filters: ", err)
+	}
+}
+
+// owns tells the filter's rules from everybody else's.
+func (s *SiteFilter) owns(tag any) bool {
+	if tag == strings.TrimSuffix(s.prefix, "-") {
+		return true
+	}
+	return s == AdultFilter && slices.ContainsFunc(safeSearch, func(e struct{ tag, to, match string }) bool { return tag == e.tag })
 }
 
 // isFilterRule tells such a rule in a config from the admin's.
 func isFilterRule(tag any) bool {
-	for _, s := range siteFilters {
-		if tag == strings.TrimSuffix(s.prefix, "-") {
-			return true
-		}
-	}
-	for _, e := range safeSearch {
-		if tag == e.tag {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(siteFilters, func(s *SiteFilter) bool { return s.owns(tag) })
 }
 
 // filterOutbounds is where those rules send connections. They are there as

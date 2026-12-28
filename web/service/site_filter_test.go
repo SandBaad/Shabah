@@ -20,10 +20,10 @@ import (
 )
 
 func TestAdListsAreReadAndTidied(t *testing.T) {
-	got := parseDomains([]byte("# a comment\n! another\n[Adblock]\nAds.Example.com\n0.0.0.0 pop.example.net # why\n||banner.example.org^\n*.wild.example.ir\n@@||not.example.org^\n1.2.3.4\nlocalhost\nbad domain.com\nx..y\n127.0.0.1 localhost\nsite.com/path\n"))
+	got, err := parseDomains([]byte("# a comment\n! another\n[Adblock]\nAds.Example.com\n0.0.0.0 pop.example.net # why\n||banner.example.org^\n*.wild.example.ir\n@@||not.example.org^\n1.2.3.4\nlocalhost\nbad domain.com\nx..y\n127.0.0.1 localhost\nsite.com/path\n"))
 	want := []string{"ads.example.com", "pop.example.net", "banner.example.org", "wild.example.ir"}
-	if !slices.Equal(got, want) {
-		t.Fatal(got)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatal(got, err)
 	}
 	all := map[string]bool{}
 	for _, d := range []string{"ads.com", "a.ads.com", "b.a.ads.com", "google.com", "com", "ads.google.com", "instagram.com", "notads.com"} {
@@ -147,7 +147,7 @@ func TestWhoGetsAdsBlocked(t *testing.T) {
 	}
 	db.Create(&xray.ClientTraffic{Email: "loose", Enable: true})
 	who := func() string {
-		r := s.rules()
+		r, _ := s.rules()
 		if r == nil {
 			return "-"
 		}
@@ -263,7 +263,7 @@ func TestAdultFilter(t *testing.T) {
 	if l[0].Adult != 1 || l[1].Adult != 0 || l[0].Ads != 0 {
 		t.Fatalf("%+v", l)
 	}
-	r := filterRules()
+	r := filterRules(nil)
 	if len(r) != 1+len(safeSearch) || !isFilterRule(r[0].(map[string]any)["ruleTag"]) || isFilterRule("mine") {
 		t.Fatalf("%v", r)
 	}
@@ -284,7 +284,7 @@ func TestAdultFilter(t *testing.T) {
 			t.Fatal(string(b), err)
 		}
 	}
-	if AdFilter.On() || AdFilter.rules() != nil {
+	if r, err := AdFilter.rules(); AdFilter.On() || r != nil || err != nil {
 		t.Fatal("one filter switched the other on")
 	}
 }
@@ -319,5 +319,117 @@ func TestCountriesAreClosedForReal(t *testing.T) {
 	db.Create(&model.RoutingRule{Tag: torrentRuleTag, RawJson: `{"type":"field","protocol":["bittorrent"],"outboundTag":"nowhere"}`})
 	if !sniffingWanted() || len(closedIPs(adminRules())) > 0 {
 		t.Error("torrents are only seen by looking")
+	}
+}
+
+// Nobody who has a filter may lose it because the panel cannot look something
+// up at the moment; switching it off still opens everything.
+func TestFilterStaysWhenSomethingFails(t *testing.T) {
+	newTestDB(t)
+	serve := adsForTest(t)
+	serve["/main"], serve["/adult"] = manyAds(100), manyAds(100)
+	db := database.GetDB()
+	kid := model.Person{Name: "kid", SubID: "sub-kid", Ads: 1, Adult: 1}
+	db.Create(&kid)
+	db.Create(&xray.ClientTraffic{Email: "kid", PersonId: kid.Id, Enable: true})
+	for _, s := range siteFilters {
+		if err := s.fetch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Save(true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tags := func(rules []any) string {
+		out := []string{}
+		for _, r := range rules {
+			out = append(out, r.(map[string]any)["ruleTag"].(string))
+		}
+		return strings.Join(out, " ")
+	}
+	full := filterRules(nil)
+	const all = "shabah-ads shabah-adult shabah-safe-google shabah-safe-bing shabah-safe-duck"
+	if tags(full) != all {
+		t.Fatal(tags(full))
+	}
+	same := func(when string) {
+		t.Helper()
+		a, _ := json.Marshal(full)
+		b, _ := json.Marshal(filterRules(full))
+		if string(a) != string(b) {
+			t.Fatalf("%s: %s", when, b)
+		}
+	}
+	same("nothing is wrong")
+
+	db.Exec("ALTER TABLE people RENAME COLUMN adult TO gone")
+	same("the clients cannot be read")
+	db.Exec("ALTER TABLE people RENAME COLUMN gone TO adult")
+
+	db.Exec("ALTER TABLE settings RENAME TO gone")
+	same("the settings cannot be read")
+	db.Exec("ALTER TABLE gone RENAME TO settings")
+
+	file := AdultFilter.readList().File
+	for _, dir := range []string{AdultFilter.path(), config.GetBinFolderPath()} {
+		_ = os.Remove(filepath.Join(dir, file))
+	}
+	same("the file is gone")
+	if st := AdultFilter.State(); !strings.Contains(st.Error, "missing") {
+		t.Fatalf("the panel says nothing: %+v", st)
+	}
+	if st := AdFilter.State(); st.Error != "" {
+		t.Fatalf("%+v", st)
+	}
+	// a core that starts now cannot have the rule: it would not start
+	if got := tags(filterRules(nil)); got != "shabah-ads" {
+		t.Fatal(got)
+	}
+	if err := AdultFilter.fetch(context.Background()); err != nil || AdultFilter.asset() == "" || AdultFilter.State().Error != "" {
+		t.Fatal("the same list did not come back: ", err)
+	}
+
+	// what is meant to go, goes
+	_ = AdultFilter.Save(false, false)
+	if got := tags(filterRules(full)); got != "shabah-ads" {
+		t.Fatal(got)
+	}
+	_ = AdFilter.Choose(kid.Id, false)
+	if got := filterRules(full); len(got) != 0 {
+		t.Fatal(tags(got))
+	}
+}
+
+// A list that was not read to its end is no list.
+func TestHalfAListIsRefused(t *testing.T) {
+	newTestDB(t)
+	serve := adsForTest(t)
+	s, ctx := AdFilter, context.Background()
+	serve["/main"], serve["/mirror"] = manyAds(100), "nothing"
+	if err := s.fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	was := s.readList().File
+	good := manyAds(200)
+	fill := func(size int) string {
+		return good + strings.Repeat("#\n", (size-len(good))/2) + strings.Repeat("#", (size-len(good))%2)
+	}
+	for _, c := range []struct{ name, body, want string }{
+		{"one byte too many", fill(adsMaxSize + 1), "too large"},
+		{"a line without end", good + strings.Repeat("x", 2<<20) + "\n" + good, "cannot be read"},
+	} {
+		serve["/main"], serve["/mirror"] = c.body, c.body
+		if err := s.fetch(ctx); err == nil || !strings.Contains(err.Error(), c.want) || s.readList().File != was {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+	// the other address still helps out
+	serve["/main"], serve["/mirror"] = fill(adsMaxSize+1), manyAds(150)
+	if err := s.fetch(ctx); err != nil || s.readList().Domains != 150 {
+		t.Fatal(err)
+	}
+	serve["/main"] = fill(adsMaxSize)
+	if err := s.fetch(ctx); err != nil || s.readList().Domains != 200 {
+		t.Fatal("exactly as large as allowed: ", err)
 	}
 }

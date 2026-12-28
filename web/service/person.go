@@ -877,6 +877,8 @@ type replacedKeys struct {
 	Configs  map[int]map[string][2]any `json:"configs"` // inbound -> field -> before, after
 }
 
+// newKeys changes all configs of a person or none: with only some of them
+// changed, a blocked device would still get in through the others.
 func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 	old, mine, settings, err := s.find(id)
 	if err != nil {
@@ -885,36 +887,52 @@ func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 	p := *old
 	p.UUID, p.Password = randomUUID(), randomToken(18)
 	was := &replacedKeys{At: time.Now().Unix(), UUID: old.UUID, Password: old.Password, NewUUID: p.UUID, Configs: map[int]map[string][2]any{}}
-	if err := database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password, "taken": ""}).Error; err != nil {
-		return false, nil, err
-	}
-	restart := false
-	for _, m := range mine {
-		next := maps.Clone(m.raw)
+	next := make([]map[string]any, len(mine))
+	for i, m := range mine {
+		next[i] = maps.Clone(m.raw)
 		switch m.in.Protocol {
 		case model.VLESS, model.VMess:
-			next["id"] = p.UUID
+			next[i]["id"] = p.UUID
 		case model.Wireguard:
-			fresh, e := s.newClient(m.in, settings[m.in.Id], &p)
-			if e != nil {
-				err = errors.Join(err, e)
-				continue
+			fresh, err := s.newClient(m.in, settings[m.in.Id], &p)
+			if err != nil {
+				return false, nil, fmt.Errorf("the keys stay as they were: %w", err)
 			}
-			next["privateKey"], next["publicKey"] = fresh["privateKey"], fresh["publicKey"]
+			next[i]["privateKey"], next[i]["publicKey"] = fresh["privateKey"], fresh["publicKey"]
 		default:
-			setSecret(m.in.Protocol, settings[m.in.Id], next, &p)
+			setSecret(m.in.Protocol, settings[m.in.Id], next[i], &p)
 		}
 		changed := map[string][2]any{}
 		for _, k := range []string{"id", "password", "auth", "pass", "privateKey", "publicKey"} {
-			if a, b := str(m.raw, k), str(next, k); a != b {
+			if a, b := str(m.raw, k), str(next[i], k); a != b {
 				changed[k] = [2]any{a, b}
 			}
 		}
 		was.Configs[m.in.Id] = changed
-		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next), clientKey(m.in.Protocol, m.raw))
-		restart, err = restart || r, errors.Join(err, e)
 	}
-	return restart, was, err
+	restart, done := false, 0
+	for i, m := range mine {
+		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next[i]), clientKey(m.in.Protocol, m.raw))
+		if restart = restart || r; e != nil {
+			err = e
+			break
+		}
+		done++
+	}
+	if err == nil {
+		err = database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password, "taken": ""}).Error
+	}
+	if err == nil {
+		return restart, was, nil
+	}
+	err = fmt.Errorf("the keys stay as they were: %w", err)
+	for i, m := range mine[:done] {
+		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, m.raw), clientKey(m.in.Protocol, next[i]))
+		if restart = restart || r; e != nil {
+			err = errors.Join(err, fmt.Errorf("%s has a new key already: %w", m.in.Remark, e))
+		}
+	}
+	return restart, nil, err
 }
 
 // oldKeys takes back what newKeys did, when the keys are still those.

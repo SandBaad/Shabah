@@ -344,7 +344,7 @@ func (s *XrayService) applyFilters() error {
 			rules = append(rules, r)
 		}
 	}
-	filters := filterRules()
+	filters := filterRules(old)
 	lists := pinsNew.Swap(false)
 	done := false
 	defer func() {

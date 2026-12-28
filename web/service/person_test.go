@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -578,5 +579,60 @@ func TestRouterSaysItsModel(t *testing.T) {
 	database.GetDB().Where("person_id = ?", p.Id).Find(&l)
 	if len(l) != 1 || l[0].Model != "GL.iNet GL-MT3000" || l[0].OS+" "+l[0].OSVersion != "OpenWrt 25.12.6" || l[0].App != "PassWall2 26.12.1" || !l[0].Exact {
 		t.Fatalf("%+v", l)
+	}
+}
+
+// New keys are for all configs or for none, whichever of them fails.
+func TestNewKeysAllOrNone(t *testing.T) {
+	s, ids := peopleForTest(t)
+	db := database.GetDB()
+	if _, _, err := s.Save(PersonInput{Name: "neda", Enable: true, Inbounds: all(ids)}); err != nil {
+		t.Fatal(err)
+	}
+	p := only(t, s)
+	keys := func() string {
+		var row model.Person
+		db.First(&row, p.Id)
+		out := row.UUID + " " + row.Password + " " + row.Taken
+		for _, n := range []string{"plain", "trojan", "ss", "wg"} {
+			c := clientsOf(t, ids[n])[0]
+			out += "\n" + str(c, "id") + "|" + str(c, "password") + "|" + str(c, "privateKey") + "|" + str(c, "publicKey")
+		}
+		return out
+	}
+	s.CheckDevice(p.SubID, DeviceRequest{HWID: "phone-1234", Model: "iPhone16,1"})
+	d, _ := s.Details(p.Id)
+	first := keys()
+	tables := map[string]string{"the person": "people"}
+	for n := range ids {
+		tables[n] = "inbounds"
+	}
+	for n, table := range tables {
+		id := ids[n]
+		if table == "people" {
+			id = p.Id
+		}
+		db.Exec(fmt.Sprintf("CREATE TRIGGER broken BEFORE UPDATE ON %s WHEN NEW.id = %d BEGIN SELECT RAISE(ABORT, 'disk trouble'); END", table, id))
+		if _, err := s.NewKeys(p.Id); err == nil || !strings.Contains(err.Error(), "stay as they were") {
+			t.Fatalf("%s: %v", n, err)
+		}
+		if keys() != first {
+			t.Fatalf("%s failed, and this is left:\n%s\ninstead of\n%s", n, keys(), first)
+		}
+		if _, err := s.BlockDevice(p.Id, d.Devices[0].Id, true); err == nil {
+			t.Fatal("the device still gets in, and nobody is told")
+		}
+		if _, _, err := s.UnblockDevice(p.Id, d.Devices[0].Id); err != nil || keys() != first {
+			t.Fatal("nothing was replaced, so nothing comes back: ", err)
+		}
+		db.Exec("DROP TRIGGER broken")
+	}
+	if _, err := s.NewKeys(p.Id); err != nil {
+		t.Fatal(err)
+	}
+	for i, k := range strings.Split(keys(), "\n") {
+		if k == strings.Split(first, "\n")[i] {
+			t.Fatal("a key stayed the same: ", k)
+		}
 	}
 }

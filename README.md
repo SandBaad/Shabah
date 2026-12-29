@@ -45,6 +45,7 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 **Clients**
 - One place for each person: configs, quota and end date shared by all of them, devices, addresses and usage per day. An old device can be blocked.
+- Usage stays until the client is deleted, also when a config is taken away.
 - See which config somebody uses right now, with live speed. Groups, sorting, and changes for many clients at once.
 - A page of their own behind the subscription link: traffic, end date, QR code and apps, in English or Persian. Clash and Mihomo get a ready profile.
 
@@ -63,6 +64,7 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 - Black and white, dark or light, made for a desktop and a phone, in English and Persian (right to left).
 - Runs next to 3x-ui or another x-ui without touching it (own service, folders and ports).
 - Updates are checked before they replace anything, and roll back by themselves if the new version doesn't start.
+- A backup is tried out when you restore it. If Xray does not start with it, everything is as it was and the panel says why.
 - A smart firewall (`shabah firewall`) that never resets ufw and won't block servers that run tunnels or Docker.
 
 All changes, version by version: [CHANGELOG](./CHANGELOG.md).
@@ -613,6 +615,7 @@ shabah setting -resetTwoFactor
 
 **کاربرها**
 - هر نفر یک‌جا: کانفیگ‌ها، حجم و تاریخ مشترک، دستگاه‌ها، آی‌پی‌ها و مصرف هر روز. دستگاه قدیمی را می‌شود بست
+- مصرف تا وقتی کاربر حذف نشده می‌ماند، حتی اگر کانفیگی از او گرفته شود
 - هر کاربر همین الان روی کدام کانفیگ است، با سرعت زنده. گروه‌بندی، مرتب کردن و تغییر چند کاربر با هم
 - هر کاربر با لینک سابسکریپشن خودش یک صفحه دارد: حجم، تاریخ، QR و برنامه‌ها
 
@@ -623,12 +626,16 @@ shabah setting -resetTwoFactor
 **امنیت و مخفی ماندن**
 - پنل از اول مخفی نصب می‌شود (فقط از طریق تانل SSH). با `shabah access` می‌شود دامنه‌ی HTTPS با مسیر مخفی یا حالت عمومی را انتخاب کرد
 - ورود با اثر انگشت یا Face ID، ورود دومرحله‌ای با ۱۰ کد پشتیبان، و قفل شدن IP بعد از چند تلاش اشتباه
-- پورت پنل، مسیر پنل و آدرس سابسکریپشن برای هر نصب تصادفی است
+- پورت پنل، مسیر پنل و آدرس سابسکریپشن برای هر نصب تصادفی است. رمز پنل ذخیره نمی‌شود، فقط اثر آن (hash) نگه داشته می‌شود
+- با خروج، عوض کردن رمز، تغییر ورود دومرحله‌ای یا بازیابی بکاپ، ورودهای قبلی باطل می‌شوند
+- دستگاه‌ها و آدرس‌های کاربرها ۹۰ روز نگه داشته می‌شوند و سایت‌های بازشده ثبت نمی‌شوند. برای پیدا کردن اسم شبکه‌ی یک آدرس، فقط قسمت اول آن به Team Cymru فرستاده می‌شود
 
 **ظاهر، نصب و اجرا**
 - سیاه و سفید، تیره و روشن، برای کامپیوتر و گوشی، فارسی کامل و راست‌به‌چپ
 - کنار 3x-ui یا x-ui دیگر نصب می‌شود و به آن‌ها دست نمی‌زند
 - آپدیت قبل از جایگزینی چک می‌شود و اگر بالا نیاید خودکار به نسخه‌ی قبلی برمی‌گردد
+- بکاپ موقع بازیابی اول امتحان می‌شود. اگر Xray با آن بالا نیاید، همه‌چیز مثل قبل برمی‌گردد و پنل دلیلش را می‌گوید
+- بکاپ تلگرام رمزگذاری نشده و کلید همه‌ی کاربرها در آن است. فقط به چتی بفرستید که کس دیگری نمی‌بیند
 - فایروال هوشمند (`shabah firewall`) که ufw را ریست نمی‌کند
 
 **نصب و به‌روزرسانی:**

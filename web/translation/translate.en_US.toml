@@ -1942,3 +1942,7 @@
 "keysSameHint" = "The link they already have works again"
 "keysFresh" = "Create new keys"
 "keysFreshHint" = "The old link stays dead; they must update their subscription"
+"xrStopQ" = "Stop Xray?"
+"xrStopS" = "All clients on this server are cut off until you start it again."
+"xrAgainQ" = "Restart Xray?"
+"xrAgainS" = "All clients on this server are cut off for a few seconds and then connect again."

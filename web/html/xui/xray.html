@@ -14,7 +14,7 @@
                 <div class="sb-state">
                     <div class="sb-state-t"><h1 class="sb-h1">{{ i18n "menu.xray" }}</h1><p :class="{ 'is-warn-t': !saveBtnDisable }">[[ saveBtnDisable ? "{{ i18n "pages.xray.infoDesc" }}" : "{{ i18n "sb.unsaved" }}" ]]</p></div>
                     <div class="sb-btns">
-                        <button type="button" class="sb-btn" :disabled="!saveBtnDisable" @click="restartXray"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.xray.restart" }}</button>
+                        <button type="button" class="sb-btn" :disabled="!saveBtnDisable" @click="askRestart"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.xray.restart" }}</button>
                         <button type="button" class="sb-btn is-main" :disabled="saveBtnDisable" @click="updateXraySetting">{{ i18n "pages.xray.save" }}</button>
                     </div>
                 </div>
@@ -523,6 +523,16 @@
                 if (msg.success) {
                     await this.getXraySetting();
                 }
+            },
+            askRestart() {
+                this.$confirm({
+                    title: '{{ i18n "sb.xrAgainQ" }}',
+                    content: '{{ i18n "sb.xrAgainS" }}',
+                    okText: '{{ i18n "pages.index.restartXray" }}',
+                    cancelText: '{{ i18n "cancel" }}',
+                    class: themeSwitcher.currentTheme,
+                    onOk: () => { this.restartXray(); },
+                });
             },
             async restartXray() {
                 this.loading(true);

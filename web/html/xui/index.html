@@ -179,8 +179,8 @@
                         <div v-if="roll && roll.news" class="sb-alert"><svg><use href="#i-dl"/></svg><span><b style="font-weight: 600">[[ "{{ i18n "sb.coreNew" }}".replace('{v}', '\u2066' + roll.news + '\u2069') ]]</b><br><span class="sb-mute">{{ i18n "sb.coreNewHint" }}</span><br><button type="button" class="sb-btn is-bare" style="min-height: 30px; padding: 0; text-decoration: underline" @click="openSelectV2rayVersion(roll.news)">{{ i18n "sb.coreSee" }}</button></span></div>
                         <div v-if="roll && roll.target" class="sb-alert" :class="{ 'is-bad': roll.paused }"><a-icon v-if="!roll.paused" type="loading" style="margin-top: 4px"></a-icon><svg v-else><use href="#i-warn"/></svg><span>[[ "{{ i18n "sb.rollingOut" }}".replace('{v}', roll.target) ]]<br><a href="{{ .base_path }}xui/nodes" style="text-decoration: underline">{{ i18n "menu.nodes" }}</a></span></div>
                         <div class="sb-btns" style="flex-wrap: nowrap">
-                            <button type="button" class="sb-btn is-grow" @click="restartXrayService"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.index.restartXray" }}</button>
-                            <button type="button" class="sb-btn is-grow is-bad" @click="stopXrayService"><svg class="sb-ic "><use href="#i-stop"/></svg>{{ i18n "pages.index.stopXray" }}</button>
+                            <button type="button" class="sb-btn is-grow" @click="askXray(false)"><svg class="sb-ic "><use href="#i-re"/></svg>{{ i18n "pages.index.restartXray" }}</button>
+                            <button type="button" class="sb-btn is-grow is-bad" @click="askXray(true)"><svg class="sb-ic "><use href="#i-stop"/></svg>{{ i18n "pages.index.stopXray" }}</button>
                         </div>
                     </div>
                     
@@ -609,6 +609,19 @@
                         this.loading(false);
                         this.loadNetwork();
                     },
+                });
+            },
+            // both cut everybody off, and the buttons are easy to hit by accident
+            askXray(stop) {
+                if (!stop && this.status.xray.state !== State.Running) return this.restartXrayService(); // nobody to cut off
+                this.$confirm({
+                    title: stop ? '{{ i18n "sb.xrStopQ" }}' : '{{ i18n "sb.xrAgainQ" }}',
+                    content: stop ? '{{ i18n "sb.xrStopS" }}' : '{{ i18n "sb.xrAgainS" }}',
+                    okText: stop ? '{{ i18n "pages.index.stopXray" }}' : '{{ i18n "pages.index.restartXray" }}',
+                    okType: stop ? 'danger' : 'primary',
+                    cancelText: '{{ i18n "cancel" }}',
+                    class: themeSwitcher.currentTheme,
+                    onOk: () => { stop ? this.stopXrayService() : this.restartXrayService(); },
                 });
             },
             async stopXrayService() {

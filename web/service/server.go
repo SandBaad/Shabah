@@ -3,12 +3,14 @@ package service
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -16,9 +18,11 @@ import (
 
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/database"
+	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/util/common"
 	"github.com/alireza0/x-ui/util/sys"
+	"github.com/alireza0/x-ui/web/session"
 	"github.com/alireza0/x-ui/xray"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -259,16 +263,18 @@ func (s *ServerService) StopXrayService() (string error) {
 	return nil
 }
 
-func (s *ServerService) RestartXrayService() (string error) {
-	s.xrayService.StopXray()
-	defer func() {
-		err := s.xrayService.RestartXray(true)
-		if err != nil {
-			logger.Error("start xray failed:", err)
-		}
-	}()
-
-	return nil
+// RestartXrayService reports it when Xray does not come up.
+func (s *ServerService) RestartXrayService() error {
+	var err error
+	if Slim() || MirrorAsleep() {
+		err = s.xrayService.RestartXray(true)
+	} else {
+		err = startCore(&s.xrayService, coreGlance)
+	}
+	if err != nil {
+		logger.Error("start xray failed:", err)
+	}
+	return err
 }
 
 // UpdateXray changes the Xray version here and on every server of the network.
@@ -315,7 +321,7 @@ func (s *ServerService) GetLogs(count string, level string, syslog string) []str
 		if err != nil {
 			return []string{"Failed to run journalctl command! Make sure systemd is available and the shabah service is registered."}
 		}
-		lines = strings.Split(out.String(), "\n")
+		lines = strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
 	} else {
 		lines = logger.GetLogs(c, level)
 	}
@@ -342,136 +348,144 @@ func (s *ServerService) GetConfigJson() (interface{}, error) {
 	return jsonData, nil
 }
 
-func (s *ServerService) GetDb() ([]byte, error) {
-	// Update by manually trigger a checkpoint operation
-	err := database.Checkpoint()
+// withCopy calls f with a copy of the database that is complete also while
+// clients are using this server, and has nobody's login to the panel in it.
+func withCopy(f func(path string) error) error {
+	dir, err := os.MkdirTemp(config.GetDBFolderPath(), "copy-")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	// Open the file for reading
-	file, err := os.Open(config.GetDBPath())
-	if err != nil {
-		return nil, err
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, filepath.Base(config.GetDBPath()))
+	if err := errors.Join(database.Copy(path), database.ValidateSQLiteDB(path)); err != nil {
+		return err
 	}
-	defer file.Close()
-
-	// Read the file contents
-	fileContents, err := io.ReadAll(file)
-	if err != nil {
-		return nil, err
-	}
-
-	return fileContents, nil
+	return f(path)
 }
 
+func (s *ServerService) GetDb() (b []byte, err error) {
+	err = withCopy(func(path string) (err error) {
+		b, err = os.ReadFile(path)
+		return err
+	})
+	return b, err
+}
+
+// removedServers are the keys of servers that were taken out of the network.
+func removedServers() (keys []string, err error) {
+	err = database.GetDB().Raw(`SELECT DISTINCT public_key FROM nodes WHERE status = 'revoked' AND public_key <> ''
+		AND public_key NOT IN (SELECT public_key FROM nodes WHERE status <> 'revoked')`).Scan(&keys).Error
+	return keys, err
+}
+
+// keepRemoved: a backup from before a server was removed must not let it in
+// again. It can join with a new code, like any other.
+func keepRemoved(keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	return database.GetDB().Model(&model.Node{}).Where("public_key IN ? AND status <> 'revoked'", keys).
+		Updates(map[string]any{"status": "revoked", "serial": "", "cert_pem": "", "challenge": ""}).Error
+}
+
+// CoreRefuses: Xray does not run with the restored database.
+type CoreRefuses struct{ Why error }
+
+func (e *CoreRefuses) Error() string {
+	return "Xray does not start with this backup, so everything is as it was: " + e.Why.Error()
+}
+
+func (e *CoreRefuses) Unwrap() error { return e.Why }
+
 func (s *ServerService) ImportDB(file multipart.File) error {
-	// Check if the file is a SQLite database
+	_, err := s.RestoreDB(file, false)
+	return err
+}
+
+// RestoreDB replaces the database with the one in file. It counts only when
+// Xray runs with it: otherwise the one from before is back, unless the admin
+// wants the backup anyway, to repair it here. Then why Xray does not run is
+// returned beside no error.
+func (s *ServerService) RestoreDB(file multipart.File, anyway bool) (core error, err error) {
+	if !installMu.TryLock() {
+		return nil, ErrUpdateBusy
+	}
+	defer installMu.Unlock()
+
 	isValidDb, err := database.IsSQLiteDB(file)
 	if err != nil {
-		return common.NewErrorf("Error checking db file format: %v", err)
+		return nil, common.NewErrorf("Error checking db file format: %v", err)
 	}
 	if !isValidDb {
-		return common.NewError("Invalid db file format")
+		return nil, common.NewError("Invalid db file format")
+	}
+	if _, err = file.Seek(0, 0); err != nil {
+		return nil, common.NewErrorf("Error resetting file reader: %v", err)
 	}
 
-	// Reset the file reader to the beginning
-	_, err = file.Seek(0, 0)
+	dbPath := config.GetDBPath()
+	temp, err := os.CreateTemp(config.GetDBFolderPath(), "restore-*.db") // 0600
 	if err != nil {
-		return common.NewErrorf("Error resetting file reader: %v", err)
+		return nil, common.NewErrorf("Error creating temporary db file: %v", err)
+	}
+	defer os.Remove(temp.Name())
+	_, err = io.Copy(temp, file)
+	if err = errors.Join(err, temp.Sync(), temp.Close()); err != nil {
+		return nil, common.NewErrorf("Error saving db: %v", err)
+	}
+	// no migrations or side effects yet
+	if err = database.ValidatePanelDB(temp.Name()); err != nil {
+		return nil, common.NewErrorf("Invalid or corrupt db file: %v", err)
 	}
 
-	// Save the file as temporary file
-	tempPath := fmt.Sprintf("%s.temp", config.GetDBPath())
-	// Remove the existing fallback file (if any) before creating one
-	_, err = os.Stat(tempPath)
-	if err == nil {
-		errRemove := os.Remove(tempPath)
-		if errRemove != nil {
-			return common.NewErrorf("Error removing existing temporary db file: %v", errRemove)
+	ran := s.xrayService.IsXrayRunning()
+	again := func() {
+		if !ran {
+			return
+		}
+		if err := startCore(&s.xrayService, coreSettleTime); err != nil {
+			logger.Error("Xray after the restore was undone: ", err)
 		}
 	}
-	// Create the temporary file
-	tempFile, err := os.Create(tempPath)
+	gone, err := removedServers()
 	if err != nil {
-		return common.NewErrorf("Error creating temporary db file: %v", err)
+		return nil, err
 	}
-	defer tempFile.Close()
-
-	// Remove temp file before returning
-	defer os.Remove(tempPath)
-
-	// Save uploaded file to temporary file
-	_, err = io.Copy(tempFile, file)
-	if err != nil {
-		return common.NewErrorf("Error saving db: %v", err)
+	if err = database.SwapIn(dbPath, temp.Name()); err != nil {
+		return nil, common.NewErrorf("Error replacing the db: %v", err)
 	}
-
-	// Close temp file before opening via sqlite
-	if err = tempFile.Close(); err != nil {
-		return common.NewErrorf("Error closing temporary db file: %v", err)
-	}
-	tempFile = nil
-
-	// Validate integrity (no migrations / side effects)
-	if err = database.ValidateSQLiteDB(tempPath); err != nil {
-		return common.NewErrorf("Invalid or corrupt db file: %v", err)
-	}
-
-	// Stop Xray (ignore error but log)
-	if errStop := s.StopXrayService(); errStop != nil {
-		logger.Warningf("Failed to stop Xray before DB import: %v", errStop)
-	}
-
-	// Close existing DB to release file locks (especially on Windows)
-	if errClose := database.CloseDB(); errClose != nil {
-		logger.Warningf("Failed to close existing DB before replacement: %v", errClose)
-	}
-
-	// Backup the current database for fallback
-	fallbackPath := fmt.Sprintf("%s.backup", config.GetDBPath())
-	// Remove the existing fallback file (if any)
-	_, err = os.Stat(fallbackPath)
-	if err == nil {
-		errRemove := os.Remove(fallbackPath)
-		if errRemove != nil {
-			return common.NewErrorf("Error removing existing fallback db file: %v", errRemove)
+	back := func(why error) error {
+		if err := database.SwapBack(dbPath); err != nil {
+			return common.NewErrorf("%v, and the database from before could not be opened: %v", why, err)
 		}
+		again()
+		return why
 	}
-	// Move the current database to the fallback location
-	err = os.Rename(config.GetDBPath(), fallbackPath)
+	if err = database.InitDB(dbPath); err != nil {
+		return nil, back(common.NewErrorf("Error migrating db: %v", err))
+	}
+	if err = keepRemoved(gone); err != nil {
+		return nil, back(common.NewErrorf("Error keeping the removed servers out: %v", err))
+	}
+	if Slim() || MirrorAsleep() {
+		err = s.xrayService.RestartXray(true) // which stops it: nothing here for it to do
+	} else {
+		core = startCore(&s.xrayService, coreSettleTime)
+	}
 	if err != nil {
-		return common.NewErrorf("Error backing up temporary db file: %v", err)
+		return nil, back(err)
 	}
-
-	// Remove the temporary file before returning
-	defer os.Remove(fallbackPath)
-
-	// Move temp to DB path
-	err = os.Rename(tempPath, config.GetDBPath())
-	if err != nil {
-		errRename := os.Rename(fallbackPath, config.GetDBPath())
-		if errRename != nil {
-			return common.NewErrorf("Error moving db file and restoring fallback: %v", errRename)
-		}
-		return common.NewErrorf("Error moving db file: %v", err)
+	if core != nil && !anyway {
+		return nil, back(&CoreRefuses{core})
 	}
-
-	// Migrate DB
-	err = database.InitDB(config.GetDBPath())
-	if err != nil {
-		errRename := os.Rename(fallbackPath, config.GetDBPath())
-		if errRename != nil {
-			return common.NewErrorf("Error migrating db and restoring fallback: %v", errRename)
-		}
-		return common.NewErrorf("Error migrating db: %v", err)
+	// whoever was logged in was so with the login from before
+	if err = session.EndAll(database.GetDB()); err != nil {
+		return nil, back(common.NewErrorf("Error ending the sessions: %v", err))
 	}
-	// Start Xray
-	err = s.RestartXrayService()
-	if err != nil {
-		return common.NewErrorf("Imported DB but Failed to start Xray: %v", err)
+	if err = database.Settle(dbPath); err != nil {
+		return nil, back(common.NewErrorf("Error finishing the restore: %v", err))
 	}
-
-	return nil
+	return core, nil
 }
 
 func (s *ServerService) GetNewX25519Cert() (interface{}, error) {

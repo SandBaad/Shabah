@@ -18,8 +18,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alireza0/x-ui/web/session"
+
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"gorm.io/gorm"
 )
 
 const (
@@ -435,10 +438,22 @@ func (s *PasskeyService) Delete(id string) error {
 	if !found {
 		return ErrPasskeyUnknown
 	}
-	return s.save(kept)
+	return s.replace(kept)
+}
+
+// replace saves the passkeys that are left and ends every session: one may have
+// been opened with a passkey that is gone.
+func (s *PasskeyService) replace(list []StoredPasskey) error {
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return writeTx(func(tx *gorm.DB) error {
+		return errors.Join(saveSettingTx(tx, keyPasskeys, string(b)), session.EndAll(tx))
+	})
 }
 
 // ResetPasskeys removes every passkey (CLI recovery).
 func (s *PasskeyService) ResetPasskeys() error {
-	return s.settingService.setString(keyPasskeys, "[]")
+	return s.replace([]StoredPasskey{})
 }

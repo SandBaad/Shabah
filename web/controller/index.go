@@ -92,9 +92,8 @@ func (a *IndexController) login(c *gin.Context) {
 		logger.Infof("wrong username or password for \"%s\" from %s", safeUser, ip)
 		a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 0)
 		service.Notify(service.EventLoginFail, "", safeUser+"\n"+ip)
-		lockedNow := a.securityService.GuardFail(ip)
 		obj := gin.H{}
-		if lockedNow {
+		if a.securityService.GuardFail(ip) {
 			_, wait := a.securityService.GuardCheck(ip)
 			obj = gin.H{"locked": true, "retryAfter": int(wait.Seconds()) + 1}
 		}
@@ -127,7 +126,7 @@ func (a *IndexController) login(c *gin.Context) {
 	a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 1)
 	service.Notify(service.EventLogin, ip, safeUser+"\n"+ip)
 
-	err = session.SetLoginUser(c, user)
+	err = session.Start(c, user)
 	if err == nil {
 		logger.Infof("%s logged in successfully", user.Username)
 	} else {
@@ -141,7 +140,9 @@ func (a *IndexController) logout(c *gin.Context) {
 	if user != nil {
 		logger.Infof("%s logged out successfully", user.Username)
 	}
-	session.ClearSession(c)
+	if err := session.End(c); err != nil {
+		logger.Warning("logout: ", err)
+	}
 	c.Redirect(http.StatusTemporaryRedirect, c.GetString("base_path"))
 }
 
@@ -193,7 +194,7 @@ func (a *IndexController) passkeyFinish(c *gin.Context) {
 	logger.Infof("%s logged in with a passkey from %s", safeUser, ip)
 	a.tgbot.UserLoginNotify(safeUser, ip, timeStr, 1)
 	service.Notify(service.EventLogin, ip, safeUser+"\n"+ip)
-	if err := session.SetLoginUser(c, user); err != nil {
+	if err := session.Start(c, user); err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
 	}

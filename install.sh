@@ -342,6 +342,19 @@ choose_access() {
     fi
 }
 
+# is_whole FILE URL: the file has the checksum that was published beside it
+is_whole() {
+    local want code
+    want=$(curl -fsSL --retry 3 "$2" 2>/dev/null); code=$?
+    if [[ $code == 22 ]]; then
+        ui_note "This version was published without a checksum"
+        return 0
+    fi
+    want=$(grep -oiE '[0-9a-f]{64}' <<<"$want" | head -1 | tr 'A-F' 'a-f')
+    [[ $code == 0 && -n "$want" ]] || { ui_bad "The checksum of the download could not be fetched"; return 1; }
+    [[ "$(sha256sum "$1" | cut -d' ' -f1)" == "$want" ]] || { ui_bad "The download is damaged: its checksum is another one"; return 1; }
+}
+
 restore_backup() {
     ui_bad "The new version did not start. The previous one comes back."
     systemctl stop shabah 2>/dev/null
@@ -413,7 +426,7 @@ install_shabah() {
     local before=''
     [[ -x ${BIN} ]] && before=$(timeout 5 ${BIN} -v 2>/dev/null | tail -1 | tr -d '[:space:]')
     ui_fetch "Downloading Shabah ${last_version}" "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz" ${tmp}/shabah.tar.gz
-    if [[ $? -ne 0 ]] || ! ui_run "Unpacking" tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
+    if [[ $? -ne 0 ]] || ! is_whole ${tmp}/shabah.tar.gz "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz.sha256" || ! ui_run "Unpacking" tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
         ui_note "This server must be able to reach github.com"
         rm -rf ${tmp}; exit 1
     fi
@@ -426,12 +439,12 @@ install_shabah() {
         ui_run "Stopping ${before:-the old version}" systemctl stop shabah
         mv ${INSTALL_DIR} ${BACKUP_DIR}
         for f in x-ui.db x-ui.db-journal x-ui.db-wal; do
-            [[ -f ${DATA_DIR}/$f ]] && cp -f ${DATA_DIR}/$f ${BACKUP_DIR}/
+            [[ -f ${DATA_DIR}/$f ]] && cp -f ${DATA_DIR}/$f ${BACKUP_DIR}/ && chmod 600 ${BACKUP_DIR}/$f
         done
         [[ -f ${UNIT} ]] && cp -f ${UNIT} ${BACKUP_DIR}/was.service
         [[ -f ${CMD} ]] && cp -f ${CMD} ${BACKUP_DIR}/was.cmd
     fi
-    mkdir -p ${DATA_DIR}
+    mkdir -p ${DATA_DIR} && chmod 700 ${DATA_DIR}
     mv ${tmp}/x-ui ${INSTALL_DIR}
     rm -rf ${tmp}
     mv ${INSTALL_DIR}/x-ui ${BIN}

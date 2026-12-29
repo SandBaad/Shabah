@@ -2287,7 +2287,7 @@
           "Server"
         ],
         "summary": "Replace the panel database",
-        "description": "Uploads a database previously obtained from getDb and restarts Xray. Everything currently configured is replaced.",
+        "description": "Uploads a database previously obtained from getDb and restarts Xray. Everything currently configured is replaced, and every session ends. Asks for a login of the last ten minutes: with an older session the answer is `success: false` with `obj.confirmLogin: true`; log in again and repeat it. With `?restart=1` the panel restarts as well.",
         "requestBody": {
           "required": true,
           "content": {

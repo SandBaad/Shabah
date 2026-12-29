@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alireza0/x-ui/database/model"
+	"github.com/alireza0/x-ui/logger"
+	"github.com/alireza0/x-ui/util/password"
 	"github.com/alireza0/x-ui/web/entity"
 	"github.com/alireza0/x-ui/web/global"
 	"github.com/alireza0/x-ui/web/service"
@@ -65,16 +68,17 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 
 	sec := g.Group("/security")
 	sec.POST("/status", a.securityStatus)
-	sec.POST("/setup", a.twoFactorSetup)
-	sec.POST("/confirm", a.twoFactorConfirm)
+	sec.POST("/again", a.again)
+	sec.POST("/setup", freshOnly(a.twoFactorSetup))
+	sec.POST("/confirm", freshOnly(a.twoFactorConfirm))
 	sec.POST("/disable", a.twoFactorDisable)
 	sec.POST("/backupCodes", a.twoFactorBackupCodes)
-	sec.POST("/guard", a.updateGuard)
+	sec.POST("/guard", freshOnly(a.updateGuard))
 	sec.POST("/unblock", a.unblockIp)
 	sec.POST("/passkeys", a.passkeyList)
-	sec.POST("/passkey/registerBegin", a.passkeyRegisterBegin)
+	sec.POST("/passkey/registerBegin", freshOnly(a.passkeyRegisterBegin))
 	sec.POST("/passkey/registerFinish", a.passkeyRegisterFinish)
-	sec.POST("/passkey/delete", a.passkeyDelete)
+	sec.POST("/passkey/delete", freshOnly(a.passkeyDelete))
 	sec.POST("/loginStyle", a.setLoginStyle)
 }
 
@@ -85,6 +89,39 @@ func (a *SettingController) securityFail(c *gin.Context, err error) {
 		return
 	}
 	pureJsonMsg(c, http.StatusOK, false, err.Error())
+}
+
+// stay gives this browser a new session after all of them were ended.
+func stay(c *gin.Context, user *model.User) {
+	if err := session.Start(c, user); err != nil {
+		logger.Warning("login: ", err)
+	}
+}
+
+// again takes the password once more before something important is changed.
+func (a *SettingController) again(c *gin.Context) {
+	ip := loginClientIp(c)
+	if locked, _ := a.securityService.GuardCheck(ip); locked {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.tooManyAttempts"))
+		return
+	}
+	user := session.GetLoginUser(c)
+	if !password.Same(user.Password, c.PostForm("password")) {
+		a.securityService.GuardFail(ip)
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "sb.againWrong"))
+		return
+	}
+	if a.securityService.TwoFactorEnabled() && !a.securityService.VerifyLoginCode(c.PostForm("code")) {
+		a.securityService.GuardFail(ip)
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.wrongTwoFactorCode"))
+		return
+	}
+	a.securityService.GuardSuccess(ip)
+	if err := session.Refresh(c); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, true, "")
 }
 
 func (a *SettingController) securityStatus(c *gin.Context) {
@@ -111,11 +148,13 @@ func (a *SettingController) twoFactorConfirm(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.security.toasts.failed"), err)
 		return
 	}
+	user := session.GetLoginUser(c)
 	codes, err := a.securityService.ConfirmSetup(form.Code)
 	if err != nil {
 		a.securityFail(c, err)
 		return
 	}
+	stay(c, user)
 	c.JSON(http.StatusOK, entity.Msg{Success: true, Msg: I18nWeb(c, "pages.settings.security.toasts.enabled"), Obj: codes})
 }
 
@@ -125,10 +164,12 @@ func (a *SettingController) twoFactorDisable(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.security.toasts.failed"), err)
 		return
 	}
+	user := session.GetLoginUser(c)
 	if err := a.securityService.Disable(form.Code); err != nil {
 		a.securityFail(c, err)
 		return
 	}
+	stay(c, user)
 	pureJsonMsg(c, http.StatusOK, true, I18nWeb(c, "pages.settings.security.toasts.disabled"))
 }
 
@@ -218,7 +259,13 @@ func (a *SettingController) updateUser(c *gin.Context) {
 		return
 	}
 	user := session.GetLoginUser(c)
-	if user.Username != form.OldUsername || !service.SamePassword(user.Password, form.OldPassword) {
+	ip := loginClientIp(c)
+	if locked, _ := a.securityService.GuardCheck(ip); locked {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.tooManyAttempts"))
+		return
+	}
+	if user.Username != form.OldUsername || !password.Same(user.Password, form.OldPassword) {
+		a.securityService.GuardFail(ip)
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), errors.New(I18nWeb(c, "pages.settings.toasts.originalUserPassIncorrect")))
 		return
 	}
@@ -228,9 +275,7 @@ func (a *SettingController) updateUser(c *gin.Context) {
 	}
 	err = a.userService.UpdateUser(user.Id, form.NewUsername, form.NewPassword)
 	if err == nil {
-		user.Username = form.NewUsername
-		user.Password = form.NewPassword
-		session.SetLoginUser(c, user)
+		stay(c, user)
 	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUser"), err)
 }
@@ -285,7 +330,11 @@ func (a *SettingController) passkeyDelete(c *gin.Context) {
 		pureJsonMsg(c, http.StatusOK, false, "invalid id")
 		return
 	}
+	user := session.GetLoginUser(c)
 	err := a.passkeyService.Delete(form.ID)
+	if err == nil {
+		stay(c, user)
+	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 }
 

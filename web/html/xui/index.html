@@ -253,6 +253,7 @@
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
 {{template "textModal"}}
+{{template "againModal"}}
 <script>
     const State = {
         Running: "Running",
@@ -404,6 +405,7 @@
             logModal,
             backupModal,
             spinning: false,
+            restoring: false,
             loadingTip: '{{ i18n "loading"}}',
             showAlert: false,
             State,
@@ -676,30 +678,42 @@
                 fileInput.addEventListener('change', async (event) => {
                     const dbFile = event.target.files[0];
                     if (dbFile) {
-                        const formData = new FormData();
-                        formData.append('db', dbFile);
                         backupModal.hide();
-                        this.loading(true);
-                        const uploadMsg = await HttpUtil.post('server/importDB', formData, {
-                            headers: {
-                                'Content-Type': 'multipart/form-data',
-                            }
-                        });
-                        this.loading(false);
-                        if (!uploadMsg.success) {
-                            return;
-                        }
-                        this.loading(true);
-                        const restartMsg = await HttpUtil.post("/xui/setting/restartPanel");
-                        this.loading(false);
-                        if (restartMsg.success) {
-                            this.loading(true);
-                            await PromiseUtil.sleep(5000);
-                            location.reload();
-                        }
+                        this.restore(dbFile);
                     }
                 });
                 fileInput.click();
+            },
+            // the backup counts only when Xray runs with it, which takes a few seconds to see
+            async restore(dbFile, anyway) {
+                const formData = new FormData();
+                formData.append('db', dbFile);
+                this.restoring = true;
+                this.loading(true, '{{ i18n "sb.restoreTry" }}');
+                const msg = await HttpUtil.post('server/importDB?restart=1' + (anyway ? '&anyway=1' : ''), formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    silent: true,
+                    timeout: 600000,
+                });
+                if (msg.success) { // everybody is logged out now, and the panel restarts by itself
+                    await PromiseUtil.sleep(8000);
+                    location.reload();
+                    return;
+                }
+                this.loading(false);
+                this.restoring = false;
+                const why = msg.obj && msg.obj.coreRefuses;
+                if (!why) return msg.msg && this.$message.error(msg.msg);
+                this.$confirm({
+                    title: '{{ i18n "sb.restoreNoQ" }}',
+                    content: h => h('div', [h('p', '{{ i18n "sb.restoreNoS" }}'), h('p', { class: 'sb-ltr sb-mute', style: { margin: '10px 0 0', overflowWrap: 'anywhere', textAlign: 'left' } }, why.replace(/^.*config\.json\] > /, ''))]),
+                    autoFocusButton: 'cancel',
+                    okText: '{{ i18n "sb.restoreAnyway" }}',
+                    okType: 'danger',
+                    cancelText: '{{ i18n "cancel" }}',
+                    class: themeSwitcher.currentTheme,
+                    onOk: () => { this.restore(dbFile, true); },
+                });
             },
         },
         async mounted() {
@@ -710,10 +724,10 @@
             await PromiseUtil.sleep(600);
             if (location.hash === '#xray') { history.replaceState(null, '', location.pathname); this.openSelectV2rayVersion(this.roll && this.roll.news); }
             await PromiseUtil.sleep(2000);
-            setInterval(() => { if (!document.hidden) this.loadNetwork(); }, 6000);
+            setInterval(() => { if (!document.hidden && !this.restoring) this.loadNetwork(); }, 6000);
             while (true) {
                 try {
-                    await Promise.all([this.getStatus(), this.getNetHistory()]);
+                    if (!this.restoring) await Promise.all([this.getStatus(), this.getNetHistory()]);
                 } catch (e) {
                     console.error(e);
                 }

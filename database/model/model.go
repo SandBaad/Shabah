@@ -27,7 +27,17 @@ const (
 type User struct {
 	Id       int    `json:"id" gorm:"primaryKey;autoIncrement"`
 	Username string `json:"username"`
-	Password string `json:"password"`
+	Password string `json:"-"` // a hash, see util/password
+}
+
+// AdminSession is one login to the panel. Hash is of the token in the browser's
+// cookie; the token itself is nowhere here.
+type AdminSession struct {
+	Hash      string `gorm:"primaryKey"`
+	UserId    int
+	CreatedAt int64
+	FreshAt   int64 // the password was given last
+	ExpiresAt int64 `gorm:"index"`
 }
 
 type Inbound struct {

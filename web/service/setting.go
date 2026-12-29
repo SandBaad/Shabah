@@ -18,6 +18,7 @@ import (
 	"github.com/alireza0/x-ui/util/random"
 	"github.com/alireza0/x-ui/util/reflect_util"
 	"github.com/alireza0/x-ui/web/entity"
+	"github.com/alireza0/x-ui/web/session"
 
 	"gorm.io/gorm"
 )
@@ -77,6 +78,7 @@ var defaultValueMap = map[string]string{
 	"mirrorHash":            "",
 	"mirrorSent":            "",
 	"mirrorSeq":             "0",
+	"twoFactorLastStep":     "0",
 	"mirrorHosts":           "",
 	"smtpEnable":            "false",
 	"smtpHost":              "",
@@ -209,8 +211,10 @@ func (s *SettingService) GetAllSetting() (*entity.AllSetting, error) {
 }
 
 func (s *SettingService) ResetSettings() error {
-	db := database.GetDB()
-	return db.Where("1 = 1").Delete(model.Setting{}).Error
+	return writeTx(func(tx *gorm.DB) error {
+		// two-step login goes with the settings, and every session with it
+		return errors.Join(tx.Where("1 = 1").Delete(model.Setting{}).Error, session.EndAll(tx))
+	})
 }
 
 func (s *SettingService) getSetting(key string) (*model.Setting, error) {

@@ -21,6 +21,7 @@ import (
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/sub"
+	"github.com/alireza0/x-ui/util/password"
 	"github.com/alireza0/x-ui/util/proxyclient"
 	"github.com/alireza0/x-ui/util/sys"
 	"github.com/alireza0/x-ui/web"
@@ -47,6 +48,9 @@ func runWebServer() {
 		log.Fatal("unknown log level:", config.GetLogLevel())
 	}
 
+	if err := database.UndoRestore(config.GetDBPath()); err != nil {
+		log.Fatal(err)
+	}
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
 		log.Fatal(err)
@@ -167,8 +171,13 @@ func showSetting(show bool) {
 
 		fmt.Println("current panel settings as follows:")
 		fmt.Println("username:", username)
-		if strings.HasPrefix(userpasswd, "$2") && len(userpasswd) == 60 {
+		switch {
+		case !password.Current(userpasswd):
 			userpasswd = "(the one you had in 3x-ui)"
+		case password.Same(userpasswd, "admin"):
+			userpasswd = "admin" // the installer replaces this one
+		default:
+			userpasswd = "(kept as a hash, nobody can read it; menu entry 5 makes a new one)"
 		}
 		fmt.Println("password:", userpasswd)
 		fmt.Println("port:", port)

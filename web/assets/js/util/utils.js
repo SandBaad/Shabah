@@ -80,6 +80,10 @@ class HttpUtil {
         } catch (e) {
             msg = new Msg(false, e.toString());
         }
+        // the panel wants the password once more before it changes this
+        if (!msg.success && msg.obj && msg.obj.confirmLogin && typeof againModal !== 'undefined') {
+            return await againModal.ask(msg.obj.twoFactor) ? this.post(url, data, options) : new Msg(false, '');
+        }
         // background refreshes report nothing: the page shows its last good state
         if (!options || !options.silent) this._handleMsg(msg);
         return msg;

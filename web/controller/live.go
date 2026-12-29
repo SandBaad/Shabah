@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/alireza0/x-ui/web/global"
 	"github.com/alireza0/x-ui/web/service"
+	"github.com/alireza0/x-ui/web/session"
 
 	"github.com/gin-gonic/gin"
 )
@@ -42,7 +44,11 @@ func (a *LiveController) live(c *gin.Context) {
 	defer beat.Stop()
 	pulse := time.NewTicker(2 * time.Second)
 	defer pulse.Stop()
-	service.SpeedsNow() // starts the measuring
+	service.SpeedsNow()          // starts the measuring
+	var stopping <-chan struct{} // the panel is about to restart
+	if w := global.GetWebServer(); w != nil {
+		stopping = w.GetCtx().Done()
+	}
 	speeds := ""
 	if !send("retry: 1500\n\n") {
 		return
@@ -59,7 +65,7 @@ func (a *LiveController) live(c *gin.Context) {
 			case <-changed:
 				break wait
 			case <-beat.C:
-				if !send(": \n\n") {
+				if !session.Still(c) || !send(": \n\n") { // logged out meanwhile
 					return
 				}
 			case <-pulse.C:
@@ -70,6 +76,8 @@ func (a *LiveController) live(c *gin.Context) {
 					}
 				}
 			case <-end.C:
+				return
+			case <-stopping:
 				return
 			case <-c.Request.Context().Done():
 				return

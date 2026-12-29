@@ -55,7 +55,9 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 **Security and staying hidden**
 - **Hidden by default:** a fresh install listens only on 127.0.0.1 and is opened through an SSH tunnel. `shabah access` switches to an HTTPS domain with a secret path (everything else gets a 404) or to public access.
 - Sign in with fingerprint or Face ID (passkeys), two-step verification with 10 backup codes, and an IP is locked after repeated wrong passwords.
-- Random panel port, panel path and subscription address for every install; wrong passwords are never logged.
+- Random panel port, panel path and subscription address for every install; wrong passwords are never logged, and yours is kept as a hash only.
+- A login ends when you log out, change the password or two-step verification, or restore a backup.
+- Devices and addresses of clients are kept for 90 days; visited sites are not recorded. To name the network of an address, only its first part is sent to Team Cymru (DNS).
 
 **Look, install and run**
 - Black and white, dark or light, made for a desktop and a phone, in English and Persian (right to left).
@@ -389,7 +391,7 @@ The table below is a quick reference for the same endpoints.
 | `POST` | `"/getNewEchCert"`                 | Get new ech cert                          |
 | `POST` | `"/getCertHash"`                   | Get hash for provided cert                |
 | `POST` | `"/getTlsPing"`                    | Get hash by TLS ping                      |
-| `POST` | `"/importDB"`                      | Import database to x-ui                   |
+| `POST` | `"/importDB"`                      | Restore a database, within 10 minutes of the login. It is refused with `coreRefuses` when Xray does not run with it; `?anyway=1` restores it all the same |
 | `POST` | `"/stopXrayService"`               | Stop xray service                         |
 | `POST` | `"/restartXrayService"`            | Restart xray service                      |
 | `POST` | `"/installXray/:version"`          | Install specific version of xray          |
@@ -454,7 +456,7 @@ The web panel supports daily traffic, panel login, database backup, system statu
 - Telegram Token
 - Admin Chat ID(s)
 - Notification Time (in cron syntax)
-- Database Backup
+- Database Backup (it holds the keys of all clients and is not encrypted, so send it only to a chat nobody else can read)
 - CPU Load Threshold Notification
 
 **Crontab Time Format**

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -199,7 +198,10 @@ func (p *process) Start() (err error) {
 		return common.NewErrorf("Failed to generate XRAY configuration files: %v", err)
 	}
 	configPath := GetConfigPath()
-	err = os.WriteFile(configPath, data, fs.ModePerm)
+	err = os.WriteFile(configPath, data, 0o600) // every key is in it
+	if err == nil && runtime.GOOS != "windows" {
+		err = os.Chmod(configPath, 0o600) // one from before
+	}
 	if err != nil {
 		return common.NewErrorf("Write the configuration file failed: %v", err)
 	}
@@ -247,5 +249,5 @@ func (p *process) Stop() error {
 
 func writeCrashReport(m []byte) error {
 	crashReportPath := config.GetBinFolderPath() + "/core_crash_" + time.Now().Format("20060102_150405") + ".log"
-	return os.WriteFile(crashReportPath, m, os.ModePerm)
+	return os.WriteFile(crashReportPath, m, 0o600)
 }

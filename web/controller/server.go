@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -8,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alireza0/x-ui/logger"
+	"github.com/alireza0/x-ui/web/entity"
 	"github.com/alireza0/x-ui/web/global"
 	"github.com/alireza0/x-ui/web/network"
 	"github.com/alireza0/x-ui/web/service"
@@ -21,6 +24,7 @@ type ServerController struct {
 	BaseController
 
 	serverService service.ServerService
+	panelService  service.PanelService
 
 	statusMu          sync.Mutex
 	lastStatus        *service.Status
@@ -61,7 +65,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/restartXrayService", a.restartXrayService)
 	g.POST("/installXray/:version", a.installXray)
 	g.POST("/logs/:count", a.getLogs)
-	g.POST("/importDB", a.importDB)
+	g.POST("/importDB", freshOnly(a.importDB))
 	g.POST("/realityScan/start", a.realityScanStart)
 	g.POST("/realityScan/state", a.realityScanState)
 	g.POST("/realityScan/stop", a.realityScanStop)
@@ -227,16 +231,24 @@ func (a *ServerController) importDB(c *gin.Context) {
 		return
 	}
 	defer file.Close()
-	// Always restart Xray before return
-	defer a.serverService.RestartXrayService()
-	defer func() {
-		a.markWatched()
-	}()
-	// Import it
-	err = a.serverService.ImportDB(file)
+	defer a.markWatched()
+	core, err := a.serverService.RestoreDB(file, c.Query("anyway") == "1")
+	var refuses *service.CoreRefuses
+	if errors.As(err, &refuses) {
+		c.JSON(http.StatusOK, entity.Msg{Success: false, Msg: err.Error(), Obj: gin.H{"coreRefuses": refuses.Why.Error()}})
+		return
+	}
 	if err != nil {
 		jsonMsg(c, "", err)
 		return
+	}
+	if core != nil {
+		logger.Warning("the backup is restored, but Xray does not run with it: ", core)
+	}
+	if c.Query("restart") == "1" { // nobody is logged in after this, so the page cannot ask for it
+		if err := a.panelService.RestartPanel(3 * time.Second); err != nil {
+			logger.Warning("restart after the restore: ", err)
+		}
 	}
 	jsonObj(c, "Import DB", nil)
 }

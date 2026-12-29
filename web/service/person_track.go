@@ -393,12 +393,14 @@ func addPersonDays(tx *gorm.DB, rows []*xray.ClientTraffic, traffics []*xray.Cli
 	return nil
 }
 
-// CleanupPeopleRecords drops what is older than personKeep. Blocks stay.
+// CleanupPeopleRecords drops what is older than personKeep. Blocks stay, with
+// what they are recognised by, but without where the device was last.
 func CleanupPeopleRecords() {
 	db := database.GetDB()
 	old := time.Now().Add(-personKeep)
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonIP{})
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonDevice{})
+	db.Model(&model.PersonDevice{}).Where("last_seen < ? AND blocked = ? AND last_ip <> ''", old.Unix(), true).Update("last_ip", "")
 	db.Where("at < ?", old.Unix()).Delete(&model.FormerName{})
 }
 

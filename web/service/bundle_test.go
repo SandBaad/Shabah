@@ -7,6 +7,7 @@ import (
 
 	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
+	"github.com/alireza0/x-ui/util/password"
 	"github.com/alireza0/x-ui/xray"
 
 	"golang.org/x/crypto/bcrypt"
@@ -14,10 +15,10 @@ import (
 
 func TestSamePassword(t *testing.T) {
 	h, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
-	if !SamePassword(string(h), "secret") || SamePassword(string(h), "other") || SamePassword(string(h), string(h)) {
+	if !password.Same(string(h), "secret") || password.Same(string(h), "other") || password.Same(string(h), string(h)) {
 		t.Error("a password kept as a hash")
 	}
-	if !SamePassword("plain", "plain") || SamePassword("plain", "plai") {
+	if !password.Same("plain", "plain") || password.Same("plain", "plai") {
 		t.Error("a password kept as it is")
 	}
 }

@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/logger"
-	"github.com/alireza0/x-ui/util/common"
 	"github.com/alireza0/x-ui/web/middleware"
 	"github.com/alireza0/x-ui/web/network"
 	"github.com/alireza0/x-ui/web/service"
@@ -147,63 +147,62 @@ func (s *Server) Start() (err error) {
 		return err
 	}
 
-	listenAddr := net.JoinHostPort(listen, strconv.Itoa(port))
-	listener, err := net.Listen("tcp", listenAddr)
+	subDomain, err := s.settingService.GetSubDomain()
 	if err != nil {
 		return err
 	}
-
+	var tlsConfig *tls.Config
 	if certFile != "" || keyFile != "" {
 		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err == nil {
-			subDomain, err := s.settingService.GetSubDomain()
-			if err != nil {
-				return err
-			}
-			c := network.NewTLSConfig(cert, subDomain)
-			listener = network.NewAutoHttpsListener(listener)
-			listener = tls.NewListener(listener, c)
-			logger.Info("sub server run https on", listener.Addr())
+			tlsConfig = network.NewTLSConfig(cert, subDomain)
 		} else {
-			logger.Error("error in loading certificates: ", err)
-			logger.Info("sub server run http on", listener.Addr())
+			// HTTPS was asked for, so nothing goes out without it. A proxy on this
+			// server, which has a certificate of its own, still gets its answers.
+			logger.Error("the certificate of the subscriptions cannot be used, so they are served inside this server only: ", err)
+			listen = "127.0.0.1"
 		}
+	}
+
+	listener, err := net.Listen("tcp", net.JoinHostPort(listen, strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	if tlsConfig != nil {
+		listener = tls.NewListener(network.NewAutoHttpsListener(listener), tlsConfig)
+		logger.Info("sub server run https on", listener.Addr())
 	} else {
 		logger.Info("sub server run http on", listener.Addr())
 	}
 	s.listener = listener
 
 	s.httpServer = &http.Server{
-		Handler: engine,
+		Handler:           engine,
+		ReadHeaderTimeout: 15 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      90 * time.Second, // a subscription over a poor mobile network
+		IdleTimeout:       2 * time.Minute,
 	}
 
-	go func() {
-		s.httpServer.Serve(listener)
-	}()
+	go func(h *http.Server) {
+		h.Serve(listener)
+	}(s.httpServer)
 
 	return nil
 }
 
+// Stop takes no new requests and lets those under way finish.
 func (s *Server) Stop() error {
-	s.cancel()
-
-	var err1 error
-	var err2 error
-	if s.httpServer != nil {
-		err1 = s.httpServer.Shutdown(s.ctx)
-	}
-	if s.listener != nil {
-		err2 = s.listener.Close()
-	}
-	return common.Combine(err1, err2)
+	defer s.cancel()
+	return network.Drain(s.httpServer, s.listener)
 }
 
 // Reload starts the server again with the saved settings, or leaves it off.
 func (s *Server) Reload() error {
 	s.reload.Lock()
 	defer s.reload.Unlock()
-	if s.httpServer != nil {
-		s.httpServer.Close() // also closes the listener
+	if err := network.Drain(s.httpServer, s.listener); err != nil {
+		logger.Warning("the subscription server, before it starts again: ", err)
 	}
 	s.httpServer, s.listener = nil, nil
 	return s.Start()

@@ -22,6 +22,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/alireza0/x-ui/web/session"
+
+	"gorm.io/gorm"
 )
 
 const (
@@ -29,6 +33,7 @@ const (
 	keyTwoFactorSecret    = "twoFactorSecret"
 	keyTwoFactorBackup    = "twoFactorBackup"
 	keyTwoFactorEnabledAt = "twoFactorEnabledAt"
+	keyTwoFactorLastStep  = "twoFactorLastStep" // a code is accepted only once
 	keyLoginGuardEnable   = "loginGuardEnable"
 	keyLoginGuardMax      = "loginGuardMaxAttempts"
 	keyLoginGuardLock     = "loginGuardLockMinutes"
@@ -43,6 +48,7 @@ var (
 	ErrTwoFactorNotPending = errors.New("no pending two-step setup, start again")
 	ErrTwoFactorBadCode    = errors.New("the code is not valid")
 	ErrTwoFactorDisabled   = errors.New("two-step verification is not enabled")
+	ErrTwoFactorOn         = errors.New("two-step verification is on; turn it off with a code first")
 )
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -129,7 +135,6 @@ type pendingSetup struct {
 var (
 	tfMu        sync.Mutex
 	tfPending   *pendingSetup
-	tfLastStep  int64 // replay protection: a code is accepted only once
 	guardMu     sync.Mutex
 	guardTable  = map[string]*guardEntry{}
 	guardRecent []BlockedIP
@@ -186,7 +191,11 @@ func (s *SecurityService) Status() (*SecurityStatus, error) {
 }
 
 // BeginSetup creates a fresh secret that only becomes active after ConfirmSetup.
+// While it is on, another app can only take over after it was turned off with a code.
 func (s *SecurityService) BeginSetup(account, host string) (*TwoFactorSetup, error) {
+	if s.TwoFactorEnabled() {
+		return nil, ErrTwoFactorOn
+	}
 	secret, err := NewTOTPSecret()
 	if err != nil {
 		return nil, err
@@ -213,7 +222,11 @@ func (s *SecurityService) BeginSetup(account, host string) (*TwoFactorSetup, err
 }
 
 // ConfirmSetup activates the pending secret and returns one-time backup codes.
+// It ends every session.
 func (s *SecurityService) ConfirmSetup(code string) ([]string, error) {
+	if s.TwoFactorEnabled() {
+		return nil, ErrTwoFactorOn
+	}
 	tfMu.Lock()
 	p := tfPending
 	tfMu.Unlock()
@@ -224,22 +237,15 @@ func (s *SecurityService) ConfirmSetup(code string) ([]string, error) {
 	if !ok {
 		return nil, ErrTwoFactorBadCode
 	}
-	if err := s.settingService.setString(keyTwoFactorSecret, p.secret); err != nil {
-		return nil, err
-	}
-	codes, err := s.newBackupCodes()
+	codes, hashes, err := s.makeBackupCodes()
 	if err != nil {
 		return nil, err
 	}
-	if err := s.settingService.setString(keyTwoFactorEnabledAt, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
-		return nil, err
-	}
-	if err := s.settingService.setBool(keyTwoFactorEnable, true); err != nil {
+	if err := s.saveTwoFactor(true, p.secret, hashes, time.Now().Unix(), step); err != nil {
 		return nil, err
 	}
 	tfMu.Lock()
 	tfPending = nil
-	tfLastStep = step
 	tfMu.Unlock()
 	return codes, nil
 }
@@ -256,11 +262,12 @@ func (s *SecurityService) VerifyLoginCode(code string) bool {
 	if step, ok := verifyTOTP(secret, code, time.Now()); ok {
 		tfMu.Lock()
 		defer tfMu.Unlock()
-		if step <= tfLastStep {
+		// kept in the database: a restart must not make it good once more
+		last, err := s.settingService.getInt64(keyTwoFactorLastStep)
+		if err != nil || step <= last {
 			return false // already used
 		}
-		tfLastStep = step
-		return true
+		return s.settingService.setInt64(keyTwoFactorLastStep, step) == nil
 	}
 	return s.consumeBackupCode(code)
 }
@@ -277,16 +284,24 @@ func (s *SecurityService) Disable(code string) error {
 
 // ResetTwoFactor turns the feature off without a code (CLI recovery only).
 func (s *SecurityService) ResetTwoFactor() error {
-	if err := s.settingService.setBool(keyTwoFactorEnable, false); err != nil {
+	return s.saveTwoFactor(false, "", []string{}, 0, 0)
+}
+
+// saveTwoFactor changes all of it or nothing, and ends every session.
+func (s *SecurityService) saveTwoFactor(on bool, secret string, backup []string, at, lastStep int64) error {
+	b, err := json.Marshal(backup)
+	if err != nil {
 		return err
 	}
-	if err := s.settingService.setString(keyTwoFactorSecret, ""); err != nil {
-		return err
-	}
-	if err := s.settingService.setString(keyTwoFactorBackup, "[]"); err != nil {
-		return err
-	}
-	return s.settingService.setString(keyTwoFactorEnabledAt, "0")
+	return writeTx(func(tx *gorm.DB) error {
+		for k, v := range map[string]string{keyTwoFactorEnable: strconv.FormatBool(on), keyTwoFactorSecret: secret, keyTwoFactorBackup: string(b),
+			keyTwoFactorEnabledAt: strconv.FormatInt(at, 10), keyTwoFactorLastStep: strconv.FormatInt(lastStep, 10)} {
+			if err := saveSettingTx(tx, k, v); err != nil {
+				return err
+			}
+		}
+		return session.EndAll(tx)
+	})
 }
 
 func (s *SecurityService) RegenerateBackupCodes(code string) ([]string, error) {
@@ -332,21 +347,26 @@ func (s *SecurityService) saveBackup(list []string) error {
 }
 
 func (s *SecurityService) newBackupCodes() ([]string, error) {
+	plain, hashes, err := s.makeBackupCodes()
+	if err != nil {
+		return nil, err
+	}
+	return plain, s.saveBackup(hashes)
+}
+
+func (s *SecurityService) makeBackupCodes() ([]string, []string, error) {
 	plain := make([]string, 0, backupCodeCount)
 	hashes := make([]string, 0, backupCodeCount)
 	for i := 0; i < backupCodeCount; i++ {
 		n, err := rand.Int(rand.Reader, big.NewInt(100000000))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		d := fmt.Sprintf("%08d", n.Int64())
 		plain = append(plain, d[:4]+"-"+d[4:])
 		hashes = append(hashes, s.hashCode(d))
 	}
-	if err := s.saveBackup(hashes); err != nil {
-		return nil, err
-	}
-	return plain, nil
+	return plain, hashes, nil
 }
 
 func (s *SecurityService) consumeBackupCode(code string) bool {

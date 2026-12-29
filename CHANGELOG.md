@@ -5,6 +5,18 @@ panel shows it before an update.
 
 ## 1.26.1
 
+After this update everybody has to log in to the panel once, with the same username and password. Your clients need to do nothing.
+
+- Login: the panel keeps the password as a hash and never shows it again, also not in the terminal. A login ends for good with logging out, and all of them end with a new password, a change of two-step verification or passkeys, and a restored backup. A code from the authenticator app works once.
+- Changes to who can get in (two-step verification, passkeys, access behind a login page, restoring a backup) ask for the password again if you logged in more than ten minutes ago.
+- The database, the configuration of Xray and the backups made during an update can be read by root only.
+- Restoring a backup: it counts only when Xray runs with it. Otherwise the panel says why, and everything is as it was; it can be restored anyway, to repair it there. A power cut in the middle brings the database from before back, a wrong file no longer cuts anybody off, and a server you have removed stays removed.
+- Backups are complete also while somebody is using the panel, and hold nobody's login. If a backup for Telegram cannot be made, the bot says so and does not send half of it.
+- When the panel restarts, it first finishes what is being saved and the subscriptions being sent.
+- Subscriptions: if the certificate you chose cannot be read, they are no longer sent without encryption. A proxy on the same server still gets them. Connections that do nothing are closed.
+- Restarting Xray says so when Xray does not come up.
+- The log shows as many lines as asked for. Blocked devices stay blocked, but their last address is forgotten after 90 days like all others.
+- Installer: checks the download against its published checksum.
 - Stopping or restarting Xray asks first, because it cuts everybody off.
 - Changes to clients, inbounds and settings are saved completely or not at all, and Xray hears of them only afterwards. An edit that failed halfway, for instance because an inbound had been deleted while the form was open, could leave a client without configs.
 - New keys are given to all configs of a client or to none.

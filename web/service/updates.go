@@ -49,6 +49,7 @@ var (
 	coreReleaseURL  = "https://github.com/XTLS/Xray-core/releases/download"
 	panelReleaseURL = "https://github.com/SandBaad/Shabah/releases/download"
 	coreSettleTime  = 4 * time.Second
+	coreGlance      = 1200 * time.Millisecond // after a press on the button
 
 	ErrBadVersion = errors.New("this is not a version number")
 	ErrUpdateBusy = errors.New("another update is running on this server")
@@ -446,7 +447,9 @@ func prepareCore(zipFile, version string) (string, error) {
 	return next, nil
 }
 
-func startCore(s *XrayService) error {
+// startCore starts Xray, again if it runs, and watches it for a while: a
+// configuration it cannot use makes it leave right away.
+func startCore(s *XrayService, watch time.Duration) error {
 	if s.IsXrayRunning() {
 		_ = s.StopXray()
 		for i := 0; i < 50 && s.IsXrayRunning(); i++ {
@@ -456,7 +459,7 @@ func startCore(s *XrayService) error {
 	if err := s.RestartXray(true); err != nil {
 		return err
 	}
-	for end := time.Now().Add(coreSettleTime); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	for end := time.Now().Add(watch); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 		if err := s.GetXrayErr(); err != nil {
 			return fmt.Errorf("%w: %s", err, s.GetXrayResult())
 		}
@@ -494,7 +497,7 @@ func InstallCore(zipFile, version string) error {
 		os.Remove(old) // stopped on purpose (or a relay only): only the file changes
 		return nil
 	}
-	if err := startCore(s); err != nil {
+	if err := startCore(s, coreSettleTime); err != nil {
 		if !hadOld {
 			return err
 		}
@@ -503,7 +506,7 @@ func InstallCore(zipFile, version string) error {
 		if rerr := os.Rename(old, cur); rerr != nil {
 			return fmt.Errorf("Xray %s did not start (%v) and the old one could not be restored: %w", version, err, rerr)
 		}
-		if rerr := startCore(s); rerr != nil {
+		if rerr := startCore(s, coreSettleTime); rerr != nil {
 			return fmt.Errorf("Xray %s did not start (%v); the old one is back but reports: %w", version, err, rerr)
 		}
 		return fmt.Errorf("Xray %s did not start, so the previous version is running again: %w", version, err)

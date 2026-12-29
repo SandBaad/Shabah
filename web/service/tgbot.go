@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/alireza0/x-ui/config"
-	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/util/common"
@@ -826,20 +825,17 @@ func (t *Tgbot) sendBackup(chatId int64) {
 		return
 	}
 
-	// Update by manually trigger a checkpoint operation
-	err := database.Checkpoint()
-	if err != nil {
-		logger.Warning("Error in trigger a checkpoint operation: ", err)
-	}
-
 	output := t.I18nBot("tgbot.messages.backupTime", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
 	t.SendMsgToTgbot(chatId, output)
 
-	if err = sendFile(chatId, config.GetDBPath()); err != nil {
+	if err := withCopy(func(path string) error { return sendFile(chatId, path) }); err != nil {
+		// without the database the rest is no backup, and silence would look like one
 		logger.Warning("Error in uploading backup: ", err)
+		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.messages.backupFailed"))
+		return
 	}
 
-	if err = sendFile(chatId, xray.GetConfigPath()); err != nil {
+	if err := sendFile(chatId, xray.GetConfigPath()); err != nil {
 		logger.Warning("Error in uploading config.json: ", err)
 	}
 }

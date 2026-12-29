@@ -5,16 +5,18 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io"
-	"io/fs"
 	"net"
 	"os"
 	"path"
+	"runtime"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/alireza0/x-ui/config"
 	"github.com/alireza0/x-ui/database/migrations"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/util/common"
+	"github.com/alireza0/x-ui/util/password"
 	"github.com/alireza0/x-ui/xray"
 
 	"gorm.io/driver/sqlite"
@@ -22,9 +24,11 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-var db *gorm.DB
+// current is replaced when a backup is restored, while others are reading
+var current atomic.Pointer[gorm.DB]
 
 func initUser() error {
+	db := GetDB()
 	err := db.AutoMigrate(&model.User{})
 	if err != nil {
 		return err
@@ -59,13 +63,16 @@ func firstSettings() error {
 		rows = append(rows, model.Setting{Key: "subPort", Value: strconv.Itoa(l.Addr().(*net.TCPAddr).Port)})
 		l.Close()
 	}
-	return db.Create(&rows).Error
+	return GetDB().Create(&rows).Error
 }
 
 func InitDB(dbPath string) error {
 	dir := path.Dir(dbPath)
-	err := os.MkdirAll(dir, fs.ModeDir)
+	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
+		return err
+	}
+	if err := onlyOurs(dir, dbPath); err != nil {
 		return err
 	}
 
@@ -80,10 +87,11 @@ func InitDB(dbPath string) error {
 	c := &gorm.Config{
 		Logger: gormLogger,
 	}
-	db, err = gorm.Open(sqlite.Open(dbPath), c)
+	db, err := gorm.Open(sqlite.Open(dbPath), c)
 	if err != nil {
 		return err
 	}
+	current.Store(db)
 
 	fresh := !db.Migrator().HasTable(&model.User{})
 	err = initUser()
@@ -103,6 +111,7 @@ func InitDB(dbPath string) error {
 		&model.CtlLink{},
 		&model.MirrorUsage{},
 		&model.FormerName{},
+		&model.AdminSession{},
 		&model.Person{},
 		&model.PersonDevice{},
 		&model.PersonIP{},
@@ -130,11 +139,114 @@ func InitDB(dbPath string) error {
 		return err
 	}
 
-	return migrations.Run(db)
+	if err := migrations.Run(db); err != nil {
+		return err
+	}
+	return hashPasswords()
+}
+
+// onlyOurs keeps the other users of this server away from the database: every
+// key is in it. SQLite gives its journal the same permissions.
+func onlyOurs(dir, dbPath string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if dir == "/etc/shabah" { // any other folder may hold more than ours
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return err
+		}
+	}
+	f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(dbPath, 0o600)
+}
+
+// hashPasswords replaces passwords that are still kept as they are: from before
+// 1.26.1, or in a backup from then. It runs with every start for that reason.
+func hashPasswords() error {
+	var users []model.User
+	db := GetDB()
+	if err := db.Find(&users).Error; err != nil {
+		return err
+	}
+	for _, u := range users {
+		if u.Password == "" || password.Hashed(u.Password) {
+			continue
+		}
+		h, err := password.Hash(u.Password)
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).Update("password", h).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Copy writes a complete copy of the database, also while it is in use. The
+// logins of this moment are nothing for a backup and stay out.
+func Copy(to string) error {
+	if err := GetDB().Exec("VACUUM INTO ?", to).Error; err != nil {
+		return err
+	}
+	if err := os.Chmod(to, 0o600); err != nil {
+		return err
+	}
+	c, err := gorm.Open(sqlite.Open(to), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return err
+	}
+	raw, err := c.DB()
+	if err != nil {
+		return err
+	}
+	defer raw.Close()
+	return c.Connection(func(tx *gorm.DB) error {
+		if err := tx.Exec("PRAGMA secure_delete = ON").Error; err != nil {
+			return err
+		}
+		return tx.Exec("DELETE FROM admin_sessions").Error
+	})
+}
+
+// ValidatePanelDB refuses a file that is no panel's: without a login in it, the
+// panel would come up with the default one.
+func ValidatePanelDB(dbPath string) error {
+	if err := ValidateSQLiteDB(dbPath); err != nil {
+		return err
+	}
+	c, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return err
+	}
+	raw, err := c.DB()
+	if err != nil {
+		return err
+	}
+	defer raw.Close()
+	for _, t := range []string{"users", "inbounds", "settings"} {
+		if !c.Migrator().HasTable(t) {
+			return common.NewError("this is not the database of a panel")
+		}
+	}
+	var n int64
+	if err := c.Table("users").Where("username <> '' AND password <> ''").Count(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return common.NewError("there is no login in this database")
+	}
+	return nil
 }
 
 func CloseDB() error {
-	if db != nil {
+	if db := GetDB(); db != nil {
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err
@@ -145,7 +257,7 @@ func CloseDB() error {
 }
 
 func GetDB() *gorm.DB {
-	return db
+	return current.Load()
 }
 
 func IsNotFound(err error) bool {
@@ -160,15 +272,6 @@ func IsSQLiteDB(file io.Reader) (bool, error) {
 		return false, err
 	}
 	return bytes.Equal(buf, signature), nil
-}
-
-func Checkpoint() error {
-	// Update WAL
-	err := db.Exec("PRAGMA wal_checkpoint;").Error
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func ValidateSQLiteDB(dbPath string) error {

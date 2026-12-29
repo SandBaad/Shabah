@@ -134,7 +134,7 @@ func (a *APIController) serverApi(api *gin.RouterGroup) {
 		{"POST", "/getCertHash", a.serverController.getCertHash},
 		{"POST", "/getTlsPing", a.serverController.getTlsPing},
 		{"POST", "/getMinecraftProfile", a.serverController.getMinecraftProfile},
-		{"POST", "/importDB", a.serverController.importDB},
+		{"POST", "/importDB", freshOnly(a.serverController.importDB)},
 		{"POST", "/stopXrayService", a.serverController.stopXrayService},
 		{"POST", "/restartXrayService", a.serverController.restartXrayService},
 		{"POST", "/installXray/:version", a.serverController.installXray},

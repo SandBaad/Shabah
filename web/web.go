@@ -19,10 +19,8 @@ import (
 	"time"
 
 	"github.com/alireza0/x-ui/config"
-	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/iplimit"
 	"github.com/alireza0/x-ui/logger"
-	"github.com/alireza0/x-ui/util/common"
 	"github.com/alireza0/x-ui/util/cronspec"
 	"github.com/alireza0/x-ui/web/controller"
 	"github.com/alireza0/x-ui/web/job"
@@ -33,8 +31,6 @@ import (
 	"github.com/alireza0/x-ui/web/session"
 
 	"github.com/gin-contrib/gzip"
-	"github.com/gin-contrib/sessions"
-	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 	"github.com/robfig/cron/v3"
 )
@@ -155,25 +151,6 @@ func assetVersion(secret []byte, version string) string {
 	return hex.EncodeToString(mac.Sum(nil)[:6])
 }
 
-// oldCookie is the name of the login cookie before 1.10.3.
-const oldCookie = "shabah"
-
-// keepOldLogin moves a login made before the cookie got its new name, so that an
-// update does not log anybody out.
-func keepOldLogin(store sessions.Store, basePath string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if _, err := c.Request.Cookie(oldCookie); err == nil {
-			if old, err := store.Get(c.Request, oldCookie); err == nil && !session.IsLogin(c) {
-				if user, ok := old.Values["LOGIN_USER"].(model.User); ok {
-					_ = session.SetLoginUser(c, &user)
-				}
-			}
-			http.SetCookie(c.Writer, &http.Cookie{Name: oldCookie, Path: basePath, MaxAge: -1, HttpOnly: true})
-		}
-		c.Next()
-	}
-}
-
 func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
@@ -228,18 +205,6 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	})
 	assetsBasePath := basePath + "assets/"
 
-	store := cookie.NewStore(secret)
-	sessionOptions := sessions.Options{
-		Path:     basePath,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	}
-	if sessionMaxAge > 0 {
-		sessionOptions.MaxAge = sessionMaxAge * 60
-	}
-	store.Options(sessionOptions)
-	engine.Use(sessions.Sessions("session", store))
-	engine.Use(keepOldLogin(store, basePath))
 	engine.Use(middleware.SameOriginGuard(basePath))
 	iplimitSupported := "true"
 	if !s.ipLimitFw.Supported() {
@@ -251,6 +216,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		c.Set("asset_ver", assetVer)
 		c.Set("iplimitSupported", iplimitSupported)
 	})
+	engine.Use(session.Setup(time.Duration(sessionMaxAge) * time.Minute))
 	engine.Use(func(c *gin.Context) {
 		uri := c.Request.RequestURI
 		if strings.HasPrefix(uri, assetsBasePath) {
@@ -509,7 +475,9 @@ func answers(listen string, port int) bool {
 }
 
 func (s *Server) Stop() error {
-	s.cancel()
+	s.cancel() // pages that stay connected leave with this
+	// what an admin is just saving is finished before anything it needs goes away
+	err := network.Drain(s.httpServer, s.listener)
 	service.StopNodeAgent()
 	service.StopClusterServer()
 	s.xrayService.StopXray()
@@ -524,15 +492,7 @@ func (s *Server) Stop() error {
 	if s.tgbotService.IsRunning() {
 		s.tgbotService.Stop()
 	}
-	var err1 error
-	var err2 error
-	if s.httpServer != nil {
-		err1 = s.httpServer.Shutdown(s.ctx)
-	}
-	if s.listener != nil {
-		err2 = s.listener.Close()
-	}
-	return common.Combine(err1, err2)
+	return err
 }
 
 func (s *Server) GetCtx() context.Context {

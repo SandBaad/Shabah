@@ -184,6 +184,18 @@ confirm() {
     [[ "$temp" == [yY] ]]
 }
 
+# ask_first DO QUESTION: for what cuts everybody off and is one wrong number
+# away in the menu. The commands (shabah stop) do not ask. Stopped already:
+# nobody to cut off.
+ask_first() {
+    check_status
+    if [[ $? != 0 ]] || confirm "$2" "n"; then
+        "$1"
+    else
+        show_menu
+    fi
+}
+
 confirm_restart() {
     confirm "Restart the panel now? Clients reconnect within seconds." "y"
     if [[ $? == 0 ]]; then
@@ -1635,13 +1647,13 @@ show_menu() {
         check_install && start
         ;;
     11)
-        check_install && stop
+        check_install && ask_first stop "Stop Shabah and Xray? All clients are cut off until you start it again."
         ;;
     12)
-        check_install && restart
+        check_install && ask_first restart "Restart Shabah and Xray? All clients are cut off for a few seconds."
         ;;
     13)
-        check_install && restart_xray
+        check_install && ask_first restart_xray "Restart Xray? All clients are cut off for a few seconds."
         ;;
     14)
         check_install && status

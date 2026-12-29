@@ -17,7 +17,8 @@ After this update everybody has to log in to the panel once, with the same usern
 - Restarting Xray says so when Xray does not come up.
 - The log shows as many lines as asked for. Blocked devices stay blocked, but their last address is forgotten after 90 days like all others.
 - Installer: checks the download against its published checksum.
-- Stopping or restarting Xray asks first, because it cuts everybody off.
+- Twelve libraries are up to date.
+- Stopping or restarting Xray asks first, because it cuts everybody off. So does the menu in the terminal; commands like `shabah restart` do not.
 - Changes to clients, inbounds and settings are saved completely or not at all, and Xray hears of them only afterwards. An edit that failed halfway, for instance because an inbound had been deleted while the form was open, could leave a client without configs.
 - New keys are given to all configs of a client or to none.
 - Usage: what could not be saved is counted with the next report instead of being lost. The last seconds before a client is renamed or gets another config count too, and so does what a backup server reports late under an old name or after its clock went back. A failed reset or deletion no longer doubles the total, and editing clients while traffic is being counted no longer loses some of it.

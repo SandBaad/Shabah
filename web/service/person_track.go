@@ -360,7 +360,7 @@ func localDay(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-func addPersonDays(tx *gorm.DB, rows []*xray.ClientTraffic, traffics []*xray.ClientTraffic) {
+func addPersonDays(tx *gorm.DB, rows []*xray.ClientTraffic, traffics []*xray.ClientTraffic) error {
 	owner := map[string]int{}
 	for _, r := range rows {
 		if r.PersonId > 0 {
@@ -380,17 +380,17 @@ func addPersonDays(tx *gorm.DB, rows []*xray.ClientTraffic, traffics []*xray.Cli
 		sum[id].Down += t.Down
 	}
 	if len(sum) == 0 {
-		return
+		return nil
 	}
 	day := localDay(time.Now())
 	for _, d := range sum {
 		d.Day = day
 		if err := tx.Exec(`INSERT INTO person_days (person_id, day, up, down) VALUES (?, ?, ?, ?)
 			ON CONFLICT(person_id, day) DO UPDATE SET up = up + excluded.up, down = down + excluded.down`, d.PersonId, d.Day, d.Up, d.Down).Error; err != nil {
-			logger.Debug("daily traffic: ", err)
-			return
+			return err
 		}
 	}
+	return nil
 }
 
 // CleanupPeopleRecords drops what is older than personKeep. Blocks stay.
@@ -399,6 +399,7 @@ func CleanupPeopleRecords() {
 	old := time.Now().Add(-personKeep)
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonIP{})
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonDevice{})
+	db.Where("at < ?", old.Unix()).Delete(&model.FormerName{})
 }
 
 // ---------- details of one person ----------

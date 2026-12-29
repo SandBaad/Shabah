@@ -224,6 +224,7 @@ DATA_DIR=/etc/shabah
 BACKUP_DIR=/usr/local/shabah-backup
 BIN=${INSTALL_DIR}/shabah
 UNIT=/etc/systemd/system/shabah.service
+CMD=/usr/bin/shabah
 FRESH=0
 
 is_old_shabah() {
@@ -346,7 +347,20 @@ restore_backup() {
     systemctl stop shabah 2>/dev/null
     rm -rf ${INSTALL_DIR}
     mv ${BACKUP_DIR} ${INSTALL_DIR}
-    [[ -f ${INSTALL_DIR}/x-ui.db ]] && mv -f ${INSTALL_DIR}/x-ui.db ${DATA_DIR}/x-ui.db
+    if [[ -f ${INSTALL_DIR}/x-ui.db ]]; then
+        # what a crash of the new version left beside the database belongs to its own, not to this one
+        rm -f ${DATA_DIR}/x-ui.db-journal ${DATA_DIR}/x-ui.db-wal ${DATA_DIR}/x-ui.db-shm
+        for f in x-ui.db-journal x-ui.db-wal x-ui.db; do
+            [[ -f ${INSTALL_DIR}/$f ]] && mv -f ${INSTALL_DIR}/$f ${DATA_DIR}/$f
+        done
+    fi
+    # the service and the command as they were; from before 1.26.1 there are only the ones it came with
+    if [[ -f ${INSTALL_DIR}/was.service ]]; then mv -f ${INSTALL_DIR}/was.service ${UNIT}
+    elif [[ -f ${INSTALL_DIR}/shabah.service ]]; then cp -f ${INSTALL_DIR}/shabah.service ${UNIT}; fi
+    if [[ -f ${INSTALL_DIR}/was.cmd ]]; then mv -f ${INSTALL_DIR}/was.cmd ${CMD}
+    elif [[ -f ${INSTALL_DIR}/x-ui.sh ]]; then cp -f ${INSTALL_DIR}/x-ui.sh ${CMD}; fi
+    chmod +x ${CMD}
+    systemctl daemon-reload
     systemctl start shabah
 }
 
@@ -411,22 +425,27 @@ install_shabah() {
     if [[ -e ${INSTALL_DIR}/ ]]; then
         ui_run "Stopping ${before:-the old version}" systemctl stop shabah
         mv ${INSTALL_DIR} ${BACKUP_DIR}
-        [[ -f ${DATA_DIR}/x-ui.db ]] && cp -f ${DATA_DIR}/x-ui.db ${BACKUP_DIR}/
+        for f in x-ui.db x-ui.db-journal x-ui.db-wal; do
+            [[ -f ${DATA_DIR}/$f ]] && cp -f ${DATA_DIR}/$f ${BACKUP_DIR}/
+        done
+        [[ -f ${UNIT} ]] && cp -f ${UNIT} ${BACKUP_DIR}/was.service
+        [[ -f ${CMD} ]] && cp -f ${CMD} ${BACKUP_DIR}/was.cmd
     fi
     mkdir -p ${DATA_DIR}
     mv ${tmp}/x-ui ${INSTALL_DIR}
     rm -rf ${tmp}
     mv ${INSTALL_DIR}/x-ui ${BIN}
 
-    if [[ ${arch} == "armv7" ]]; then
+    # the panel looks for the name Go has for all of them
+    if [[ ${arch} == armv[567] ]]; then
         mv ${INSTALL_DIR}/bin/xray-linux-${arch} ${INSTALL_DIR}/bin/xray-linux-arm
         chmod +x ${INSTALL_DIR}/bin/xray-linux-arm
     fi
     chmod +x ${BIN} ${INSTALL_DIR}/bin/xray-linux-* ${INSTALL_DIR}/x-ui.sh
     cp -f ${INSTALL_DIR}/shabah.service ${UNIT}
     # the management script ships inside the release archive
-    cp -f ${INSTALL_DIR}/x-ui.sh /usr/bin/shabah
-    chmod +x /usr/bin/shabah
+    cp -f ${INSTALL_DIR}/x-ui.sh ${CMD}
+    chmod +x ${CMD}
     # the command is only "shabah"; remove our old "x-ui" shortcut, never another panel's
     if [[ -L /usr/bin/x-ui && "$(readlink -f /usr/bin/x-ui)" == "/usr/bin/shabah" ]]; then
         rm -f /usr/bin/x-ui

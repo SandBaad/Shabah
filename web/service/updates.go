@@ -687,7 +687,7 @@ for i in $(seq 1 90); do
 done
 systemctl stop "$UNIT"
 rm -rf "$INSTALL"; mv "$INSTALL.old" "$INSTALL"
-rm -f "$DB"-wal "$DB"-shm
+rm -f "$DB"-wal "$DB"-shm "$DB"-journal
 cp -a "$KEEP/$(basename "$DB")"* "$(dirname "$DB")/" 2>/dev/null
 [ -f "$KEEP/unit" ] && cp -a "$KEEP/unit" "$UNITFILE"
 [ -f "$KEEP/cmd" ] && cp -a "$KEEP/cmd" "$CMD"

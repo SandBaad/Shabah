@@ -279,6 +279,15 @@ type MirrorUsage struct {
 	Down int64
 }
 
+// FormerName is what a client was called before, or a deleted one: a backup that
+// was out of reach may report traffic under it later.
+type FormerName struct {
+	Email     string `gorm:"primaryKey"`
+	TrafficId int
+	PersonId  int
+	At        int64
+}
+
 // CtlLink is a GRE link that carries only the server-network traffic of one
 // node, for places where direct connections to the main panel are filtered.
 // Entry side (node) = +1, main panel = +2.

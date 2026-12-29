@@ -329,6 +329,12 @@ func (m *mirrorNodeState) sync(ctx context.Context) (more bool, err error) {
 		}
 		logger.Info("backup: the copy is up to date")
 	}
+	if out.Seq == 0 && out.Last >= seq && seq > 0 {
+		if err := numberAbove(out.Last); err != nil {
+			return false, err
+		}
+		more = true
+	}
 	if err := applyTotals(out.Seq, out.Totals); err != nil {
 		return false, err
 	}
@@ -384,18 +390,31 @@ func pendingUsage() (int64, map[string]mirrorCount, bool, error) {
 	if err := database.GetDB().Order("key").Limit(mirrorBatch).Find(&rows).Error; err != nil || len(rows) == 0 {
 		return 0, nil, false, err
 	}
-	s := sentUsage{Seq: time.Now().UnixMilli(), Usage: map[string]mirrorCount{}}
+	// always above the last one, also when the clock went back
+	last, _ := set.getInt64("mirrorSeq")
+	s := sentUsage{Seq: max(time.Now().UnixMilli(), last+1), Usage: map[string]mirrorCount{}}
 	for _, r := range rows {
 		s.Usage[r.Key] = mirrorCount{Up: r.Up, Down: r.Down}
 	}
 	b, _ := json.Marshal(s)
-	return s.Seq, s.Usage, len(rows) == mirrorBatch, set.setString("mirrorSent", string(b))
+	return s.Seq, s.Usage, len(rows) == mirrorBatch, writeTx(func(tx *gorm.DB) error {
+		return errors.Join(saveSettingTx(tx, "mirrorSent", string(b)), saveSettingTx(tx, "mirrorSeq", strconv.FormatInt(s.Seq, 10)))
+	})
+}
+
+// numberAbove gives up a report that the main panel did not count because its
+// number is below the last one. Its traffic is still noted here and goes into
+// the next.
+func numberAbove(last int64) error {
+	return writeTx(func(tx *gorm.DB) error {
+		return errors.Join(saveSettingTx(tx, "mirrorSent", ""), saveSettingTx(tx, "mirrorSeq", strconv.FormatInt(last, 10)))
+	})
 }
 
 // applyTotals takes the main panel's counts over: those are what quotas mean.
 // What was used here since the report comes on top.
 func applyTotals(seq int64, totals map[string]mirrorCount) error {
-	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+	return writeTx(func(tx *gorm.DB) error {
 		var sent sentUsage
 		v := model.Setting{}
 		if tx.Where("key = ?", "mirrorSent").First(&v).Error == nil && v.Value != "" {

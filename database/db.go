@@ -102,6 +102,7 @@ func InitDB(dbPath string) error {
 		&model.TunnelPair{},
 		&model.CtlLink{},
 		&model.MirrorUsage{},
+		&model.FormerName{},
 		&model.Person{},
 		&model.PersonDevice{},
 		&model.PersonIP{},

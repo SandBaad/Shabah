@@ -3,21 +3,24 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/util/common"
 	"github.com/alireza0/x-ui/xray"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type InboundService struct {
 	xrayApi xray.XrayAPI
+	tx      *gorm.DB       // inside of write
+	after   *[]func() bool // what the core hears once it is saved
 }
 
 const (
@@ -25,7 +28,7 @@ const (
 )
 
 func (s *InboundService) GetInbounds(userId int) ([]*model.Inbound, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var inbounds []*model.Inbound
 	err := db.Model(model.Inbound{}).Preload("ClientStats").Where("user_id = ?", userId).Find(&inbounds).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -35,7 +38,7 @@ func (s *InboundService) GetInbounds(userId int) ([]*model.Inbound, error) {
 }
 
 func (s *InboundService) GetAllInbounds() ([]*model.Inbound, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var inbounds []*model.Inbound
 	err := db.Model(model.Inbound{}).Preload("ClientStats").Find(&inbounds).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -62,7 +65,7 @@ func (s *InboundService) checkPortExist(inbound *model.Inbound, ignoreId int) (b
 			}
 		}
 	}
-	db := database.GetDB().Model(model.Inbound{})
+	db := s.conn().Model(model.Inbound{})
 	if listen := inbound.Listen; !(listen == "" || listen == "0.0.0.0" || listen == "::" || listen == "::0") {
 		db = db.Where("listen IN ?", []string{listen, "", "0.0.0.0", "::", "::0"})
 	}
@@ -127,7 +130,7 @@ func (s *InboundService) GetClients(inbound *model.Inbound) ([]model.Client, err
 }
 
 func (s *InboundService) getAllEmails() ([]string, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var emails []string
 	err := db.Raw(`
 		SELECT JSON_EXTRACT(client.value, '$.email')
@@ -258,47 +261,38 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 		}
 	}
 
-	db := database.GetDB()
-	tx := db.Begin()
-	defer func() {
-		if err == nil {
-			tx.Commit()
-		} else {
-			tx.Rollback()
+	needRestart, err := s.write(func(w *InboundService) error {
+		if err := w.tx.Save(inbound).Error; err != nil {
+			return err
 		}
-	}()
-
-	err = tx.Save(inbound).Error
-	if err == nil {
 		if len(inbound.ClientStats) == 0 {
 			for _, client := range clients {
-				s.AddClientStat(tx, inbound.Id, &client)
+				if err := w.newStat(inbound.Id, &client); err != nil {
+					return err
+				}
 			}
 		}
-	} else {
-		return inbound, false, err
-	}
-
-	needRestart := false
-	if inboundJson, include := liveInbound(inbound); inbound.Enable && include {
-		s.xrayApi.Init(p.GetAPIAddr())
-		err1 := s.xrayApi.AddInbound(inboundJson)
-		if err1 == nil {
-			logger.Debug("New inbound added by api:", inbound.Tag)
-		} else {
-			logger.Debug("Unable to add inbound by api:", err1)
-			needRestart = true
-		}
-		s.xrayApi.Close()
-	}
-
-	s.syncIpLimitStore(ipLimitUpdatesFromClients(inbound, clients), nil)
+		w.later(func() (needRestart bool) {
+			if inboundJson, include := liveInbound(inbound); inbound.Enable && include {
+				s.xrayApi.Init(p.GetAPIAddr())
+				err1 := s.xrayApi.AddInbound(inboundJson)
+				if err1 == nil {
+					logger.Debug("New inbound added by api:", inbound.Tag)
+				} else {
+					logger.Debug("Unable to add inbound by api:", err1)
+					needRestart = true
+				}
+				s.xrayApi.Close()
+			}
+			s.syncIpLimitStore(ipLimitUpdatesFromClients(inbound, clients), nil)
+			return needRestart
+		})
+		return nil
+	})
 	return inbound, needRestart, err
 }
 
 func (s *InboundService) DelInbound(id int) (bool, error) {
-	db := database.GetDB()
-
 	inbound, err := s.GetInbound(id)
 	if err != nil {
 		return false, err
@@ -314,38 +308,34 @@ func (s *InboundService) DelInbound(id int) (bool, error) {
 		}
 	}
 
-	var tag string
-	needRestart := false
-	result := db.Model(model.Inbound{}).Select("tag").Where("id = ? and enable = ?", id, true).First(&tag)
-	if result.Error == nil {
-		s.xrayApi.Init(p.GetAPIAddr())
-		err1 := s.xrayApi.DelInbound(tag)
-		if err1 == nil {
-			logger.Debug("Inbound deleted by api:", tag)
-		} else {
-			logger.Debug("Unable to delete inbound by api:", err1)
-			needRestart = true
+	return s.write(func(w *InboundService) error {
+		if err := w.dropStats("inbound_id = ?", id); err != nil {
+			return err
 		}
-		s.xrayApi.Close()
-	} else {
-		logger.Debug("No enabled inbound founded to removing by api", tag)
-	}
-
-	// Delete client traffics of inbounds
-	if err = keepForPeople(db, "inbound_id = ?", id); err != nil {
-		return false, err
-	}
-	err = db.Where("inbound_id = ?", id).Delete(xray.ClientTraffic{}).Error
-	if err != nil {
-		return false, err
-	}
-
-	s.syncIpLimitStore(nil, removeEmails)
-	return needRestart, db.Delete(model.Inbound{}, id).Error
+		if err := w.tx.Delete(model.Inbound{}, id).Error; err != nil {
+			return err
+		}
+		w.later(func() (needRestart bool) {
+			if inbound.Enable {
+				s.xrayApi.Init(p.GetAPIAddr())
+				err1 := s.xrayApi.DelInbound(inbound.Tag)
+				if err1 == nil {
+					logger.Debug("Inbound deleted by api:", inbound.Tag)
+				} else {
+					logger.Debug("Unable to delete inbound by api:", err1)
+					needRestart = true
+				}
+				s.xrayApi.Close()
+			}
+			s.syncIpLimitStore(nil, removeEmails)
+			return needRestart
+		})
+		return nil
+	})
 }
 
 func (s *InboundService) GetInbound(id int) (*model.Inbound, error) {
-	db := database.GetDB()
+	db := s.conn()
 	inbound := &model.Inbound{}
 	err := db.Model(model.Inbound{}).First(inbound, id).Error
 	if err != nil {
@@ -387,73 +377,60 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 
 	tag := oldInbound.Tag
 
-	db := database.GetDB()
-	tx := db.Begin()
-
-	defer func() {
-		if err != nil {
-			tx.Rollback()
+	updated := *oldInbound
+	needRestart, err := s.write(func(w *InboundService) error {
+		if err := w.updateClientTraffics(w.tx, oldInbound, inbound); err != nil {
+			return err
+		}
+		updated.Up = inbound.Up
+		updated.Down = inbound.Down
+		updated.Total = inbound.Total
+		updated.Remark = inbound.Remark
+		updated.Enable = inbound.Enable
+		updated.ExpiryTime = inbound.ExpiryTime
+		updated.Listen = inbound.Listen
+		updated.Port = inbound.Port
+		updated.ExtraPorts = inbound.ExtraPorts
+		updated.Protocol = inbound.Protocol
+		updated.Settings = inbound.Settings
+		updated.StreamSettings = inbound.StreamSettings
+		updated.Sniffing = inbound.Sniffing
+		if inbound.Listen == "" || inbound.Listen == "0.0.0.0" || inbound.Listen == "::" || inbound.Listen == "::0" {
+			updated.Tag = fmt.Sprintf("inbound-%v", inbound.Port)
 		} else {
-			tx.Commit()
+			updated.Tag = fmt.Sprintf("inbound-%v:%v", inbound.Listen, inbound.Port)
 		}
-	}()
-
-	err = s.updateClientTraffics(tx, oldInbound, inbound)
-	if err != nil {
-		return inbound, false, err
-	}
-
-	oldInbound.Up = inbound.Up
-	oldInbound.Down = inbound.Down
-	oldInbound.Total = inbound.Total
-	oldInbound.Remark = inbound.Remark
-	oldInbound.Enable = inbound.Enable
-	oldInbound.ExpiryTime = inbound.ExpiryTime
-	oldInbound.Listen = inbound.Listen
-	oldInbound.Port = inbound.Port
-	oldInbound.ExtraPorts = inbound.ExtraPorts
-	oldInbound.Protocol = inbound.Protocol
-	oldInbound.Settings = inbound.Settings
-	oldInbound.StreamSettings = inbound.StreamSettings
-	oldInbound.Sniffing = inbound.Sniffing
-	if inbound.Listen == "" || inbound.Listen == "0.0.0.0" || inbound.Listen == "::" || inbound.Listen == "::0" {
-		oldInbound.Tag = fmt.Sprintf("inbound-%v", inbound.Port)
-	} else {
-		oldInbound.Tag = fmt.Sprintf("inbound-%v:%v", inbound.Listen, inbound.Port)
-	}
-
-	needRestart := false
-	s.xrayApi.Init(p.GetAPIAddr())
-	if s.xrayApi.DelInbound(tag) == nil {
-		logger.Debug("Old inbound deleted by api:", tag)
-	}
-	if inbound.Enable {
-		if e := tx.Where("inbound_id = ?", oldInbound.Id).Find(&oldInbound.ClientStats).Error; e != nil {
-			logger.Debug("Unable to read client states:", e)
+		newClients, err := w.GetClients(&updated)
+		if err != nil {
+			return err
 		}
-		if inboundJson, include := liveInbound(oldInbound); include {
-			if err2 := s.xrayApi.AddInbound(inboundJson); err2 == nil {
-				logger.Debug("Updated inbound added by api:", oldInbound.Tag)
-			} else {
-				logger.Debug("Unable to update inbound by api:", err2)
-				needRestart = true
+		if err := w.tx.Save(&updated).Error; err != nil {
+			return err
+		}
+		live := updated
+		if err := w.tx.Where("inbound_id = ?", updated.Id).Find(&live.ClientStats).Error; err != nil {
+			return err
+		}
+		w.later(func() (needRestart bool) {
+			s.xrayApi.Init(p.GetAPIAddr())
+			if s.xrayApi.DelInbound(tag) == nil {
+				logger.Debug("Old inbound deleted by api:", tag)
 			}
-		}
-		oldInbound.ClientStats = nil
-	}
-	s.xrayApi.Close()
-
-	syncInbound := *oldInbound
-	syncInbound.Enable = inbound.Enable
-	newClients, err := s.GetClients(&syncInbound)
-	if err != nil {
-		return inbound, needRestart, err
-	}
-	s.syncIpLimitStore(
-		ipLimitUpdatesFromClients(&syncInbound, newClients),
-		ipLimitRemovedEmails(oldClients, newClients),
-	)
-	return inbound, needRestart, tx.Save(oldInbound).Error
+			if inboundJson, include := liveInbound(&live); live.Enable && include {
+				if err2 := s.xrayApi.AddInbound(inboundJson); err2 == nil {
+					logger.Debug("Updated inbound added by api:", live.Tag)
+				} else {
+					logger.Debug("Unable to update inbound by api:", err2)
+					needRestart = true
+				}
+			}
+			s.xrayApi.Close()
+			s.syncIpLimitStore(ipLimitUpdatesFromClients(&live, newClients), ipLimitRemovedEmails(oldClients, newClients))
+			return needRestart
+		})
+		return nil
+	})
+	return inbound, needRestart, err
 }
 
 func (s *InboundService) updateClientTraffics(tx *gorm.DB, oldInbound *model.Inbound, newInbound *model.Inbound) error {
@@ -465,40 +442,63 @@ func (s *InboundService) updateClientTraffics(tx *gorm.DB, oldInbound *model.Inb
 	if err != nil {
 		return err
 	}
-
-	var emailExists bool
-
-	for _, oldClient := range oldClients {
-		emailExists = false
-		for _, newClient := range newClients {
-			if oldClient.Email == newClient.Email {
-				emailExists = true
-				break
-			}
-		}
-		if !emailExists {
-			err = s.DelClientStat(tx, oldClient.Email)
-			if err != nil {
+	before, now := map[string]model.Client{}, map[string]bool{}
+	for _, c := range oldClients {
+		before[c.Email] = c
+	}
+	for _, c := range newClients {
+		now[c.Email] = true
+	}
+	for _, c := range oldClients {
+		if !now[c.Email] {
+			if err := s.DelClientStat(tx, c.Email); err != nil {
 				return err
 			}
 		}
 	}
-	for _, newClient := range newClients {
-		emailExists = false
-		for _, oldClient := range oldClients {
-			if newClient.Email == oldClient.Email {
-				emailExists = true
-				break
-			}
-		}
-		if !emailExists {
-			err = s.AddClientStat(tx, oldInbound.Id, &newClient)
-			if err != nil {
+	terms := map[string]int64{}
+	for _, c := range newClients {
+		was, had := before[c.Email]
+		if !had {
+			if err := s.AddClientStat(tx, oldInbound.Id, &c); err != nil {
 				return err
 			}
+			continue
+		}
+		if c.TotalGB == was.TotalGB && c.ExpiryTime == was.ExpiryTime && c.Reset == was.Reset && c.Enable == was.Enable {
+			continue
+		}
+		var stat xray.ClientTraffic
+		if err := tx.Where("email = ?", c.Email).Limit(1).Find(&stat).Error; err != nil {
+			return err
+		}
+		// a form that was open while the term began or was renewed does not know:
+		// taking its date would begin the term once more
+		moment := time.Now().UnixMilli()
+		if stat.ExpiryTime > 0 && c.ExpiryTime < 0 && was.ExpiryTime > 0 ||
+			c.Reset > 0 && c.ExpiryTime > 0 && c.ExpiryTime <= moment && stat.ExpiryTime > moment {
+			c.ExpiryTime = stat.ExpiryTime
+			terms[c.Email] = stat.ExpiryTime
+		}
+		if err := s.UpdateClientStat(tx, c.Email, &c); err != nil {
+			return err
 		}
 	}
-	return nil
+	if len(terms) == 0 {
+		return nil
+	}
+	set := map[string]any{}
+	if err := json.Unmarshal([]byte(newInbound.Settings), &set); err != nil {
+		return err
+	}
+	for _, c := range rawClients(set) {
+		if at := terms[str(c, "email")]; at != 0 {
+			c["expiryTime"] = at
+		}
+	}
+	b, err := json.MarshalIndent(set, "", "  ")
+	newInbound.Settings = string(b)
+	return err
 }
 
 // xrayUserPayload builds the account fields the Xray API needs to add one client
@@ -616,49 +616,43 @@ func (s *InboundService) AddInboundClient(data *model.Inbound) (bool, error) {
 		return false, err
 	}
 
-	db := database.GetDB()
-	tx := db.Begin()
-
-	defer func() {
-		if err != nil {
-			tx.Rollback()
-		} else {
-			tx.Commit()
+	return s.write(func(w *InboundService) error {
+		for _, client := range clients {
+			if err := w.newStat(data.Id, &client); err != nil {
+				return err
+			}
 		}
-	}()
-
-	needRestart := false
-	s.xrayApi.Init(p.GetAPIAddr())
-	for _, client := range clients {
-		if len(client.Email) > 0 {
-			s.AddClientStat(tx, data.Id, &client)
-			if client.Enable && wasLive && oldInbound.Enable {
-				err1 := s.xrayApi.AddUser(string(oldInbound.Protocol), oldInbound.Tag, xrayUserPayload(oldSettings, &client))
-				if err1 == nil {
-					logger.Debug("Client added by api:", client.Email)
-				} else {
-					logger.Debug("Error in adding client by api:", err1)
+		if err := w.tx.Save(oldInbound).Error; err != nil {
+			return err
+		}
+		w.later(func() (needRestart bool) {
+			s.xrayApi.Init(p.GetAPIAddr())
+			for _, client := range clients {
+				if client.Email == "" {
+					needRestart = true
+				} else if client.Enable && wasLive && oldInbound.Enable {
+					err1 := s.xrayApi.AddUser(string(oldInbound.Protocol), oldInbound.Tag, xrayUserPayload(oldSettings, &client))
+					if err1 == nil {
+						logger.Debug("Client added by api:", client.Email)
+					} else {
+						logger.Debug("Error in adding client by api:", err1)
+						needRestart = true
+					}
+				}
+			}
+			// it was not running for lack of users: now it can
+			if inboundJson, include := liveInbound(oldInbound); !wasLive && include && oldInbound.Enable {
+				if err1 := s.xrayApi.AddInbound(inboundJson); err1 != nil {
+					logger.Debug("Unable to add inbound by api:", err1)
 					needRestart = true
 				}
 			}
-		} else {
-			needRestart = true
-		}
-	}
-	// it was not running for lack of users: now it can
-	if inboundJson, include := liveInbound(oldInbound); !wasLive && include && oldInbound.Enable {
-		if err1 := s.xrayApi.AddInbound(inboundJson); err1 != nil {
-			logger.Debug("Unable to add inbound by api:", err1)
-			needRestart = true
-		}
-	}
-	s.xrayApi.Close()
-
-	err = tx.Save(oldInbound).Error
-	if err == nil {
-		s.syncIpLimitStore(ipLimitUpdatesFromClients(oldInbound, clients), nil)
-	}
-	return needRestart, err
+			s.xrayApi.Close()
+			s.syncIpLimitStore(ipLimitUpdatesFromClients(oldInbound, clients), nil)
+			return needRestart
+		})
+		return nil
+	})
 }
 
 func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool, error) {
@@ -708,53 +702,52 @@ func (s *InboundService) DelInboundClient(inboundId int, clientId string) (bool,
 
 	oldInbound.Settings = string(newSettings)
 
-	db := database.GetDB()
-	needRestart := false
-
-	if len(email) > 0 {
+	return s.write(func(w *InboundService) error {
 		notDepleted := true
-		err = db.Model(xray.ClientTraffic{}).Select("enable").Where("email = ?", email).First(&notDepleted).Error
-		if err != nil && err != gorm.ErrRecordNotFound {
-			logger.Error("Get stats error")
-			return false, err
+		if email != "" {
+			err := w.tx.Model(xray.ClientTraffic{}).Select("enable").Where("email = ?", email).First(&notDepleted).Error
+			if err != nil && err != gorm.ErrRecordNotFound {
+				logger.Error("Get stats error")
+				return err
+			}
+			if err := w.DelClientStat(w.tx, email); err != nil {
+				logger.Error("Delete stats Data Error")
+				return err
+			}
 		}
-		err = s.DelClientStat(db, email)
-		if err != nil {
-			logger.Error("Delete stats Data Error")
-			return false, err
+		if err := w.tx.Save(oldInbound).Error; err != nil {
+			return err
 		}
-		if needApiDel && notDepleted {
+		w.later(func() (needRestart bool) {
 			s.xrayApi.Init(p.GetAPIAddr())
-			onlineIPs := s.collectClientOnlineIPs(email)
-			err1 := s.xrayApi.RemoveUser(oldInbound.Tag, email)
-			if err1 == nil {
-				logger.Debug("Client deleted by api:", email)
-				blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
-				needRestart = !cutOff(onlineIPs, portsOf(oldInbound))
-			} else {
-				if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", email)) {
+			defer s.xrayApi.Close()
+			if email != "" && needApiDel && notDepleted {
+				onlineIPs := s.collectClientOnlineIPs(email)
+				err1 := s.xrayApi.RemoveUser(oldInbound.Tag, email)
+				if err1 == nil {
+					logger.Debug("Client deleted by api:", email)
+					blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
+					needRestart = !cutOff(onlineIPs, portsOf(oldInbound))
+				} else if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", email)) {
 					logger.Debug("User is already deleted. Nothing to do more...")
 				} else {
 					logger.Debug("Error in deleting client by api:", err1)
 					needRestart = true
 				}
 			}
-			s.xrayApi.Close()
-		}
-	}
-	err = db.Save(oldInbound).Error
-	// the last user is gone and the core would now let in anyone with the server key
-	if _, include := liveInbound(oldInbound); err == nil && !include && oldInbound.Enable {
-		s.xrayApi.Init(p.GetAPIAddr())
-		if err1 := s.xrayApi.DelInbound(oldInbound.Tag); err1 != nil {
-			logger.Debug("Unable to stop an inbound without users:", err1)
-		}
-		s.xrayApi.Close()
-	}
-	if err == nil && email != "" {
-		s.syncIpLimitStore(nil, []string{email})
-	}
-	return needRestart, err
+			// the last user is gone and the core would now let in anyone with the server key
+			if _, include := liveInbound(oldInbound); !include && oldInbound.Enable {
+				if err1 := s.xrayApi.DelInbound(oldInbound.Tag); err1 != nil {
+					logger.Debug("Unable to stop an inbound without users:", err1)
+				}
+			}
+			if email != "" {
+				s.syncIpLimitStore(nil, []string{email})
+			}
+			return needRestart
+		})
+		return nil
+	})
 }
 
 func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId string) (bool, error) {
@@ -846,136 +839,113 @@ func (s *InboundService) UpdateInboundClient(data *model.Inbound, clientId strin
 	if err = xray.CheckXDriveInbound(string(oldInbound.Protocol), oldInbound.Settings, oldInbound.StreamSettings); err != nil {
 		return false, err
 	}
-	db := database.GetDB()
-	tx := db.Begin()
-
-	defer func() {
+	return s.write(func(w *InboundService) error {
+		var err error
+		switch {
+		case clients[0].Email == "":
+			err = w.DelClientStat(w.tx, oldEmail)
+		case oldEmail != "":
+			err = w.UpdateClientStat(w.tx, oldEmail, &clients[0])
+		default:
+			err = w.AddClientStat(w.tx, data.Id, &clients[0])
+		}
 		if err != nil {
-			tx.Rollback()
-		} else {
-			tx.Commit()
+			return err
 		}
-	}()
-
-	if len(clients[0].Email) > 0 {
-		if len(oldEmail) > 0 {
-			err = s.UpdateClientStat(tx, oldEmail, &clients[0])
-			if err != nil {
-				return false, err
-			}
-		} else {
-			s.AddClientStat(tx, data.Id, &clients[0])
+		if err := w.tx.Save(oldInbound).Error; err != nil {
+			return err
 		}
-	} else {
-		err = s.DelClientStat(tx, oldEmail)
-		if err != nil {
-			return false, err
-		}
-	}
-	// before the core hears of it: should this fail, both still have the old client
-	if err = tx.Save(oldInbound).Error; err != nil {
-		return false, err
-	}
-	needRestart := false
-	if len(oldEmail) > 0 {
-		var onlineIPs []string
-		s.xrayApi.Init(p.GetAPIAddr())
-		if oldClients[clientIndex].Enable {
-			if !clients[0].Enable || !sameSecrets(&oldClients[clientIndex], &clients[0]) {
-				onlineIPs = s.collectClientOnlineIPs(oldEmail)
-			}
-			err1 := s.xrayApi.RemoveUser(oldInbound.Tag, oldEmail)
-			if err1 == nil {
-				logger.Debug("Old client deleted by api:", oldEmail)
-				if !clients[0].Enable {
-					blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
+		w.later(func() (needRestart bool) {
+			if len(oldEmail) > 0 {
+				var onlineIPs []string
+				s.xrayApi.Init(p.GetAPIAddr())
+				if oldClients[clientIndex].Enable {
+					if !clients[0].Enable || !sameSecrets(&oldClients[clientIndex], &clients[0]) {
+						onlineIPs = s.collectClientOnlineIPs(oldEmail)
+					}
+					err1 := s.xrayApi.RemoveUser(oldInbound.Tag, oldEmail)
+					if err1 == nil {
+						logger.Debug("Old client deleted by api:", oldEmail)
+						if !clients[0].Enable {
+							blockIPsForPort(onlineIPs, uint16(oldInbound.Port))
+						}
+					} else {
+						if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", oldEmail)) {
+							logger.Debug("User is already deleted. Nothing to do more...")
+						} else {
+							logger.Debug("Error in deleting client by api:", err1)
+							needRestart = true
+						}
+					}
 				}
-			} else {
-				if strings.Contains(err1.Error(), fmt.Sprintf("User %s not found.", oldEmail)) {
-					logger.Debug("User is already deleted. Nothing to do more...")
-				} else {
-					logger.Debug("Error in deleting client by api:", err1)
+				if clients[0].Enable {
+					err1 := s.xrayApi.AddUser(string(oldInbound.Protocol), oldInbound.Tag, xrayUserPayload(oldSettings, &clients[0]))
+					if err1 == nil {
+						logger.Debug("Client edited by api:", clients[0].Email)
+					} else {
+						logger.Debug("Error in adding client by api:", err1)
+						needRestart = true
+					}
+				}
+				s.xrayApi.Close()
+				if !cutOff(onlineIPs, portsOf(oldInbound)) {
 					needRestart = true
 				}
-			}
-		}
-		if clients[0].Enable {
-			err1 := s.xrayApi.AddUser(string(oldInbound.Protocol), oldInbound.Tag, xrayUserPayload(oldSettings, &clients[0]))
-			if err1 == nil {
-				logger.Debug("Client edited by api:", clients[0].Email)
 			} else {
-				logger.Debug("Error in adding client by api:", err1)
+				logger.Debug("Client old email not found")
 				needRestart = true
 			}
-		}
-		s.xrayApi.Close()
-		if !cutOff(onlineIPs, portsOf(oldInbound)) {
-			needRestart = true
-		}
-	} else {
-		logger.Debug("Client old email not found")
-		needRestart = true
-	}
-	removeEmails := []string{}
-	if oldEmail != "" && oldEmail != clients[0].Email {
-		removeEmails = append(removeEmails, oldEmail)
-	}
-	update := ipLimitUpdatesFromClients(oldInbound, []model.Client{clients[0]})
-	update[0].ResetIPs = true
-	s.syncIpLimitStore(update, removeEmails)
-	return needRestart, nil
+			removeEmails := []string{}
+			if oldEmail != "" && oldEmail != clients[0].Email {
+				removeEmails = append(removeEmails, oldEmail)
+			}
+			update := ipLimitUpdatesFromClients(oldInbound, []model.Client{clients[0]})
+			update[0].ResetIPs = true
+			s.syncIpLimitStore(update, removeEmails)
+			return needRestart
+		})
+		return nil
+	})
 }
 
-func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) (error, bool) {
-	var err error
-	db := database.GetDB()
-	tx := db.Begin()
-
-	defer func() {
-		if err != nil {
-			tx.Rollback()
-		} else {
-			tx.Commit()
+// AddTraffic counts what the core reported, all of it or, with an error, nothing:
+// then the same report can be given again. The checks after it have a try of
+// their own with every report and never cost what was counted.
+func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) (err error, needRestart bool) {
+	err = writeTx(func(tx *gorm.DB) error {
+		if err := s.addInboundTraffic(tx, inboundTraffics); err != nil {
+			return err
 		}
-	}()
-	err = s.addInboundTraffic(tx, inboundTraffics)
-	if err != nil {
-		return err, false
-	}
-	err = s.addClientTraffic(tx, clientTraffics)
-	if err != nil {
-		return err, false
-	}
-	if err = keepUsage(tx, inboundTraffics, clientTraffics); err != nil {
-		return err, false
-	}
-
-	needRestart0, count, err := s.autoRenewClients(tx)
-	if err != nil {
-		logger.Warning("Error in renew clients:", err)
-	} else if count > 0 {
-		logger.Debugf("%v clients renewed", count)
-	}
-
-	needRestart1, count, err := s.disableInvalidClients(tx)
-	if err != nil {
-		logger.Warning("Error in disabling invalid clients:", err)
-	} else if count > 0 {
-		logger.Debugf("%v clients disabled", count)
-	}
-
-	needRestart3, err := s.syncPeople(tx)
-	if err != nil {
-		logger.Warning("Error in checking shared limits:", err)
-	}
-
-	needRestart2, count, err := s.disableInvalidInbounds(tx)
-	if err != nil {
-		logger.Warning("Error in disabling invalid inbounds:", err)
-	} else if count > 0 {
-		logger.Debugf("%v inbounds disabled", count)
-	}
-	return nil, (needRestart0 || needRestart1 || needRestart2 || needRestart3)
+		if err := s.addClientTraffic(tx, clientTraffics); err != nil {
+			return err
+		}
+		if err := keepUsage(tx, inboundTraffics, clientTraffics); err != nil {
+			return err
+		}
+		check := func(what string, f func(tx *gorm.DB) (bool, int64, error)) {
+			var restart bool
+			var count int64
+			err := tx.Transaction(func(tx *gorm.DB) (err error) {
+				restart, count, err = f(tx)
+				return err
+			})
+			needRestart = needRestart || restart
+			if err != nil {
+				logger.Warning("Error in ", what, ": ", err)
+			} else if count > 0 {
+				logger.Debugf("%s: %d", what, count)
+			}
+		}
+		check("renewing clients", s.autoRenewClients)
+		check("disabling clients that ran out", s.disableInvalidClients)
+		check("checking shared limits", func(tx *gorm.DB) (bool, int64, error) {
+			restart, err := s.syncPeople(tx)
+			return restart, 0, err
+		})
+		check("disabling inbounds that ran out", s.disableInvalidInbounds)
+		return nil
+	})
+	return err, needRestart
 }
 
 func (s *InboundService) addInboundTraffic(tx *gorm.DB, traffics []*xray.Traffic) error {
@@ -1006,8 +976,8 @@ type newExpiryTime struct {
 }
 
 func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTraffic) (err error) {
-	if len(traffics) == 0 {
-		return nil
+	if traffics, err = currentNames(tx, traffics); err != nil || len(traffics) == 0 {
+		return err
 	}
 
 	emails := make([]string, 0, len(traffics))
@@ -1062,7 +1032,9 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 		}
 	}
 
-	addPersonDays(tx, dbClientTraffics, traffics)
+	if err = addPersonDays(tx, dbClientTraffics, traffics); err != nil {
+		return err
+	}
 
 	for i := 0; i < len(dbClientTraffics); i += safeBatchSize {
 		end := i + safeBatchSize
@@ -1072,12 +1044,80 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 
 		err = tx.Save(dbClientTraffics[i:end]).Error
 		if err != nil {
-			logger.Warning("AddClientTraffic update data ", err)
-			return nil
+			return err
 		}
 	}
 
 	return nil
+}
+
+// currentNames gives the clients of a report the names they have now: the core
+// tells of the seconds before a change under the old one, a backup of much more.
+// What a deleted one used goes straight to the person it belonged to.
+func currentNames(tx *gorm.DB, cl []*xray.ClientTraffic) ([]*xray.ClientTraffic, error) {
+	var known []string
+	is := map[string]bool{}
+	for part := range slices.Chunk(cl, safeBatchSize) {
+		names := make([]string, 0, len(part))
+		for _, t := range part {
+			names = append(names, t.Email)
+		}
+		if err := tx.Model(&xray.ClientTraffic{}).Where("email IN ?", names).Pluck("email", &known).Error; err != nil {
+			return nil, err
+		}
+		for _, n := range known {
+			is[n] = true
+		}
+	}
+	sum := map[string]*xray.ClientTraffic{}
+	out := []*xray.ClientTraffic{}
+	add := func(email string, t *xray.ClientTraffic) {
+		if sum[email] == nil {
+			sum[email] = &xray.ClientTraffic{Email: email}
+			out = append(out, sum[email])
+		}
+		sum[email].Up += t.Up
+		sum[email].Down += t.Down
+	}
+	for _, t := range cl {
+		if is[t.Email] {
+			add(t.Email, t)
+			continue
+		}
+		if t.Up+t.Down == 0 {
+			continue
+		}
+		var was model.FormerName
+		if err := tx.Where("email = ?", t.Email).Limit(1).Find(&was).Error; err != nil {
+			return nil, err
+		}
+		var row xray.ClientTraffic
+		if was.TrafficId > 0 {
+			if err := tx.Where("id = ? AND person_id = ?", was.TrafficId, was.PersonId).Limit(1).Find(&row).Error; err != nil {
+				return nil, err
+			}
+		}
+		switch {
+		case row.Id > 0:
+			add(row.Email, t)
+		case was.PersonId > 0:
+			res := tx.Model(&model.Person{}).Where("id = ?", was.PersonId).Updates(map[string]any{
+				"kept_up": gorm.Expr("kept_up + ?", t.Up), "kept_down": gorm.Expr("kept_down + ?", t.Down)})
+			if res.Error != nil {
+				return nil, res.Error
+			}
+			if res.RowsAffected == 0 {
+				continue // deleted as well
+			}
+			ghost := []*xray.ClientTraffic{{Email: t.Email, PersonId: was.PersonId}}
+			if err := addPersonDays(tx, ghost, []*xray.ClientTraffic{t}); err != nil {
+				return nil, err
+			}
+		default:
+			logger.Debug("traffic of a client nobody knows: ", t.Email)
+		}
+	}
+	return out, nil
 }
 
 func (s *InboundService) adjustTraffics(tx *gorm.DB, inboundExpiryTimeMap map[int][]newExpiryTime) error {
@@ -1138,8 +1178,7 @@ func (s *InboundService) adjustTraffics(tx *gorm.DB, inboundExpiryTimeMap map[in
 
 		err := tx.Save(inbounds[i:end]).Error
 		if err != nil {
-			logger.Warning("AddClientTraffic update inbounds ", err)
-			break
+			return err
 		}
 	}
 
@@ -1164,6 +1203,7 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 	var inbound_ids []int
 	var inbounds []*model.Inbound
 	needRestart := false
+	var done []*xray.ClientTraffic // those whose config is really there
 	var clientsToAdd []struct {
 		protocol string
 		tag      string
@@ -1210,6 +1250,7 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 							})
 					}
 					clients[client_index] = interface{}(c)
+					done = append(done, traffics[traffic_index])
 					break
 				}
 			}
@@ -1227,16 +1268,19 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 			return false, 0, err
 		}
 	}
+	if len(done) == 0 {
+		return false, 0, nil
+	}
 	var renewed []int
 	var emails []string
-	for _, traffic := range traffics {
+	for _, traffic := range done {
 		renewed = append(renewed, traffic.PersonId)
 		emails = append(emails, traffic.Email)
 	}
 	if err = pastForPeople(tx, "email IN ?", emails); err != nil {
 		return false, 0, err
 	}
-	err = tx.Save(traffics).Error
+	err = tx.Save(done).Error
 	if err != nil {
 		return false, 0, err
 	}
@@ -1246,7 +1290,7 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 	if p != nil {
 		err1 = s.xrayApi.Init(p.GetAPIAddr())
 		if err1 != nil {
-			return true, int64(len(traffics)), nil
+			return true, int64(len(done)), nil
 		}
 		for _, clientToAdd := range clientsToAdd {
 			err1 = s.xrayApi.AddUser(clientToAdd.protocol, clientToAdd.tag, clientToAdd.client)
@@ -1256,7 +1300,7 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 		}
 		s.xrayApi.Close()
 	}
-	return needRestart, int64(len(traffics)), nil
+	return needRestart, int64(len(done)), nil
 }
 
 func (s *InboundService) disableInvalidInbounds(tx *gorm.DB) (bool, int64, error) {
@@ -1381,7 +1425,24 @@ func (s *InboundService) AddClientStat(tx *gorm.DB, inboundId int, client *model
 	return err
 }
 
+// newStat begins the count of a client whose name no inbound has yet. A row
+// that is there nevertheless was left behind by one that is gone.
+func (s *InboundService) newStat(inboundId int, client *model.Client) error {
+	if client.Email == "" {
+		return nil
+	}
+	if err := s.dropStats("email = ?", client.Email); err != nil {
+		return err
+	}
+	return s.AddClientStat(s.tx, inboundId, client)
+}
+
 func (s *InboundService) UpdateClientStat(tx *gorm.DB, email string, client *model.Client) error {
+	if email != client.Email {
+		if err := rememberNames(tx, "email = ?", email); err != nil {
+			return err
+		}
+	}
 	result := tx.Model(xray.ClientTraffic{}).
 		Where("email = ?", email).
 		Updates(map[string]interface{}{
@@ -1433,15 +1494,35 @@ func addForPeople(tx *gorm.DB, to, where string, args ...any) error {
 }
 
 func (s *InboundService) DelClientStat(tx *gorm.DB, email string) error {
-	if err := keepForPeople(tx, "email = ?", email); err != nil {
+	return (&InboundService{tx: tx}).dropStats("email = ?", email)
+}
+
+// dropStats deletes clients' numbers; what people used stays with them.
+func (s *InboundService) dropStats(where string, args ...any) error {
+	if err := rememberNames(s.tx, where, args...); err != nil {
 		return err
 	}
-	return tx.Where("email = ?", email).Delete(xray.ClientTraffic{}).Error
+	if err := keepForPeople(s.tx, where, args...); err != nil {
+		return err
+	}
+	return s.tx.Where(where, args...).Delete(xray.ClientTraffic{}).Error
+}
+
+// rememberNames is called before clients get another name or are deleted. A
+// backup may still report what they used under the old one.
+func rememberNames(tx *gorm.DB, where string, args ...any) error {
+	var ts []xray.ClientTraffic
+	if err := tx.Where(where, args...).Find(&ts).Error; err != nil || len(ts) == 0 {
+		return err
+	}
+	rows := make([]model.FormerName, 0, len(ts))
+	for _, t := range ts {
+		rows = append(rows, model.FormerName{Email: t.Email, TrafficId: t.Id, PersonId: t.PersonId, At: time.Now().Unix()})
+	}
+	return tx.Clauses(clause.OnConflict{UpdateAll: true}).CreateInBatches(rows, 200).Error
 }
 
 func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, error) {
-	needRestart := false
-
 	traffic, err := s.GetClientTrafficByEmail(clientEmail)
 	if err != nil {
 		return false, err
@@ -1450,9 +1531,11 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 		return false, common.NewError("no traffic record of", clientEmail)
 	}
 
+	var back *model.Client
+	var inbound *model.Inbound
+	var settings map[string]interface{}
 	if !traffic.Enable {
-		inbound, err := s.GetInbound(id)
-		if err != nil {
+		if inbound, err = s.GetInbound(id); err != nil {
 			return false, err
 		}
 		clients, err := s.GetClients(inbound)
@@ -1461,12 +1544,27 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 		}
 		for _, client := range clients {
 			if client.Email == clientEmail && client.Enable {
-				var oldSettings map[string]interface{}
-				if err = json.Unmarshal([]byte(inbound.Settings), &oldSettings); err != nil {
+				if err = json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
 					return false, err
 				}
+				back = &client
+				break
+			}
+		}
+	}
+
+	return s.write(func(w *InboundService) error {
+		if err := pastForPeople(w.tx, "email = ?", clientEmail); err != nil {
+			return err
+		}
+		if err := w.tx.Model(&xray.ClientTraffic{}).Where("email = ?", clientEmail).
+			Updates(map[string]any{"up": 0, "down": 0, "enable": true}).Error; err != nil {
+			return err
+		}
+		if back != nil {
+			w.later(func() (needRestart bool) {
 				s.xrayApi.Init(p.GetAPIAddr())
-				err1 := s.xrayApi.AddUser(string(inbound.Protocol), inbound.Tag, xrayUserPayload(oldSettings, &client))
+				err1 := s.xrayApi.AddUser(string(inbound.Protocol), inbound.Tag, xrayUserPayload(settings, back))
 				if err1 == nil {
 					logger.Debug("Client enabled due to reset traffic:", clientEmail)
 				} else {
@@ -1474,51 +1572,36 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 					needRestart = true
 				}
 				s.xrayApi.Close()
-				break
-			}
+				return needRestart
+			})
 		}
-	}
-
-	db := database.GetDB()
-	if err = pastForPeople(db, "email = ?", clientEmail); err != nil {
-		return false, err
-	}
-	traffic.Up = 0
-	traffic.Down = 0
-	traffic.Enable = true
-
-	err = db.Save(traffic).Error
-	if err != nil {
-		return false, err
-	}
-
-	return needRestart, nil
+		return nil
+	})
 }
 
 func (s *InboundService) ResetAllClientTraffics(id int) error {
-	db := database.GetDB()
-
-	whereText := "inbound_id "
+	whereText := "inbound_id = ?"
 	if id == -1 {
-		whereText += " > ?"
-	} else {
-		whereText += " = ?"
+		whereText = "inbound_id > ?"
 	}
-
-	if err := pastForPeople(db, whereText, id); err != nil {
-		return err
-	}
-	result := db.Model(xray.ClientTraffic{}).
-		Where(whereText, id).
-		Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0})
-	if result.Error == nil && id == -1 {
-		return forgetKept(db, "1 = 1")
-	}
-	return result.Error
+	_, err := s.write(func(w *InboundService) error {
+		if err := pastForPeople(w.tx, whereText, id); err != nil {
+			return err
+		}
+		if err := w.tx.Model(xray.ClientTraffic{}).Where(whereText, id).
+			Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0}).Error; err != nil {
+			return err
+		}
+		if id == -1 {
+			return forgetKept(w.tx, "1 = 1")
+		}
+		return nil
+	})
+	return err
 }
 
 func (s *InboundService) ResetAllTraffics() error {
-	db := database.GetDB()
+	db := s.conn()
 
 	result := db.Model(model.Inbound{}).
 		Where("user_id > ?", 0).
@@ -1528,17 +1611,13 @@ func (s *InboundService) ResetAllTraffics() error {
 	return err
 }
 
-func (s *InboundService) DelDepletedClients(id int) (err error) {
-	db := database.GetDB()
-	tx := db.Begin()
-	defer func() {
-		if err == nil {
-			tx.Commit()
-		} else {
-			tx.Rollback()
-		}
-	}()
+func (s *InboundService) DelDepletedClients(id int) error {
+	_, err := s.write(func(w *InboundService) error { return w.delDepleted(id) })
+	return err
+}
 
+func (s *InboundService) delDepleted(id int) (err error) {
+	tx := s.tx
 	whereText := "reset = 0 and inbound_id "
 	if id < 0 {
 		whereText += "> ?"
@@ -1547,7 +1626,7 @@ func (s *InboundService) DelDepletedClients(id int) (err error) {
 	}
 
 	depletedClients := []xray.ClientTraffic{}
-	err = db.Model(xray.ClientTraffic{}).Where(whereText+" and enable = ?", id, false).Select("inbound_id, GROUP_CONCAT(email) as email").Group("inbound_id").Find(&depletedClients).Error
+	err = tx.Model(xray.ClientTraffic{}).Where(whereText+" and enable = ?", id, false).Select("inbound_id, GROUP_CONCAT(email) as email").Group("inbound_id").Find(&depletedClients).Error
 	if err != nil {
 		return err
 	}
@@ -1593,19 +1672,11 @@ func (s *InboundService) DelDepletedClients(id int) (err error) {
 		}
 	}
 
-	if err = keepForPeople(tx, whereText+" and enable = ?", id, false); err != nil {
-		return err
-	}
-	err = tx.Where(whereText+" and enable = ?", id, false).Delete(xray.ClientTraffic{}).Error
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return s.dropStats(whereText+" and enable = ?", id, false)
 }
 
 func (s *InboundService) GetClientTrafficTgBot(tgid string, tguname string) ([]*xray.ClientTraffic, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var traffics []*xray.ClientTraffic
 	err := db.Model(xray.ClientTraffic{}).Where(`email IN(
 		SELECT JSON_EXTRACT(client.value, '$.email') as email
@@ -1624,7 +1695,7 @@ func (s *InboundService) GetClientTrafficTgBot(tgid string, tguname string) ([]*
 }
 
 func (s *InboundService) GetClientTrafficByEmail(email string) (traffic *xray.ClientTraffic, err error) {
-	db := database.GetDB()
+	db := s.conn()
 	var traffics []*xray.ClientTraffic
 
 	err = db.Model(xray.ClientTraffic{}).Where("email = ?", email).Find(&traffics).Error
@@ -1640,7 +1711,7 @@ func (s *InboundService) GetClientTrafficByEmail(email string) (traffic *xray.Cl
 }
 
 func (s *InboundService) GetClientTrafficByID(id string) ([]xray.ClientTraffic, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var traffics []xray.ClientTraffic
 
 	err := db.Model(xray.ClientTraffic{}).Where(`email IN(
@@ -1659,7 +1730,7 @@ func (s *InboundService) GetClientTrafficByID(id string) ([]xray.ClientTraffic, 
 }
 
 func (s *InboundService) SearchClientTraffic(query string) (traffic *xray.ClientTraffic, err error) {
-	db := database.GetDB()
+	db := s.conn()
 	inbound := &model.Inbound{}
 	traffic = &xray.ClientTraffic{}
 
@@ -1698,7 +1769,7 @@ func (s *InboundService) SearchClientTraffic(query string) (traffic *xray.Client
 }
 
 func (s *InboundService) SearchInbounds(query string) ([]*model.Inbound, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var inbounds []*model.Inbound
 	err := db.Model(model.Inbound{}).Preload("ClientStats").Where("remark like ?", "%"+query+"%").Find(&inbounds).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -1708,7 +1779,7 @@ func (s *InboundService) SearchInbounds(query string) ([]*model.Inbound, error) 
 }
 
 func (s *InboundService) GetInboundTags() (string, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var inboundTags []string
 	err := db.Model(model.Inbound{}).Select("tag").Find(&inboundTags).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -1719,7 +1790,7 @@ func (s *InboundService) GetInboundTags() (string, error) {
 }
 
 func (s *InboundService) GetClientReverseTags() (string, error) {
-	db := database.GetDB()
+	db := s.conn()
 	var rawTags []string
 	err := db.Raw(`
 		SELECT DISTINCT JSON_EXTRACT(client.value, '$.reverse.tag')

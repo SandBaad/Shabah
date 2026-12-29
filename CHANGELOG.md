@@ -3,6 +3,17 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.26.1
+
+- Stopping or restarting Xray asks first, because it cuts everybody off.
+- Changes to clients, inbounds and settings are saved completely or not at all, and Xray hears of them only afterwards. An edit that failed halfway, for instance because an inbound had been deleted while the form was open, could leave a client without configs.
+- New keys are given to all configs of a client or to none.
+- Usage: what could not be saved is counted with the next report instead of being lost. The last seconds before a client is renamed or gets another config count too, and so does what a backup server reports late under an old name or after its clock went back. A failed reset or deletion no longer doubles the total, and editing clients while traffic is being counted no longer loses some of it.
+- Limits changed in the settings of a whole inbound take effect. A form that was open while a client's term began or was renewed does not begin it again.
+- JSON subscription: an inbound with several addresses gives each of them its own TLS, SNI and fragment settings. The first one's leaked into the next.
+- Filters stay on when their list cannot be read, and a list that arrived only in part is refused.
+- Installer: going back to the previous version also brings back its service and its command, and keeps the database whole if the new version had crashed. ARMv5 and ARMv6 find their Xray. Building the Docker image from source stops when a download fails.
+
 ## 1.26.0
 
 - Usage is kept until the client is deleted. Taking a config away or deleting an inbound used to delete what the client had used there; now it still counts for the total and the quota. Resets and automatic renewals start a new count, but the usage from before stays visible as "All time". The daily usage is no longer dropped after 90 days.

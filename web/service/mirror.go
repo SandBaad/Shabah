@@ -104,7 +104,8 @@ type mirrorRequest struct {
 type mirrorResponse struct {
 	Mode   string                 `json:"mode"`
 	Wake   bool                   `json:"wake,omitempty"`
-	Seq    int64                  `json:"seq,omitempty"` // counted
+	Seq    int64                  `json:"seq,omitempty"`  // counted
+	Last   int64                  `json:"last,omitempty"` // not counted: reports have to be numbered above this
 	Hash   string                 `json:"hash"`
 	Copy   *mirrorCopy            `json:"copy,omitempty"`
 	Totals map[string]mirrorCount `json:"totals"`
@@ -362,13 +363,16 @@ func (h *clusterHandler) mirror(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// what was used there counts even if it is no backup any more
+	out := mirrorResponse{Mode: ref.Mirror, Seq: req.Seq}
 	if req.Seq > 0 && len(req.Usage) > 0 {
-		if err := countMirror(ref.Id, req.Seq, req.Usage); err != nil {
+		var old errOldReport
+		if err := countMirror(ref.Id, req.Seq, req.Usage); errors.As(err, &old) {
+			out.Seq, out.Last = 0, int64(old)
+		} else if err != nil {
 			unavailable(w, err)
 			return
 		}
 	}
-	out := mirrorResponse{Mode: ref.Mirror, Seq: req.Seq}
 	if ref.Mirror == "" {
 		mirrorOnline.set(nil)
 		writeJSON(w, http.StatusOK, out)
@@ -413,6 +417,12 @@ func (h *clusterHandler) mirror(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// errOldReport is a report numbered below the last one that was counted, which
+// is the number it holds: the backup's clock went back.
+type errOldReport int64
+
+func (e errOldReport) Error() string { return "the report is numbered below the last one" }
+
 // countMirror adds what people used on the backup, each report once.
 func countMirror(node int, seq int64, usage map[string]mirrorCount) error {
 	var ins []*xray.Traffic
@@ -428,12 +438,25 @@ func countMirror(node int, seq int64, usage map[string]mirrorCount) error {
 		}
 	}
 	s := &InboundService{}
-	err := database.GetDB().Transaction(func(tx *gorm.DB) error {
+	err := writeTx(func(tx *gorm.DB) error {
 		res := tx.Model(&model.Node{}).Where("id = ? AND mirror_seq < ?", node, seq).Update("mirror_seq", seq)
-		if res.Error != nil || res.RowsAffected == 0 {
-			return res.Error // counted before, the answer got lost
+		if res.Error != nil {
+			return res.Error
 		}
-		return errors.Join(s.addInboundTraffic(tx, ins), s.addClientTraffic(tx, cl))
+		if res.RowsAffected == 0 {
+			var n model.Node
+			if err := tx.Select("mirror_seq").First(&n, node).Error; err != nil {
+				return err
+			}
+			if n.MirrorSeq > seq {
+				return errOldReport(n.MirrorSeq)
+			}
+			return nil // counted before, the answer got lost
+		}
+		if err := s.addInboundTraffic(tx, ins); err != nil {
+			return err
+		}
+		return s.addClientTraffic(tx, cl)
 	})
 	if err != nil {
 		return err

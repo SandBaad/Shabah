@@ -22,19 +22,29 @@ case $1 in
         ARCH="arm32-v6"
         FNAME="arm"
         ;;
+    armv5)
+        ARCH="arm32-v5"
+        FNAME="arm"
+        ;;
     *)
         ARCH="64"
         FNAME="amd64"
         ;;
 esac
+# an image without its core or lists must not come out of this
+set -e
 mkdir -p build/bin
 cd build/bin
 wget -q "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-${ARCH}.zip"
-unzip "Xray-linux-${ARCH}.zip"
+unzip -o "Xray-linux-${ARCH}.zip"
 rm -f "Xray-linux-${ARCH}.zip" geoip.dat geosite.dat LICENSE README.md
 mv xray "xray-linux-${FNAME}"
 wget -q "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
 wget -q "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
 wget -q -O geoip_IR.dat https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat
 wget -q -O geosite_IR.dat https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat
+for f in "xray-linux-${FNAME}" geoip.dat geosite.dat geoip_IR.dat geosite_IR.dat; do
+    [ -s "$f" ] || { echo "missing or empty: $f" >&2; exit 1; }
+done
+chmod +x "xray-linux-${FNAME}"
 cd ../../

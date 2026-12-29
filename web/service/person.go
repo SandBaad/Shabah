@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/alireza0/x-ui/database"
 	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 	"github.com/alireza0/x-ui/xray"
@@ -222,7 +221,7 @@ func (s *PersonService) adopt() error {
 	if err != nil {
 		return err
 	}
-	db := database.GetDB()
+	db := s.conn()
 	if len(members[""]) > 0 {
 		for _, in := range inbounds {
 			changed := false
@@ -340,7 +339,7 @@ func (s *PersonService) views() ([]PersonView, error) {
 		return nil, err
 	}
 	var people []model.Person
-	db := database.GetDB()
+	db := s.conn()
 	if err := db.Order("id desc").Find(&people).Error; err != nil {
 		return nil, err
 	}
@@ -420,26 +419,45 @@ func (s *PersonService) Save(in PersonInput) (needRestart bool, ids []int, err e
 
 func (s *PersonService) nameTaken(name string, except int) bool {
 	var n int64
-	database.GetDB().Model(&model.Person{}).Where("lower(name) = ? AND id <> ?", strings.ToLower(name), except).Count(&n)
+	s.conn().Model(&model.Person{}).Where("lower(name) = ? AND id <> ?", strings.ToLower(name), except).Count(&n)
 	return n > 0
 }
 
-func (s *PersonService) save(in PersonInput) (bool, int, error) {
-	db := database.GetDB()
+// save changes everything the form says or, with an error, nothing.
+func (s *PersonService) save(in PersonInput) (restart bool, id int, err error) {
+	restart, err = s.write(func(w *PersonService) (err error) {
+		id, err = w.saveAll(in)
+		return err
+	})
+	if err != nil {
+		return false, in.Id, err
+	}
+	if in.Ads != nil {
+		_ = AdFilter.Set(id, *in.Ads)
+	}
+	if in.Adult != nil {
+		_ = AdultFilter.Set(id, *in.Adult)
+	}
+	return restart, id, nil
+}
+
+// saveAll is for inside of write.
+func (s *PersonService) saveAll(in PersonInput) (int, error) {
+	db := s.conn()
 	if err := s.adopt(); err != nil {
-		return false, 0, err
+		return 0, err
 	}
 	var old model.Person
 	if in.Id > 0 {
 		if err := db.First(&old, in.Id).Error; err != nil {
-			return false, 0, ErrPersonUnknown
+			return 0, ErrPersonUnknown
 		}
 	}
 	if !validPersonName(in.Name) {
-		return false, 0, ErrPersonName
+		return 0, ErrPersonName
 	}
 	if s.nameTaken(in.Name, in.Id) {
-		return false, 0, ErrPersonExists
+		return 0, ErrPersonExists
 	}
 	in.SubID, in.UUID, in.Password = strings.TrimSpace(in.SubID), strings.TrimSpace(in.UUID), strings.TrimSpace(in.Password)
 	if in.SubID == "" {
@@ -452,16 +470,16 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 		in.Password = randomToken(18)
 	}
 	if in.UUID != old.UUID && !uuidPattern.MatchString(in.UUID) {
-		return false, 0, ErrPersonUUID
+		return 0, ErrPersonUUID
 	}
 	if in.Password != old.Password && (len(in.Password) < 6 || len(in.Password) > 128 || strings.ContainsAny(in.Password, " \t\r\n\"\\")) {
-		return false, 0, ErrPersonPassword
+		return 0, ErrPersonPassword
 	}
 	if in.SubID != old.SubID {
 		var n int64
 		db.Model(&model.Person{}).Where("sub_id = ? AND id <> ?", in.SubID, in.Id).Count(&n)
 		if n > 0 || !subIDPattern.MatchString(in.SubID) {
-			return false, 0, ErrPersonSub
+			return 0, ErrPersonSub
 		}
 	}
 	p := old
@@ -474,40 +492,30 @@ func (s *PersonService) save(in PersonInput) (bool, int, error) {
 	}
 	_, settings, members, err := s.load()
 	if err != nil {
-		return false, 0, err
+		return 0, err
 	}
 	if err := db.Save(&p).Error; err != nil {
-		return false, 0, err
+		return 0, err
 	}
 	var mine []member
 	if in.Id > 0 {
 		mine = members[old.SubID]
 	}
-	if in.Ads != nil {
-		_ = AdFilter.Set(p.Id, *in.Ads)
-	}
-	if in.Adult != nil {
-		_ = AdultFilter.Set(p.Id, *in.Adult)
-	}
-	restart, err := s.apply(&old, &p, mine, in.Inbounds, settings)
+	err = s.apply(&old, &p, mine, in.Inbounds, settings)
 	if err == nil {
 		err = s.adopt() // ties the new clients' traffic to the person
 	}
 	if err == nil && in.Used != nil && in.Id > 0 {
-		var r bool
-		r, err = s.setUsed(p.Id, max(*in.Used, 0))
-		restart = restart || r
+		err = s.setUsed(p.Id, max(*in.Used, 0))
 	}
-	return restart, p.Id, err
+	return p.Id, err
 }
 
 // apply makes the clients in the inbounds match the person. want nil keeps
-// the present choice of inbounds.
-func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, settings map[int]map[string]any) (bool, error) {
-	restart := false
+// the present choice of inbounds. It is for inside of write.
+func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, settings map[int]map[string]any) error {
 	var errs []error
-	note := func(r bool, err error) {
-		restart = restart || r
+	note := func(_ bool, err error) {
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -561,7 +569,7 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 		have[id] = true
 		in, err := s.inboundService.GetInbound(id)
 		if err != nil || settings[id] == nil {
-			errs = append(errs, fmt.Errorf("inbound %d cannot take clients", id))
+			errs = append(errs, fmt.Errorf("inbound %d is gone or takes no clients, nothing was changed", id))
 			continue
 		}
 		who := p
@@ -572,8 +580,7 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 			delete(taken, id)
 		}
 		if c := s.sameClient(in, settings[id], p, taken[id]); c != nil {
-			if r, err := s.inboundService.AddInboundClient(clientData(id, c)); err == nil {
-				restart = restart || r
+			if _, err := s.inboundService.AddInboundClient(clientData(id, c)); err == nil {
 				delete(taken, id)
 				continue
 			}
@@ -592,9 +599,9 @@ func (s *PersonService) apply(old, p *model.Person, mine []member, want []int, s
 		text = string(b)
 	}
 	if text != old.Taken {
-		note(false, database.GetDB().Model(&model.Person{}).Where("id = ?", p.Id).Update("taken", text).Error)
+		note(false, s.conn().Model(&model.Person{}).Where("id = ?", p.Id).Update("taken", text).Error)
 	}
-	return restart, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 func clientData(inbound int, c map[string]any) *model.Inbound {
@@ -755,7 +762,7 @@ func (s *PersonService) find(id int) (*model.Person, []member, map[int]map[strin
 		return nil, nil, nil, err
 	}
 	p := &model.Person{}
-	if err := database.GetDB().First(p, id).Error; err != nil {
+	if err := s.conn().First(p, id).Error; err != nil {
 		return nil, nil, nil, ErrPersonUnknown
 	}
 	_, settings, members, err := s.load()
@@ -770,21 +777,20 @@ func (s *PersonService) Delete(id int) (bool, error) {
 }
 
 func (s *PersonService) delete(id int) (bool, error) {
-	p, mine, settings, err := s.find(id)
-	if err != nil {
-		return false, err
-	}
-	restart, err := s.apply(p, p, mine, []int{}, settings)
-	if err != nil {
-		return restart, err
-	}
-	return restart, database.GetDB().Transaction(func(tx *gorm.DB) error {
+	return s.write(func(w *PersonService) error {
+		p, mine, settings, err := w.find(id)
+		if err != nil {
+			return err
+		}
+		if err := w.apply(p, p, mine, []int{}, settings); err != nil {
+			return err
+		}
 		for _, m := range []any{&model.PersonDevice{}, &model.PersonIP{}, &model.PersonDay{}} {
-			if err := tx.Where("person_id = ?", id).Delete(m).Error; err != nil {
+			if err := w.conn().Where("person_id = ?", id).Delete(m).Error; err != nil {
 				return err
 			}
 		}
-		return tx.Delete(&model.Person{}, id).Error
+		return w.conn().Delete(&model.Person{}, id).Error
 	})
 }
 
@@ -792,71 +798,81 @@ func (s *PersonService) delete(id int) (bool, error) {
 func (s *PersonService) SetEnable(id int, on bool) (bool, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
-	old, mine, _, err := s.find(id)
-	if err != nil {
-		return false, err
-	}
-	if err := database.GetDB().Model(old).Update("enable", on).Error; err != nil {
-		return false, err
-	}
-	restart := false
-	for _, m := range mine {
-		if was, ok := m.raw["enable"].(bool); ok && was == on {
-			continue
+	return s.write(func(w *PersonService) error {
+		old, mine, _, err := w.find(id)
+		if err != nil {
+			return err
 		}
-		key := clientKey(m.in.Protocol, m.raw)
-		m.raw["enable"] = on
-		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, m.raw), key)
-		restart, err = restart || r, errors.Join(err, e)
+		if err := w.conn().Model(old).Update("enable", on).Error; err != nil {
+			return err
+		}
+		for _, m := range mine {
+			if was, ok := m.raw["enable"].(bool); ok && was == on {
+				continue
+			}
+			key := clientKey(m.in.Protocol, m.raw)
+			m.raw["enable"] = on
+			if _, err := w.inboundService.UpdateInboundClient(clientData(m.in.Id, m.raw), key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// setUsed corrects how much a person has used, for instance after the panel
+// was restored from an older copy. The configs keep their own numbers unless
+// the new one is lower. It is for inside of write.
+func (s *PersonService) setUsed(id int, used int64) error {
+	db := s.conn()
+	var have int64
+	if err := db.Raw(`SELECT kept_up + kept_down + COALESCE((SELECT SUM(up + down) FROM client_traffics WHERE person_id = people.id), 0) FROM people WHERE id = ?`, id).Scan(&have).Error; err != nil {
+		return err
 	}
-	return restart, err
+	if used < have {
+		var p model.Person
+		if err := db.First(&p, id).Error; err != nil {
+			return err
+		}
+		if err := s.resetTraffic(id); err != nil {
+			return err
+		}
+		// a wrong number is no past
+		if err := db.Model(&p).Updates(map[string]any{"past_up": p.PastUp, "past_down": p.PastDown}).Error; err != nil {
+			return err
+		}
+		have = 0
+	}
+	if used <= have {
+		return nil
+	}
+	return db.Model(&model.Person{}).Where("id = ?", id).Update("kept_down", gorm.Expr("kept_down + ?", used-have)).Error
 }
 
 // ResetTraffic starts a person's quota again.
-// setUsed corrects how much a person has used, for instance after the panel
-// was restored from an older copy. The configs keep their own numbers unless
-// the new one is lower.
-func (s *PersonService) setUsed(id int, used int64) (restart bool, err error) {
-	db := database.GetDB()
-	now := func() (n int64, err error) {
-		err = db.Raw(`SELECT kept_up + kept_down + COALESCE((SELECT SUM(up + down) FROM client_traffics WHERE person_id = people.id), 0) FROM people WHERE id = ?`, id).Scan(&n).Error
-		return n, err
-	}
-	have, err := now()
-	if err == nil && used < have {
-		var p model.Person
-		if err = db.First(&p, id).Error; err != nil {
-			return false, err
-		}
-		if restart, err = s.resetTraffic(id); err == nil {
-			// a wrong number is no past
-			err = db.Model(&p).Updates(map[string]any{"past_up": p.PastUp, "past_down": p.PastDown}).Error
-			have = 0
-		}
-	}
-	if err != nil || used <= have {
-		return restart, err
-	}
-	return restart, db.Model(&model.Person{}).Where("id = ?", id).Update("kept_down", gorm.Expr("kept_down + ?", used-have)).Error
-}
-
 func (s *PersonService) ResetTraffic(id int) (bool, error) {
 	personMu.Lock()
 	defer personMu.Unlock()
-	return s.resetTraffic(id)
+	return s.write(func(w *PersonService) error { return w.resetTraffic(id) })
 }
 
-func (s *PersonService) resetTraffic(id int) (bool, error) {
+func (s *PersonService) resetTraffic(id int) error {
 	_, mine, _, err := s.find(id)
 	if err != nil {
-		return false, err
+		return err
 	}
-	restart, err := false, forgetKept(database.GetDB(), "id = ?", id)
+	if err := forgetKept(s.conn(), "id = ?", id); err != nil {
+		return err
+	}
 	for _, m := range mine {
-		r, e := s.inboundService.ResetClientTraffic(m.in.Id, str(m.raw, "email"))
-		restart, err = restart || r, errors.Join(err, e)
+		if m.stat == nil {
+			continue // nothing counted, nothing to reset
+		}
+		if _, err := s.inboundService.ResetClientTraffic(m.in.Id, str(m.raw, "email")); err != nil {
+			return err
+		}
 	}
-	return restart, err
+	return nil
 }
 
 // NewKeys gives a person new credentials. Every device keeps working after its
@@ -879,10 +895,21 @@ type replacedKeys struct {
 
 // newKeys changes all configs of a person or none: with only some of them
 // changed, a blocked device would still get in through the others.
-func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
+func (s *PersonService) newKeys(id int) (restart bool, was *replacedKeys, err error) {
+	restart, err = s.write(func(w *PersonService) (err error) {
+		was, err = w.changeKeys(id)
+		return err
+	})
+	if err != nil {
+		return false, nil, fmt.Errorf("the keys stay as they were: %w", err)
+	}
+	return restart, was, nil
+}
+
+func (s *PersonService) changeKeys(id int) (*replacedKeys, error) {
 	old, mine, settings, err := s.find(id)
 	if err != nil {
-		return false, nil, err
+		return nil, err
 	}
 	p := *old
 	p.UUID, p.Password = randomUUID(), randomToken(18)
@@ -896,7 +923,7 @@ func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 		case model.Wireguard:
 			fresh, err := s.newClient(m.in, settings[m.in.Id], &p)
 			if err != nil {
-				return false, nil, fmt.Errorf("the keys stay as they were: %w", err)
+				return nil, err
 			}
 			next[i]["privateKey"], next[i]["publicKey"] = fresh["privateKey"], fresh["publicKey"]
 		default:
@@ -910,49 +937,40 @@ func (s *PersonService) newKeys(id int) (bool, *replacedKeys, error) {
 		}
 		was.Configs[m.in.Id] = changed
 	}
-	restart, done := false, 0
 	for i, m := range mine {
-		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next[i]), clientKey(m.in.Protocol, m.raw))
-		if restart = restart || r; e != nil {
-			err = e
-			break
-		}
-		done++
-	}
-	if err == nil {
-		err = database.GetDB().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password, "taken": ""}).Error
-	}
-	if err == nil {
-		return restart, was, nil
-	}
-	err = fmt.Errorf("the keys stay as they were: %w", err)
-	for i, m := range mine[:done] {
-		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, m.raw), clientKey(m.in.Protocol, next[i]))
-		if restart = restart || r; e != nil {
-			err = errors.Join(err, fmt.Errorf("%s has a new key already: %w", m.in.Remark, e))
+		if _, err := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next[i]), clientKey(m.in.Protocol, m.raw)); err != nil {
+			return nil, err
 		}
 	}
-	return restart, nil, err
+	return was, s.conn().Model(old).Updates(map[string]any{"uuid": p.UUID, "password": p.Password, "taken": ""}).Error
 }
 
 // oldKeys takes back what newKeys did, when the keys are still those.
 func (s *PersonService) oldKeys(id int, was *replacedKeys) (restart, done bool, err error) {
+	restart, err = s.write(func(w *PersonService) (err error) {
+		done, err = w.bringBackKeys(id, was)
+		return err
+	})
+	return restart, done && err == nil, err
+}
+
+func (s *PersonService) bringBackKeys(id int, was *replacedKeys) (done bool, err error) {
 	p, mine, _, err := s.find(id)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	if p.UUID != was.NewUUID {
-		return false, false, nil
+		return false, nil
 	}
 	for _, m := range mine {
 		for k, v := range was.Configs[m.in.Id] {
 			if str(m.raw, k) != v[1] {
-				return false, false, nil // changed by hand since
+				return false, nil // changed by hand since
 			}
 		}
 	}
-	if err := database.GetDB().Model(p).Updates(map[string]any{"uuid": was.UUID, "password": was.Password}).Error; err != nil {
-		return false, false, err
+	if err := s.conn().Model(p).Updates(map[string]any{"uuid": was.UUID, "password": was.Password}).Error; err != nil {
+		return false, err
 	}
 	for _, m := range mine {
 		next := maps.Clone(m.raw)
@@ -968,10 +986,11 @@ func (s *PersonService) oldKeys(id int, was *replacedKeys) (restart, done bool, 
 				continue
 			}
 		}
-		r, e := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next), clientKey(m.in.Protocol, m.raw))
-		restart, err = restart || r, errors.Join(err, e)
+		if _, err := s.inboundService.UpdateInboundClient(clientData(m.in.Id, next), clientKey(m.in.Protocol, m.raw)); err != nil {
+			return false, err
+		}
 	}
-	return restart, true, err
+	return true, nil
 }
 
 // DeleteDepleted removes everyone whose quota or time has run out for good.

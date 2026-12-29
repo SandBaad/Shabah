@@ -293,22 +293,27 @@ func (s *OutboundService) AddTraffic(traffics []*xray.Traffic) error {
 	}
 
 	var onlineOutbounds []string
-	db := database.GetDB()
-	for _, traffic := range traffics {
-		if traffic.IsInbound {
-			continue
+	err := writeTx(func(tx *gorm.DB) error {
+		for _, traffic := range traffics {
+			if traffic.IsInbound {
+				continue
+			}
+			err := tx.Model(&model.Outbound{}).Where("tag = ?", traffic.Tag).
+				Updates(map[string]interface{}{
+					"up":   gorm.Expr("up + ?", traffic.Up),
+					"down": gorm.Expr("down + ?", traffic.Down),
+				}).Error
+			if err != nil {
+				return err
+			}
+			if traffic.Up+traffic.Down > 0 {
+				onlineOutbounds = append(onlineOutbounds, traffic.Tag)
+			}
 		}
-		err := db.Model(&model.Outbound{}).Where("tag = ?", traffic.Tag).
-			Updates(map[string]interface{}{
-				"up":   gorm.Expr("up + ?", traffic.Up),
-				"down": gorm.Expr("down + ?", traffic.Down),
-			}).Error
-		if err != nil {
-			return err
-		}
-		if traffic.Up+traffic.Down > 0 {
-			onlineOutbounds = append(onlineOutbounds, traffic.Tag)
-		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if p != nil {
 		p.SetOnlineOutbounds(onlineOutbounds)

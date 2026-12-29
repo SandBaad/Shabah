@@ -18,6 +18,8 @@ import (
 	"github.com/alireza0/x-ui/util/random"
 	"github.com/alireza0/x-ui/util/reflect_util"
 	"github.com/alireza0/x-ui/web/entity"
+
+	"gorm.io/gorm"
 )
 
 var defaultValueMap = map[string]string{
@@ -74,6 +76,7 @@ var defaultValueMap = map[string]string{
 	"nodeMirror":            "",
 	"mirrorHash":            "",
 	"mirrorSent":            "",
+	"mirrorSeq":             "0",
 	"mirrorHosts":           "",
 	"smtpEnable":            "false",
 	"smtpHost":              "",
@@ -569,29 +572,23 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting) error {
 		return err
 	}
 
-	// The reset job waits for the boundary it recorded last time. Switching to a
-	// different schedule must not be held up by the old schedule's boundary, so
-	// forget it and let the new schedule pick the next one.
-	if previous, err := s.GetGlobalReset(); err == nil && previous != allSetting.GlobalReset {
-		if err := s.SetGlobalResetLast(0); err != nil {
-			return err
+	return writeTx(func(tx *gorm.DB) error {
+		// The reset job waits for the boundary it recorded last time. Switching to a
+		// different schedule must not be held up by the old schedule's boundary, so
+		// forget it and let the new schedule pick the next one.
+		if previous, err := s.GetGlobalReset(); err == nil && previous != allSetting.GlobalReset {
+			if err := saveSettingTx(tx, "globalResetLast", "0"); err != nil {
+				return err
+			}
 		}
-	}
-
-	v := reflect.ValueOf(allSetting).Elem()
-	t := reflect.TypeOf(allSetting).Elem()
-	fields := reflect_util.GetFields(t)
-	errs := make([]error, 0)
-	for _, field := range fields {
-		key := field.Tag.Get("json")
-		fieldV := v.FieldByName(field.Name)
-		value := fmt.Sprint(fieldV.Interface())
-		err := s.saveSetting(key, value)
-		if err != nil {
-			errs = append(errs, err)
+		v := reflect.ValueOf(allSetting).Elem()
+		for _, field := range reflect_util.GetFields(v.Type()) {
+			if err := saveSettingTx(tx, field.Tag.Get("json"), fmt.Sprint(v.FieldByName(field.Name).Interface())); err != nil {
+				return err
+			}
 		}
-	}
-	return common.Combine(errs...)
+		return nil
+	})
 }
 
 func (s *SettingService) GetDefaultXrayConfig() (interface{}, error) {

@@ -137,6 +137,8 @@ func (s *SubJsonService) GetJson(subId string, host string) (string, string, err
 func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, host string) []json_util.RawMessage {
 	var newJsonArray []json_util.RawMessage
 	stream := s.streamData(inbound.StreamSettings)
+	own := *inbound // address and port below are those of one destination
+	inbound = &own
 
 	externalProxies, ok := stream["externalProxy"].([]interface{})
 	if !ok || len(externalProxies) == 0 {
@@ -156,7 +158,7 @@ func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, 
 		extPrxy := asMap(ep)
 		inbound.Listen = stringAt(extPrxy, "dest")
 		inbound.Port = int(floatAt(extPrxy, "port"))
-		newStream := stream
+		newStream := cloneMap(stream) // what one destination changes is not for the next
 		var newOutbounds []json_util.RawMessage
 		switch stringAt(extPrxy, "forceTls") {
 		case "tls":
@@ -185,18 +187,18 @@ func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, 
 		}
 
 		if fragmentValue, ok := extPrxy["fragment"].(map[string]any); ok {
-			newStream["finalmask"] = map[string]any{
-				"tcp": []map[string]any{
-					{
-						"settings": map[string]any{
-							"delay":   fragmentValue["delay"],
-							"length":  fragmentValue["length"],
-							"packets": fragmentValue["packets"],
-						},
-						"type": "fragment",
+			mask := mapAt(newStream, "finalmask") // one for UDP stays
+			mask["tcp"] = []map[string]any{
+				{
+					"settings": map[string]any{
+						"delay":   fragmentValue["delay"],
+						"length":  fragmentValue["length"],
+						"packets": fragmentValue["packets"],
 					},
+					"type": "fragment",
 				},
 			}
+			newStream["finalmask"] = mask
 		}
 
 		newOutbounds = append(newOutbounds, s.genOutbound(inbound, newStream, client))
@@ -214,6 +216,31 @@ func (s *SubJsonService) getConfig(inbound *model.Inbound, client model.Client, 
 	}
 
 	return newJsonArray
+}
+
+func cloneMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneValue(v)
+	}
+	return out
+}
+
+func cloneValue(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		if t == nil {
+			return t
+		}
+		return cloneMap(t)
+	case []any:
+		out := make([]any, len(t))
+		for i := range t {
+			out[i] = cloneValue(t[i])
+		}
+		return out
+	}
+	return v // the other kinds of lists in here are never written to
 }
 
 func (s *SubJsonService) streamData(stream string) map[string]any {

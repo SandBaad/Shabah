@@ -42,3 +42,21 @@ func TestDomainValidator(t *testing.T) {
 		})
 	}
 }
+
+// While the certificate cannot be used, the panel is reached by the name of the
+// machine as well, and by no other.
+func TestDomainValidatorOtherNames(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(DomainValidatorMiddleware("panel.test", "localhost", "127.0.0.1"))
+	r.GET("/", func(c *gin.Context) { c.Status(http.StatusOK) })
+	for host, want := range map[string]int{"panel.test": 200, "localhost:2053": 200, "127.0.0.1:2053": 200, "else.test": 403, "": 403} {
+		q := httptest.NewRequest(http.MethodGet, "/", nil)
+		q.Host = host
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, q)
+		if w.Code != want {
+			t.Errorf("%q: %d", host, w.Code)
+		}
+	}
+}

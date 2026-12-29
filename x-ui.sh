@@ -495,18 +495,6 @@ show_log() {
     esac
 }
 
-update_shell() {
-    wget -O /usr/bin/shabah -N --no-check-certificate https://github.com/SandBaad/Shabah/raw/main/x-ui.sh
-    if [[ $? != 0 ]]; then
-        echo ""
-        LOGE "Failed to download script, Please check whether the machine can connect Github"
-        before_show_menu
-    else
-        chmod +x /usr/bin/shabah
-        LOGI "Upgrade script succeeded, Please rerun the script" && exit 0
-    fi
-}
-
 panel_version() { timeout 5 /usr/local/shabah/shabah -v 2>/dev/null | tail -1 | tr -d '[:space:]'; }
 
 # until the panel is in the state that was asked for (0 running, 1 stopped)
@@ -1555,6 +1543,7 @@ status|is it running
 log|what it wrote lately
 enable|start with the server
 disable|do not start with the server
+cert-off|open the panel without its certificate
 #Server network
 node join|join a main panel
 node status|the state of this server in its network
@@ -1732,6 +1721,12 @@ if [[ $# -gt 0 ]]; then
         ;;
     "uninstall")
         check_install 0 && uninstall 0
+        ;;
+    "setting") # for what has no entry in the menu; see README
+        check_install 0 && /usr/local/shabah/shabah setting "${@:2}"
+        ;;
+    "cert-off")
+        check_install 0 && confirm "Open the panel without HTTPS? Its password then travels unprotected unless you use SSH or a proxy." "n" && /usr/local/shabah/shabah cert -reset >/dev/null && restart 0
         ;;
     "firewall")
         check_install 0 && smart_firewall

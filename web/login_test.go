@@ -70,7 +70,7 @@ func newPanel(t *testing.T) *panel {
 func (p *panel) start() {
 	s := &Server{ipLimitFw: iplimit.NewFirewall(), cron: cron.New(cron.WithSeconds())}
 	global.SetWebServer(s)
-	e, err := s.initRouter()
+	e, err := s.initRouter(false)
 	ok(p.t, err)
 	p.e = e
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/alireza0/x-ui/util/sys"
 	"github.com/alireza0/x-ui/web"
 	"github.com/alireza0/x-ui/web/global"
+	"github.com/alireza0/x-ui/web/network"
 	"github.com/alireza0/x-ui/web/service"
 
 	"github.com/op/go-logging"
@@ -488,6 +489,15 @@ func getPanelURI() {
 	Domain, _ := settingService.GetWebDomain()
 	KeyFile, _ := settingService.GetKeyFile()
 	CertFile, _ := settingService.GetCertFile()
+
+	if _, err := network.ChosenTLS(CertFile, KeyFile, Domain); err != nil {
+		fmt.Println("The certificate of the panel cannot be used:", err)
+		fmt.Println("Until it is repaired, the panel answers inside this server only.")
+		fmt.Printf("1. On your computer: ssh -N -L %d:127.0.0.1:%d root@THIS-SERVER\n", Port, Port)
+		fmt.Printf("2. In its browser: http://localhost:%d%s\n", Port, BasePath)
+		fmt.Println("Or go on without a certificate: shabah cert-off")
+		return
+	}
 
 	TLS := false
 	if KeyFile != "" && CertFile != "" {

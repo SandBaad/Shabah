@@ -314,7 +314,7 @@ show_card() {
     [[ -n "$CARD_PORT" ]] && ui_fact "Port" "$CARD_PORT"
     [[ -n "$CARD_PATH" ]] && ui_fact "Path" "/$CARD_PATH/"
     echo
-    printf '  %sForgotten? shabah settings shows it, menu entry 5 makes a new one.%s\n' "$dim" "$plain"
+    printf '  %sKeep it: it is not shown again. Forgotten? Menu entry 5 makes a new one.%s\n' "$dim" "$plain"
 }
 
 # Fresh installs choose how the panel is reached before it starts for the first time,
@@ -342,16 +342,19 @@ choose_access() {
     fi
 }
 
-# is_whole FILE URL: the file has the checksum that was published beside it
+# is_whole FILE URL [VERSION]: the file has the checksum that was published beside
+# it. Only versions before 1.8.0 have none; for all others a missing one is a
+# reason to stop, like any other answer but the checksum.
 is_whole() {
-    local want code
-    want=$(curl -fsSL --retry 3 "$2" 2>/dev/null); code=$?
-    if [[ $code == 22 ]]; then
-        ui_note "This version was published without a checksum"
+    local want code v="${3#v}"
+    want=$(curl -sSL --retry 3 -w '\n%{http_code}' "$2" 2>/dev/null) || want=$'\n000'
+    code=${want##*$'\n'}
+    if [[ $code == 404 && -n "$v" && "$v" != 1.8.0 && "$(printf '%s\n' "$v" 1.8.0 | sort -V | head -1)" == "$v" ]]; then
+        ui_note "This version is from before checksums were published"
         return 0
     fi
-    want=$(grep -oiE '[0-9a-f]{64}' <<<"$want" | head -1 | tr 'A-F' 'a-f')
-    [[ $code == 0 && -n "$want" ]] || { ui_bad "The checksum of the download could not be fetched"; return 1; }
+    want=$(grep -oiE '[0-9a-f]{64}' <<<"${want%$'\n'*}" | head -1 | tr 'A-F' 'a-f')
+    [[ $code == 200 && -n "$want" ]] || { ui_bad "The checksum of the download could not be fetched"; return 1; }
     [[ "$(sha256sum "$1" | cut -d' ' -f1)" == "$want" ]] || { ui_bad "The download is damaged: its checksum is another one"; return 1; }
 }
 
@@ -426,7 +429,7 @@ install_shabah() {
     local before=''
     [[ -x ${BIN} ]] && before=$(timeout 5 ${BIN} -v 2>/dev/null | tail -1 | tr -d '[:space:]')
     ui_fetch "Downloading Shabah ${last_version}" "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz" ${tmp}/shabah.tar.gz
-    if [[ $? -ne 0 ]] || ! is_whole ${tmp}/shabah.tar.gz "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz.sha256" || ! ui_run "Unpacking" tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
+    if [[ $? -ne 0 ]] || ! is_whole ${tmp}/shabah.tar.gz "https://github.com/SandBaad/Shabah/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz.sha256" "${last_version}" || ! ui_run "Unpacking" tar -xzf ${tmp}/shabah.tar.gz -C ${tmp}; then
         ui_note "This server must be able to reach github.com"
         rm -rf ${tmp}; exit 1
     fi

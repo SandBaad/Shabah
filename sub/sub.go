@@ -2,11 +2,9 @@ package sub
 
 import (
 	"context"
-	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -151,25 +149,16 @@ func (s *Server) Start() (err error) {
 	if err != nil {
 		return err
 	}
-	var tlsConfig *tls.Config
-	if certFile != "" || keyFile != "" {
-		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err == nil {
-			tlsConfig = network.NewTLSConfig(cert, subDomain)
-		} else {
-			// HTTPS was asked for, so nothing goes out without it. A proxy on this
-			// server, which has a certificate of its own, still gets its answers.
-			logger.Error("the certificate of the subscriptions cannot be used, so they are served inside this server only: ", err)
-			listen = "127.0.0.1"
-		}
+	tlsConfig, certErr := network.ChosenTLS(certFile, keyFile, subDomain)
+	if certErr != nil {
+		logger.Error("the certificate of the subscriptions cannot be used, so they are served inside this server only: ", certErr)
+		listen = network.Inside
 	}
-
-	listener, err := net.Listen("tcp", net.JoinHostPort(listen, strconv.Itoa(port)))
+	listener, err := network.Listen(listen, port, tlsConfig)
 	if err != nil {
 		return err
 	}
 	if tlsConfig != nil {
-		listener = tls.NewListener(network.NewAutoHttpsListener(listener), tlsConfig)
 		logger.Info("sub server run https on", listener.Addr())
 	} else {
 		logger.Info("sub server run http on", listener.Addr())

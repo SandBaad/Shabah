@@ -151,7 +151,9 @@ func assetVersion(secret []byte, version string) string {
 	return hex.EncodeToString(mac.Sum(nil)[:6])
 }
 
-func (s *Server) initRouter() (*gin.Engine, error) {
+// initRouter: inside means that the panel is reached through SSH for now, by
+// the name of this machine instead of its domain.
+func (s *Server) initRouter(inside bool) (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
 	} else {
@@ -169,7 +171,11 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	}
 
 	if webDomain != "" {
-		engine.Use(middleware.DomainValidatorMiddleware(webDomain))
+		also := []string{}
+		if inside {
+			also = append(also, "localhost", network.Inside)
+		}
+		engine.Use(middleware.DomainValidatorMiddleware(webDomain, also...))
 	}
 
 	secret, err := s.settingService.GetSecret()
@@ -389,11 +395,6 @@ func (s *Server) Start() (err error) {
 	s.cron = cron.New(cron.WithLocation(loc), cron.WithSeconds())
 	s.cron.Start()
 
-	engine, err := s.initRouter()
-	if err != nil {
-		return err
-	}
-
 	certFile, err := s.settingService.GetCertFile()
 	if err != nil {
 		return err
@@ -410,26 +411,27 @@ func (s *Server) Start() (err error) {
 	if err != nil {
 		return err
 	}
-	listenAddr := net.JoinHostPort(listen, strconv.Itoa(port))
-	listener, err := net.Listen("tcp", listenAddr)
+	webDomain, err := s.settingService.GetWebDomain()
 	if err != nil {
 		return err
 	}
-	if certFile != "" || keyFile != "" {
-		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err == nil {
-			webDomain, err := s.settingService.GetWebDomain()
-			if err != nil {
-				return err
-			}
-			c := network.NewTLSConfig(cert, webDomain)
-			listener = network.NewAutoHttpsListener(listener)
-			listener = tls.NewListener(listener, c)
-			logger.Info("Web server running HTTPS on", listener.Addr())
-		} else {
-			logger.Error("Error loading certificates:", err)
-			logger.Info("Web server running HTTP on", listener.Addr())
-		}
+	tlsConfig, certErr := network.ChosenTLS(certFile, keyFile, webDomain)
+	if certErr != nil {
+		// not a reason to stop: Xray, and with it everybody, runs under this panel
+		logger.Error("the certificate of the panel cannot be used, so it answers inside this server only (shabah settings says how to repair it): ", certErr)
+		listen = network.Inside
+	}
+
+	engine, err := s.initRouter(certErr != nil)
+	if err != nil {
+		return err
+	}
+	listener, err := network.Listen(listen, port, tlsConfig)
+	if err != nil {
+		return err
+	}
+	if tlsConfig != nil {
+		logger.Info("Web server running HTTPS on", listener.Addr())
 	} else {
 		logger.Info("Web server running HTTP on", listener.Addr())
 	}

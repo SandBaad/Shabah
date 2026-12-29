@@ -13,10 +13,13 @@ After this update everybody has to log in to the panel once, with the same usern
 - Restoring a backup: it counts only when Xray runs with it. Otherwise the panel says why, and everything is as it was; it can be restored anyway, to repair it there. A power cut in the middle brings the database from before back, a wrong file no longer cuts anybody off, and a server you have removed stays removed.
 - Backups are complete also while somebody is using the panel, and hold nobody's login. If a backup for Telegram cannot be made, the bot says so and does not send half of it.
 - When the panel restarts, it first finishes what is being saved and the subscriptions being sent.
-- Subscriptions: if the certificate you chose cannot be read, they are no longer sent without encryption. A proxy on the same server still gets them. Connections that do nothing are closed.
+- If the certificate you chose for the panel or the subscriptions cannot be read, they are no longer served to the outside without encryption. Until it is repaired they answer inside the server only, so a proxy there and an SSH tunnel still work. `shabah settings` says how to get in, and `shabah cert-off` goes on without a certificate. Clients stay connected. If you chose no certificate, nothing changes.
+- A request over HTTP to a port with HTTPS is sent on in a way every app understands.
+- Connections to the subscription server that do nothing are closed.
 - Restarting Xray says so when Xray does not come up.
 - The log shows as many lines as asked for. Blocked devices stay blocked, but their last address is forgotten after 90 days like all others.
-- Installer: checks the download against its published checksum.
+- Installer: checks the download against its published checksum, and stops when the checksum cannot be fetched.
+- `shabah setting -resetTwoFactor`, the way back in without your phone, works as the README says.
 - Twelve libraries are up to date.
 - Stopping or restarting Xray asks first, because it cuts everybody off. So does the menu in the terminal; commands like `shabah restart` do not.
 - Changes to clients, inbounds and settings are saved completely or not at all, and Xray hears of them only afterwards. An edit that failed halfway, for instance because an inbound had been deleted while the form was open, could leave a client without configs.

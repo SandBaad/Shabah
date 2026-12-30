@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -376,6 +377,11 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	}
 
 	tag := oldInbound.Tag
+	before := *oldInbound
+	if err := s.conn().Where("inbound_id = ?", before.Id).Find(&before.ClientStats).Error; err != nil {
+		return inbound, false, err
+	}
+	was, wasIn := liveInbound(&before)
 
 	updated := *oldInbound
 	needRestart, err := s.write(func(w *InboundService) error {
@@ -412,11 +418,17 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			return err
 		}
 		w.later(func() (needRestart bool) {
+			now, in := liveInbound(&live)
+			if now != nil && in == wasIn && live.Enable == before.Enable && bytes.Equal(was, now) {
+				// its name, or an address that is only for links: nothing for the core
+				s.syncIpLimitStore(ipLimitUpdatesFromClients(&live, newClients), ipLimitRemovedEmails(oldClients, newClients))
+				return false
+			}
 			s.xrayApi.Init(p.GetAPIAddr())
 			if s.xrayApi.DelInbound(tag) == nil {
 				logger.Debug("Old inbound deleted by api:", tag)
 			}
-			if inboundJson, include := liveInbound(&live); live.Enable && include {
+			if inboundJson, include := now, in; live.Enable && include {
 				if err2 := s.xrayApi.AddInbound(inboundJson); err2 == nil {
 					logger.Debug("Updated inbound added by api:", live.Tag)
 				} else {
@@ -1004,10 +1016,32 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 		return nil
 	}
 
+	since := map[string]int64{}
+	for _, t := range traffics {
+		since[t.Email] = t.Since
+	}
+	now := time.Now().UnixMilli()
 	inboundExpiryTimeMap := make(map[int][]newExpiryTime, 0)
 	for index, t := range dbClientTraffics {
+		at := now
+		if v := since[t.Email]; v > 0 && v < now {
+			at = v // a backup tells of it later
+		}
+		if t.ExpiryTime > 0 && t.Started > at {
+			end := t.ExpiryTime - (t.Started - at)
+			ids, err := s.startedEarlier(tx, t, at, end)
+			if err != nil {
+				return err
+			}
+			for _, o := range dbClientTraffics { // these are saved below
+				if slices.Contains(ids, o.Id) {
+					o.ExpiryTime, o.Started = end, at
+				}
+			}
+		}
 		if t.ExpiryTime < 0 {
-			newClientExpiryTime := (time.Now().Unix() * 1000) - int64(t.ExpiryTime)
+			newClientExpiryTime := at - t.ExpiryTime
+			t.Started = at
 			newExpiryTime := newExpiryTime{
 				Email:         t.Email,
 				NewExpiryTime: newClientExpiryTime,
@@ -1078,6 +1112,9 @@ func currentNames(tx *gorm.DB, cl []*xray.ClientTraffic) ([]*xray.ClientTraffic,
 		}
 		sum[email].Up += t.Up
 		sum[email].Down += t.Down
+		if t.Since > 0 && (sum[email].Since == 0 || t.Since < sum[email].Since) {
+			sum[email].Since = t.Since
+		}
 	}
 	for _, t := range cl {
 		if is[t.Email] {
@@ -1101,16 +1138,7 @@ func currentNames(tx *gorm.DB, cl []*xray.ClientTraffic) ([]*xray.ClientTraffic,
 		case row.Id > 0:
 			add(row.Email, t)
 		case was.PersonId > 0:
-			res := tx.Model(&model.Person{}).Where("id = ?", was.PersonId).Updates(map[string]any{
-				"kept_up": gorm.Expr("kept_up + ?", t.Up), "kept_down": gorm.Expr("kept_down + ?", t.Down)})
-			if res.Error != nil {
-				return nil, res.Error
-			}
-			if res.RowsAffected == 0 {
-				continue // deleted as well
-			}
-			ghost := []*xray.ClientTraffic{{Email: t.Email, PersonId: was.PersonId}}
-			if err := addPersonDays(tx, ghost, []*xray.ClientTraffic{t}); err != nil {
+			if err := keepForPerson(tx, was.PersonId, t); err != nil {
 				return nil, err
 			}
 		default:
@@ -1118,6 +1146,45 @@ func currentNames(tx *gorm.DB, cl []*xray.ClientTraffic) ([]*xray.ClientTraffic,
 		}
 	}
 	return out, nil
+}
+
+// keepForPerson counts for somebody what a config of theirs used that is gone.
+func keepForPerson(tx *gorm.DB, person int, t *xray.ClientTraffic) error {
+	res := tx.Model(&model.Person{}).Where("id = ?", person).Updates(map[string]any{
+		"kept_up": gorm.Expr("kept_up + ?", t.Up), "kept_down": gorm.Expr("kept_down + ?", t.Down)})
+	if res.Error != nil || res.RowsAffected == 0 { // none: deleted as well
+		return res.Error
+	}
+	ghost := []*xray.ClientTraffic{{Email: t.Email, PersonId: person}}
+	return addPersonDays(tx, ghost, []*xray.ClientTraffic{t})
+}
+
+// startedEarlier moves a term back that began with a use the backup saw first:
+// the main server was away and counted from the first use it saw itself.
+func (s *InboundService) startedEarlier(tx *gorm.DB, t *xray.ClientTraffic, at, end int64) ([]int, error) {
+	was := t.ExpiryTime
+	rows := []xray.ClientTraffic{*t}
+	if t.PersonId > 0 {
+		res := tx.Model(&model.Person{}).Where("id = ? AND shared = ? AND expiry_time = ?", t.PersonId, true, was).Update("expiry_time", end)
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.RowsAffected > 0 {
+			rows = nil
+			if err := tx.Where("person_id = ? AND expiry_time = ?", t.PersonId, was).Find(&rows).Error; err != nil {
+				return nil, err
+			}
+		}
+	}
+	byInbound, ids := map[int][]newExpiryTime{}, []int{}
+	for _, r := range rows {
+		ids = append(ids, r.Id)
+		byInbound[r.InboundId] = append(byInbound[r.InboundId], newExpiryTime{Email: r.Email, NewExpiryTime: end})
+	}
+	if err := s.adjustTraffics(tx, byInbound); err != nil {
+		return nil, err
+	}
+	return ids, tx.Model(&xray.ClientTraffic{}).Where("id IN ?", ids).Updates(map[string]any{"expiry_time": end, "started": at}).Error
 }
 
 func (s *InboundService) adjustTraffics(tx *gorm.DB, inboundExpiryTimeMap map[int][]newExpiryTime) error {
@@ -1236,6 +1303,8 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB) (bool, int64, error) {
 					traffics[traffic_index].ExpiryTime = newExpiryTime
 					traffics[traffic_index].Down = 0
 					traffics[traffic_index].Up = 0
+					traffics[traffic_index].Term++
+					traffics[traffic_index].Started = 0
 					if !traffic.Enable {
 						traffics[traffic_index].Enable = true
 						clientsToAdd = append(clientsToAdd,
@@ -1451,6 +1520,9 @@ func (s *InboundService) UpdateClientStat(tx *gorm.DB, email string, client *mod
 			"total":       client.TotalGB,
 			"expiry_time": client.ExpiryTime,
 			"reset":       client.Reset,
+			// SQLite reads the values from before the change here
+			"term":    gorm.Expr("term + (expiry_time >= 0 AND ? < 0)", client.ExpiryTime),
+			"started": gorm.Expr("CASE WHEN expiry_time = ? THEN started ELSE 0 END", client.ExpiryTime),
 		})
 	err := result.Error
 	return err
@@ -1558,7 +1630,7 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (bool, e
 			return err
 		}
 		if err := w.tx.Model(&xray.ClientTraffic{}).Where("email = ?", clientEmail).
-			Updates(map[string]any{"up": 0, "down": 0, "enable": true}).Error; err != nil {
+			Updates(map[string]any{"up": 0, "down": 0, "enable": true, "term": gorm.Expr("term + 1")}).Error; err != nil {
 			return err
 		}
 		if back != nil {
@@ -1589,7 +1661,7 @@ func (s *InboundService) ResetAllClientTraffics(id int) error {
 			return err
 		}
 		if err := w.tx.Model(xray.ClientTraffic{}).Where(whereText, id).
-			Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0}).Error; err != nil {
+			Updates(map[string]interface{}{"enable": true, "up": 0, "down": 0, "term": gorm.Expr("term + 1")}).Error; err != nil {
 			return err
 		}
 		if id == -1 {

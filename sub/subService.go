@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,8 +23,30 @@ type SubService struct {
 	address     string
 	showInfo    bool
 	remarkModel string
+	plan        bool // links to compare, not to use: nothing in them is drawn by lot
 
 	inboundService service.InboundService
+}
+
+// oneOf draws one of the names or ids an inbound allows. A plan has all of them,
+// so that a missing one shows.
+func (s *SubService) oneOf(list []any) string {
+	if !s.plan {
+		return randomString(list)
+	}
+	all := make([]string, 0, len(list))
+	for _, v := range list {
+		all = append(all, asString(v))
+	}
+	slices.Sort(all)
+	return strings.Join(all, ",")
+}
+
+func (s *SubService) spiderX() string {
+	if s.plan {
+		return "/"
+	}
+	return "/" + random.Seq(15)
 }
 
 func NewSubService(showInfo bool, remarkModel string) *SubService {
@@ -126,23 +149,6 @@ func sharedPerson(subId string) (*model.Person, xray.ClientTraffic) {
 	db.Model(&xray.ClientTraffic{}).Select("COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").Where("person_id = ?", p.Id).Scan(&used)
 	used.Up, used.Down = used.Up+p.KeptUp, used.Down+p.KeptDown
 	return &p, used
-}
-
-func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) {
-	db := database.GetDB()
-	var inbounds []*model.Inbound
-	err := db.Model(model.Inbound{}).Preload("ClientStats").Where(`id in (
-		SELECT DISTINCT inbounds.id
-		FROM inbounds,
-			JSON_EACH(JSON_EXTRACT(inbounds.settings, '$.clients')) AS client 
-		WHERE
-			protocol in ('vmess','vless','trojan','shadowsocks','hysteria','masque')
-			AND JSON_EXTRACT(client.value, '$.subId') = ? AND enable = ?
-	)`, subId, true).Find(&inbounds).Error
-	if err != nil {
-		return nil, err
-	}
-	return inbounds, nil
 }
 
 func (s *SubService) getClientTraffics(traffics []xray.ClientTraffic, email string) xray.ClientTraffic {
@@ -343,7 +349,7 @@ func (s *SubService) genVmessLink(inbound *model.Inbound, email string) string {
 					newObj[key] = value
 				}
 			}
-			newObj["ps"] = s.genRemark(inbound, email, stringAt(ep, "remark"))
+			newObj["ps"] = s.genRemark(inbound, email, ep)
 			newObj["add"] = stringAt(ep, "dest")
 			newObj["port"] = int(floatAt(ep, "port"))
 
@@ -380,7 +386,7 @@ func (s *SubService) genVmessLink(inbound *model.Inbound, email string) string {
 		return links
 	}
 
-	obj["ps"] = s.genRemark(inbound, email, "")
+	obj["ps"] = s.genRemark(inbound, email, nil)
 
 	jsonStr, _ := json.MarshalIndent(obj, "", "  ")
 	return "vmess://" + base64.StdEncoding.EncodeToString(jsonStr)
@@ -536,14 +542,14 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 		if realitySetting != nil {
 			if sniValue, ok := searchKey(realitySetting, "serverNames"); ok {
 				sNames, _ := sniValue.([]interface{})
-				params["sni"] = randomString(sNames)
+				params["sni"] = s.oneOf(sNames)
 			}
 			if pbkValue, ok := searchKey(realitySettings, "publicKey"); ok {
 				params["pbk"], _ = pbkValue.(string)
 			}
 			if sidValue, ok := searchKey(realitySetting, "shortIds"); ok {
 				shortIds, _ := sidValue.([]interface{})
-				params["sid"] = randomString(shortIds)
+				params["sid"] = s.oneOf(shortIds)
 			}
 			if fpValue, ok := searchKey(realitySettings, "fingerprint"); ok {
 				if fp, ok := fpValue.(string); ok && len(fp) > 0 {
@@ -555,7 +561,7 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 					params["pqv"] = pqv
 				}
 			}
-			params["spx"] = "/" + random.Seq(15)
+			params["spx"] = s.spiderX()
 		}
 
 		if streamNetwork == "tcp" && len(clients[clientIndex].Flow) > 0 {
@@ -616,7 +622,7 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 			// Set the new query values on the URL
 			url.RawQuery = q.Encode()
 
-			url.Fragment = s.genRemark(inbound, email, stringAt(ep, "remark"))
+			url.Fragment = s.genRemark(inbound, email, ep)
 
 			if index > 0 {
 				links += "\n"
@@ -637,7 +643,7 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 	// Set the new query values on the URL
 	url.RawQuery = q.Encode()
 
-	url.Fragment = s.genRemark(inbound, email, "")
+	url.Fragment = s.genRemark(inbound, email, nil)
 	return url.String()
 }
 
@@ -781,14 +787,14 @@ func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string 
 		if realitySetting != nil {
 			if sniValue, ok := searchKey(realitySetting, "serverNames"); ok {
 				sNames, _ := sniValue.([]interface{})
-				params["sni"] = randomString(sNames)
+				params["sni"] = s.oneOf(sNames)
 			}
 			if pbkValue, ok := searchKey(realitySettings, "publicKey"); ok {
 				params["pbk"], _ = pbkValue.(string)
 			}
 			if sidValue, ok := searchKey(realitySetting, "shortIds"); ok {
 				shortIds, _ := sidValue.([]interface{})
-				params["sid"] = randomString(shortIds)
+				params["sid"] = s.oneOf(shortIds)
 			}
 			if fpValue, ok := searchKey(realitySettings, "fingerprint"); ok {
 				if fp, ok := fpValue.(string); ok && len(fp) > 0 {
@@ -800,7 +806,7 @@ func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string 
 					params["pqv"] = pqv
 				}
 			}
-			params["spx"] = "/" + random.Seq(15)
+			params["spx"] = s.spiderX()
 		}
 	}
 
@@ -857,7 +863,7 @@ func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string 
 			// Set the new query values on the URL
 			url.RawQuery = q.Encode()
 
-			url.Fragment = s.genRemark(inbound, email, stringAt(ep, "remark"))
+			url.Fragment = s.genRemark(inbound, email, ep)
 
 			if index > 0 {
 				links += "\n"
@@ -879,7 +885,7 @@ func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string 
 	// Set the new query values on the URL
 	url.RawQuery = q.Encode()
 
-	url.Fragment = s.genRemark(inbound, email, "")
+	url.Fragment = s.genRemark(inbound, email, nil)
 	return url.String()
 }
 
@@ -1074,7 +1080,7 @@ func (s *SubService) genShadowsocksLink(inbound *model.Inbound, email string) st
 			// Set the new query values on the URL
 			url.RawQuery = q.Encode()
 
-			url.Fragment = s.genRemark(inbound, email, stringAt(ep, "remark"))
+			url.Fragment = s.genRemark(inbound, email, ep)
 
 			if index > 0 {
 				links += "\n"
@@ -1095,7 +1101,7 @@ func (s *SubService) genShadowsocksLink(inbound *model.Inbound, email string) st
 	// Set the new query values on the URL
 	url.RawQuery = q.Encode()
 
-	url.Fragment = s.genRemark(inbound, email, "")
+	url.Fragment = s.genRemark(inbound, email, nil)
 	return url.String()
 }
 
@@ -1266,7 +1272,7 @@ func (s *SubService) genHysteriaLink(inbound *model.Inbound, email string) strin
 				q.Add(k, v)
 			}
 			url.RawQuery = q.Encode()
-			url.Fragment = s.genRemark(inbound, email, stringAt(ep, "remark"))
+			url.Fragment = s.genRemark(inbound, email, ep)
 			if index > 0 {
 				links += "\n"
 			}
@@ -1282,7 +1288,7 @@ func (s *SubService) genHysteriaLink(inbound *model.Inbound, email string) strin
 		q.Add(k, v)
 	}
 	url.RawQuery = q.Encode()
-	url.Fragment = s.genRemark(inbound, email, "")
+	url.Fragment = s.genRemark(inbound, email, nil)
 	return url.String()
 }
 
@@ -1299,7 +1305,8 @@ func (s *SubService) personOf(inbound *model.Inbound, email string) (*model.Pers
 	return nil, xray.ClientTraffic{}
 }
 
-func (s *SubService) genRemark(inbound *model.Inbound, email string, extra string) string {
+func (s *SubService) genRemark(inbound *model.Inbound, email string, ep map[string]any) string {
+	extra := stringAt(ep, "remark")
 	separationChar := string(s.remarkModel[0])
 	orderChars := s.remarkModel[1:]
 	orders := map[byte]string{
@@ -1328,6 +1335,9 @@ func (s *SubService) genRemark(inbound *model.Inbound, email string, extra strin
 		if exists && order != "" {
 			remark = append(remark, order)
 		}
+	}
+	if ep["backup"] == true && extra != "" && !strings.Contains(orderChars, "o") {
+		remark = append(remark, extra) // two configs with one name could not be told apart
 	}
 
 	if s.showInfo {

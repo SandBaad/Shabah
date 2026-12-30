@@ -1,0 +1,180 @@
+{{ define "serveModal" }}
+    <!-- serving from the backup: the way people take, drawn -->
+    <a-modal id="mv-modal" v-model="mv.open" title='{{ i18n "sb.mvT" }}' :footer="null" :class="themeSwitcher.currentTheme" width="480px">
+        <div v-if="mv.v" class="bk mv">
+            <svg class="mv-map" viewBox="0 0 390 410" role="img" :aria-label="mvHead.big">
+                <path d="M195 60V98" class="on"></path>
+                <template v-if="mvToBackup"><path d="M195 158V180H279V244" class="idle"></path><path d="M195 158V180H111V244" :class="mvLine"></path></template>
+                <template v-else><path d="M195 158V180H111V244" class="idle"></path><path d="M195 158V180H279V244" :class="mvLine"></path></template>
+                <template v-if="mv.v.entry.length"><path d="M306 35H366V340H350" class="on thin"></path><path d="M200 340H111V308" class="idle thin"></path><path d="M279 340V308" class="on thin"></path></template>
+                <g v-for="b in mvBoxes" :key="b.k"><rect :x="b.x" :y="b.y" :width="b.w" :height="b.h" rx="3" :class="b.cls"></rect>
+                    <text :x="b.x + b.w / 2" :y="b.y + (b.s ? 27 : b.h / 2 + 6)" class="t" :direction="b.ltr ? 'ltr' : null">[[ b.t ]]</text><text v-if="b.s" :x="b.x + b.w / 2" :y="b.y + 48" class="s" :class="b.sc">[[ b.s ]]</text></g>
+            </svg>
+            <div class="mv-sheet" :class="mvHead.cls">
+                <b class="mv-h" role="status">[[ mvHead.big ]]</b>
+                <p v-if="mvHead.text">[[ mvHead.text ]]</p>
+
+                <template v-if="!mv.v.step">
+                    <p v-if="mv.v.raw" class="mv-warn" role="alert">{{ i18n "sb.mvERawName" }}</p>
+                    <template v-else-if="!mv.v.named"><label class="nd-lbl" for="mv-name">{{ i18n "sb.mvName" }}</label><a-input id="mv-name" v-model.trim="mv.name" dir="ltr" placeholder="sub.example.com" autocomplete="off"></a-input><p class="mv-mute">{{ i18n "sb.mvNameS" }}</p></template>
+                </template>
+
+                <template v-if="mv.v.step === 'dns' || mv.v.step === 'back'">
+                    <div class="mv-rec"><div><span>{{ i18n "sb.mvRecName" }}</span><b dir="ltr">[[ mv.v.name ]]</b></div><div><span>{{ i18n "sb.mvRecType" }}</span><b dir="ltr">A</b></div><div><span>{{ i18n "sb.mvRecTo" }}</span><b dir="ltr" class="is-big">[[ mvTarget ]]</b><button type="button" @click="copy(mvTarget)">{{ i18n "copy" }}</button></div></div>
+                    <div class="sb-seg mv-seg" role="group"><button type="button" :class="{ 'is-on': !mv.cf }" :aria-pressed="!mv.cf" @click="mv.cf = false">{{ i18n "sb.mvHand" }}</button><button type="button" :class="{ 'is-on': mv.cf }" :aria-pressed="mv.cf" @click="mv.cf = true">{{ i18n "sb.mvCf" }}</button></div>
+                    <template v-if="mv.cf">
+                        <p>{{ i18n "sb.mvCfS" }} <a :href="mvTokenLink" target="_blank" rel="noopener noreferrer">{{ i18n "sb.mvCfLink" }}</a></p>
+                        <a-input-password v-model.trim="mv.token" dir="ltr" autocomplete="off" placeholder="API Token" aria-label="Cloudflare API Token"></a-input-password>
+                        <div v-if="mv.rec" class="mv-rec"><div><span>{{ i18n "sb.mvRecNow" }}</span><b dir="ltr">[[ mv.rec.from ]]</b></div><div><span>{{ i18n "sb.mvRecTo" }}</span><b dir="ltr">[[ mv.rec.to ]]</b></div><div><span>{{ i18n "sb.mvRecKeep" }}</span><b>[[ mv.rec.proxied ? '{{ i18n "sb.mvProxied" }}' : '{{ i18n "sb.mvPlain" }}' ]]</b></div></div>
+                        <button v-if="!mv.rec" type="button" class="sb-btn" :disabled="mv.busy || !mv.token" @click="mvDns(false)">{{ i18n "sb.mvCfLook" }}</button>
+                        <button v-else-if="mv.rec.from !== mv.rec.to" type="button" class="sb-btn is-main" :disabled="mv.busy" @click="mvDns(true)">{{ i18n "sb.mvCfDo" }}</button>
+                    </template>
+                    <p v-else class="mv-mute">{{ i18n "sb.mvHandS" }}</p>
+                </template>
+
+                <div v-if="mv.v.lines.length && mv.v.step" class="mv-rows"><div v-for="(l, i) in mv.v.lines" :key="i"><span dir="auto">[[ mvWhat(l) ]]</span><b :title="l.ok ? null : l.err" :class="l.ok ? 'is-ok-t' : l.soft ? '' : 'is-warn-t'" dir="auto">[[ l.ok ? '{{ i18n "sb.mvRight" }}' : mvWhy(l) ]]</b></div></div>
+
+                <div v-if="mv.v.step === 'on'" class="mv-nums"><div><b class="is-ok-t">[[ mv.v.people.backup ]]</b><span>{{ i18n "sb.mvOnBackup" }}</span></div><div><b>[[ mv.v.people.entry ]]</b><span>{{ i18n "sb.mvOnEntry" }}</span></div><div><b class="is-warn-t">[[ mv.v.people.unseen ]]</b><span>{{ i18n "sb.mvUnseen" }}</span></div></div>
+
+                <template v-if="mv.v.entry.length">
+                    <b class="mv-h2">{{ i18n "sb.mvTraffic" }}</b>
+                    <div v-for="e in mv.v.entry" :key="e.id" class="mv-tr">
+                        <div><b dir="auto">[[ e.name ]]</b><span>[[ mvUsed(e) ]]</span></div>
+                        <i v-if="e.limit" class="mv-bar"><i :class="{ 'is-warn': e.used >= e.limit * .8 }" :style="{ width: Math.min(100, e.used / e.limit * 100) + '%' }"></i></i>
+                        <div><span :class="{ 'is-warn-t': e.limit && e.hours >= 0 && e.hours < 48 }">[[ mvLasts(e) ]]</span><button type="button" @click="mvEdit(e)">[[ e.limit ? '{{ i18n "edit" }}' : '{{ i18n "sb.mvSetLimit" }}' ]]</button></div>
+                        <form v-if="mv.lim && mv.lim.id === e.id" class="mv-lim" @submit.prevent="mvSaveLimit">
+                            <label>{{ i18n "sb.mvLimit" }}<a-input-number v-model="mv.lim.gb" :min="0" :max="1000000"></a-input-number></label>
+                            <label>{{ i18n "sb.mvDay" }}<a-input-number v-model="mv.lim.day" :min="1" :max="31"></a-input-number></label>
+                            <label>{{ i18n "sb.mvUsedNow" }}<a-input-number v-model="mv.lim.used" :min="0" :max="1000000"></a-input-number></label>
+                            <label>{{ i18n "sb.mvCount" }}<a-select v-model="mv.lim.count"><a-select-option value="both">{{ i18n "sb.mvBoth" }}</a-select-option><a-select-option value="down">{{ i18n "sb.mvDown" }}</a-select-option><a-select-option value="up">{{ i18n "sb.mvUp" }}</a-select-option></a-select></label>
+                            <button type="submit" class="sb-btn is-main">{{ i18n "pages.settings.save" }}</button>
+                        </form>
+                    </div>
+                </template>
+
+                <template v-if="mv.ho && !mvMoving"><b class="mv-h2">[[ mvNm('{{ i18n "sb.hoAsk" }}') ]]</b><p>{{ i18n "sb.hoAskS" }}</p><p v-if="!mv.v.step" class="mv-warn">{{ i18n "sb.hoRaw" }}</p><p>{{ i18n "sb.hoLogin" }} <b dir="ltr">[[ mv.v.backup ]]</b></p><p class="mv-mute">{{ i18n "sb.hoCert" }}</p></template>
+                <p v-if="mvMoving && mv.v.hand.stuck" class="mv-warn" role="alert">[[ mvNm('{{ i18n "sb.hoStuck" }}') ]]</p>
+
+                <template v-if="mv.v.step === 'on' && mv.back"><label class="nd-lbl" for="mv-addr">{{ i18n "sb.mvNewIp" }}</label><a-input id="mv-addr" v-model.trim="mv.address" dir="ltr" :placeholder="mv.v.main" autocomplete="off"></a-input><p class="mv-mute">{{ i18n "sb.mvNewIpS" }}</p></template>
+            </div>
+            <div class="bk-foot">
+                <p v-if="mv.err" class="is-bad-t" role="alert">[[ mv.err ]]</p><p v-else>[[ mvHead.foot ]]</p>
+                <div class="sb-btns">
+                    <template v-if="mvMoving"><button v-if="mv.v.hand.stuck" type="button" class="sb-btn is-grow" :disabled="mv.busy" @click="mvPost('/xui/nodes/handover/cancel', {})">{{ i18n "sb.hoStay" }}</button><button v-else type="button" class="sb-btn is-grow" disabled><a-icon type="loading"></a-icon>{{ i18n "sb.hoRuns" }}</button></template>
+                    <template v-else-if="mv.ho"><button type="button" class="sb-btn is-grow" :disabled="mv.busy" @click="mv.ho = false">{{ i18n "cancel" }}</button><button type="button" class="sb-btn is-main is-grow" :disabled="mv.busy || mvNotReady" @click="mvPost('/xui/nodes/handover', {})">{{ i18n "sb.hoGo" }}</button></template>
+                    <template v-else-if="!mv.v.step"><button v-if="!mv.v.named && !mvNotReady" type="button" class="sb-btn is-grow" @click="mv.ho = true">{{ i18n "sb.hoBtn" }}</button><button v-if="mvNotReady && mvNode" type="button" class="sb-btn is-grow" @click="mv.open = false; bkGo(mvNode.id, mvNode.mirror)">{{ i18n "sb.suCheck" }}</button><button type="button" class="sb-btn is-main is-grow" :disabled="mv.busy || mvNotReady || mv.v.raw || !mv.v.named && !mv.name" @click="mvPost('start', { name: mv.name })">{{ i18n "sb.mvGo" }}</button></template>
+                    <template v-else-if="mv.v.step === 'on'"><button type="button" class="sb-btn is-grow" :disabled="mv.busy" @click="mvCheck">{{ i18n "sb.mvCheck" }}</button><button v-if="!mv.back" type="button" class="sb-btn is-grow" @click="mv.back = true">{{ i18n "sb.mvBack" }}</button><button v-if="!mv.back" type="button" class="sb-btn is-main is-grow" @click="mv.ho = true">{{ i18n "sb.hoBtn" }}</button><button v-else type="button" class="sb-btn is-main is-grow" :disabled="mv.busy" @click="mvPost('back', { address: mv.address })">{{ i18n "sb.mvBackGo" }}</button></template>
+                    <template v-else><button type="button" class="sb-btn" :disabled="mv.busy" @click="mv.v.step === 'dns' ? mvPost('back', {}) : mvPost('start', { name: mv.v.name })">[[ mv.v.step === 'dns' ? '{{ i18n "cancel" }}' : '{{ i18n "sb.mvGo" }}' ]]</button><button type="button" class="sb-btn is-main is-grow" :disabled="mv.busy" @click="mvCheck"><a-icon v-if="mv.busy" type="loading"></a-icon>{{ i18n "sb.mvVerify" }}</button></template>
+                </div>
+            </div>
+        </div>
+    </a-modal>
+{{ end }}
+
+{{ define "serveScript" }}
+    const MV = {
+        noBackup: "{{ i18n "sb.mvENoBackup" }}", notReady: "{{ i18n "sb.mvENotReady" }}", noName: "{{ i18n "sb.mvENoName" }}", ownName: "{{ i18n "sb.mvEOwnName" }}", rawName: "{{ i18n "sb.mvERawName" }}", badAddress: "{{ i18n "sb.mvEBadAddress" }}",
+        handOlder: "{{ i18n "sb.hoEOlder" }}", handLink: "{{ i18n "sb.hoELink" }}", handStep: "{{ i18n "sb.hoEStep" }}", handClosed: "{{ i18n "sb.hoEClosed" }}",
+        dnsToken: "{{ i18n "sb.mvEToken" }}", dnsZone: "{{ i18n "sb.mvEZone" }}", dnsRecord: "{{ i18n "sb.mvERecord" }}", dnsAlias: "{{ i18n "sb.mvEAlias" }}", dnsSix: "{{ i18n "sb.mvESix" }}", dnsChanged: "{{ i18n "sb.mvEChanged" }}", dnsDown: "{{ i18n "sb.mvEDown" }}",
+        silent: "{{ i18n "sb.mvWSilent" }}", stale: "{{ i18n "sb.mvWStale" }}", core: "{{ i18n "sb.mvWCore" }}", older: "{{ i18n "sb.mvWOlder" }}",
+        old: "{{ i18n "sb.mvLOld" }}", content: "{{ i18n "sb.mvLContent" }}", other: "{{ i18n "sb.mvLOther" }}", wait: "{{ i18n "sb.mvLWait" }}", notAsked: "{{ i18n "sb.mvLNotAsked" }}", cert: "{{ i18n "sb.mvLCert" }}", noHost: "{{ i18n "sb.mvLNoHost" }}", closed: "{{ i18n "sb.mvLClosed" }}",
+    };
+    const serveMixin = {
+        data() { return { mv: { open: false, busy: false, v: null, name: '', cf: false, token: '', rec: null, back: false, ho: false, address: '', err: '', lim: null } }; },
+        watch: { 'mv.open'(on) { if (!on) Object.assign(this.mv, { token: '', rec: null, back: false, ho: false, address: '', err: '', lim: null }); } },
+        computed: {
+            mvNode() { return this.view.nodes.find(n => n.mirror); },
+            mvMoving() { return !!(this.mv.v && this.mv.v.hand && this.mv.v.hand.step); },
+            mvToBackup() { return ['dns', 'on'].includes(this.mv.v.step); },
+            mvNotReady() { return !!this.mv.v.ready; },
+            mvTarget() { return this.mv.v.step === 'back' ? this.mv.v.main : this.mv.v.backup; },
+            mvLine() { return { dns: 'wait', back: 'wait', on: 'good' }[this.mv.v.step] || 'on'; },
+            mvTokenLink() { return 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent('[{"key":"dns","type":"edit"}]') + '&accountId=%2A&zoneId=all&name=Shabah'; },
+            mvBoxes() {
+                const v = this.mv.v, short = t => t.length > 15 ? t.slice(0, 14) + '…' : t, on = this.mvToBackup, wait = v.step === 'dns' || v.step === 'back', host = v.name || v.named;
+                const l = [{ k: 'p', x: 84, y: 10, w: 222, h: 50, t: '{{ i18n "sb.mvPeople" }}', cls: '' },
+                    { k: 'n', x: 60, y: 98, w: 270, h: 60, t: host ? (host.length > 28 ? host.slice(0, 27) + '…' : host) : '—', s: '{{ i18n "sb.mvSubLink" }}', cls: wait ? 'wait' : '', ltr: true },
+                    { k: 'm', x: 204, y: 244, w: 150, h: 64, t: '{{ i18n "sb.suMain" }}', s: v.step === 'on' ? '{{ i18n "sb.mvDecides" }}' : v.step === 'dns' ? '{{ i18n "sb.mvDecides" }}' : v.step === 'back' ? '{{ i18n "sb.mvWaitName" }}' : '{{ i18n "sb.mvServes" }}', cls: v.step === 'back' ? 'wait' : on ? '' : 'good', sc: v.step === 'back' ? 'is-warn' : on ? '' : 'is-ok' },
+                    { k: 'b', x: 36, y: 244, w: 150, h: 64, t: short(v.node || '{{ i18n "sb.mirT" }}'), s: v.step === 'on' ? '{{ i18n "sb.mvServes" }}' : v.step === 'dns' ? '{{ i18n "sb.mvWaitName" }}' : v.ready ? '{{ i18n "sb.mvNotReady" }}' : '{{ i18n "sb.mvReady" }}', cls: v.step === 'dns' ? 'wait' : v.step === 'on' ? 'good' : v.ready ? 'bad' : '', sc: v.step === 'dns' ? 'is-warn' : !v.step && v.ready ? 'is-bad' : 'is-ok', ltr: !!v.node }];
+                if (v.entry.length) l.push({ k: 'e', x: 200, y: 340, w: 150, h: 60, t: '{{ i18n "sb.mvIran" }}', s: '{{ i18n "sb.mvIranS" }}', cls: '', sc: 'is-ok' });
+                return l;
+            },
+            mvHead() {
+                const v = this.mv.v, nm = t => t.replace('{name}', '\u2068' + v.node + '\u2069');
+                if (this.mvMoving) return { cls: 'is-wait', big: nm("{{ i18n "sb.hoH" }}"), text: "{{ i18n "sb.hoHS" }}", foot: "{{ i18n "sb.hoF" }}" };
+                if (v.step === 'on') return { cls: 'is-good', big: nm("{{ i18n "sb.mvHOn" }}"), text: "{{ i18n "sb.mvHOnS" }}", foot: "{{ i18n "sb.mvFOn" }}" };
+                if (v.step === 'dns') return { cls: 'is-wait', big: nm("{{ i18n "sb.mvHDns" }}"), text: "{{ i18n "sb.mvHDnsS" }}", foot: "{{ i18n "sb.mvFDns" }}" };
+                if (v.step === 'back') return { cls: 'is-wait', big: "{{ i18n "sb.mvHBack" }}", text: '', foot: "{{ i18n "sb.mvFDns" }}" };
+                if (v.ready) return { cls: 'is-bad', big: v.ready.startsWith('noBackup') ? MV.noBackup : "{{ i18n "sb.mvHNot" }}", text: v.ready.startsWith('noBackup') ? '' : this.mvReason(v.ready), foot: "{{ i18n "sb.mvFOff" }}" };
+                return { cls: '', big: "{{ i18n "sb.mvHOff" }}", text: "{{ i18n "sb.mvHOffS" }}", foot: "{{ i18n "sb.mvFOff" }}" };
+            },
+        },
+        methods: {
+            mvReason(e) {
+                const [k, ...more] = e.split(' '), why = more.join(' ');
+                if (k === 'handOlder' || k === 'handClosed') return MV[k].replace('{name}', '\u2068' + why + '\u2069');
+                if (k !== 'notReady') return MV[k] ? MV[k] + (why ? ' ' + why : '') : e;
+                return MV[why] || MV.notReady.replace('{why}', '\u2068' + why + '\u2069');
+            },
+            mvNm(t) { return t.replace('{name}', '\u2068' + this.mv.v.node + '\u2069'); },
+            mvWhat(l) {
+                return { backup: '{{ i18n "sb.mvLBackup" }}', main: '{{ i18n "sb.mvLMain" }}', ns: '{{ i18n "sb.mvLNs" }}', public: '{{ i18n "sb.mvLPublic" }}', ipv6: '{{ i18n "sb.mvLSix" }}', entry: '{{ i18n "sb.mvLEntry" }}' }[l.what].replace('{name}', '\u2068' + (l.name || (l.ips || [])[0] || '') + '\u2069');
+            },
+            mvWhy(l) {
+                const e = l.err || '';
+                return MV[e] || (/certificate|x509|tls/.test(e) ? MV.cert : /no such host|server misbehaving/.test(e) ? MV.noHost : /timeout|deadline|refused|unreachable|no route|reset|EOF/.test(e) ? MV.closed : e);
+            },
+            mvUsed(e) { const s = v => '\u2068' + sizeFormat(v) + '\u2069'; return e.limit ? '{{ i18n "sb.mvOf" }}'.replace('{a}', s(e.used)).replace('{b}', s(e.limit)) : s(e.used); },
+            mvLasts(e) {
+                if (e.age > 180) return '{{ i18n "sb.mvOldData" }}'.replace('{n}', Math.round(e.age / 60));
+                if (e.rate < 0) return '{{ i18n "sb.mvEarly" }}';
+                if (!e.limit) return '{{ i18n "sb.mvPerHour" }}'.replace('{a}', '\u2068' + sizeFormat(e.rate) + '\u2069');
+                if (e.hours === 0) return '{{ i18n "sb.mvOver" }}';
+                const now = Date.now() / 1000;
+                if (e.hours < 0 || now + e.hours * 3600 > e.reset) return '{{ i18n "sb.mvEnough" }}';
+                return (e.hours < 48 ? '{{ i18n "sb.mvHours" }}'.replace('{n}', e.hours) : '{{ i18n "sb.mvDays" }}'.replace('{n}', Math.floor(e.hours / 24))) + (e.over < 24 ? ' {{ i18n "sb.mvLastHour" }}' : '') + (e.rough ? ' {{ i18n "sb.mvRough" }}' : '');
+            },
+            mvEdit(e) { this.mv.lim = this.mv.lim && this.mv.lim.id === e.id ? null : { id: e.id, gb: e.limit ? Math.round(e.limit / 2 ** 30) : null, day: e.day, count: e.count, used: null }; },
+            async mvSaveLimit() {
+                const l = this.mv.lim, msg = await HttpUtil.post('/xui/nodes/serve/limit', { id: l.id, limit: Math.round((l.gb || 0) * 2 ** 30), day: l.day || 1, count: l.count, used: l.used === null || l.used === '' ? -1 : Math.round(l.used * 2 ** 30) });
+                if (msg.success) { this.mv.lim = null; this.mvLoad(); }
+            },
+            async mvLoad() {
+                if (this.view.member || this.mv.busy) return;
+                const msg = await HttpUtil.post('/xui/nodes/serve', {}, { silent: true });
+                if (msg && msg.success) this.mvTake(msg.obj);
+            },
+            mvTake(v) { // a plain look has no lines: the last ones stay for the same step
+                if (!v.lines.length && this.mv.v && this.mv.v.step === v.step) v.lines = this.mv.v.lines;
+                if (v.hand && v.hand.err && this.mvMoving) this.mv.err = this.mvReason(v.hand.err);
+                this.mv.v = v;
+                if (this.mvMoving) setTimeout(() => this.mvFollow(), 3000);
+            },
+            async mvFollow() { // until the other one is the main panel and this one its backup
+                if (!this.mvMoving) return;
+                const msg = await HttpUtil.post('/xui/nodes/serve', {}, { silent: true });
+                if (!msg || !msg.success) return setTimeout(() => this.mvFollow(), 3000);
+                if (msg.obj.former) return location.assign(basePath + 'xui/');
+                this.mvTake(msg.obj);
+            },
+            async mvSend(path, data, opt) {
+                this.mv.busy = true; this.mv.err = '';
+                const msg = await HttpUtil.post(path[0] === '/' ? path : '/xui/nodes/serve/' + path, data, Object.assign({ silent: true, timeout: 90000 }, opt));
+                this.mv.busy = false;
+                if (!msg.success && !(msg.obj && msg.obj.confirmLogin)) this.mv.err = this.mvReason(msg.msg || '');
+                return msg;
+            },
+            async mvPost(path, data) {
+                const msg = await this.mvSend(path, data);
+                if (msg.success) { Object.assign(this.mv, { rec: null, back: false, ho: false, address: '' }); this.mvTake(msg.obj); this.load(true); }
+            },
+            async mvCheck() { const msg = await this.mvSend('check', {}); if (msg.success) { this.mvTake(msg.obj); this.load(true); } },
+            async mvDns(apply) {
+                const msg = await this.mvSend('dns', { token: this.mv.token, from: this.mv.rec ? this.mv.rec.from : '', apply });
+                if (!msg.success) { this.mv.rec = null; return; }
+                this.mv.rec = msg.obj;
+                if (apply) { Object.assign(this.mv, { token: '', rec: null, cf: false }); this.mvCheck(); }
+            },
+        },
+    };
+{{ end }}

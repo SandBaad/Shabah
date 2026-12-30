@@ -29,6 +29,8 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 - One server abroad holds a live copy: the same configs, clients, keys, rules and subscription links, with one shared quota.
 - *Always on* serves clients along with the main server. *Asleep* serves nobody until the main server dies or its address is blocked in Iran, then wakes by itself.
 - Clients behind an entry server are taken to the backup without doing anything. Others need an app that chooses the best server by itself. If the main server is gone for good, the backup can go on as a full panel.
+- The address of the main server got blocked? One button leads everybody to the backup, with the same subscription link. The DNS record is changed by you or through Cloudflare, and the panel checks from everywhere that it arrived, also from your servers in Iran. (1.27)
+- And if you will not go back, the two change places: the backup becomes the main panel with all clients, tunnels and settings, and the former one its backup. As often as you like. (1.27)
 
 **A network of servers**
 - Add a server with a one-time code and approve it by its fingerprint. Servers report over mutual TLS.
@@ -84,6 +86,7 @@ All changes, version by version: [CHANGELOG](./CHANGELOG.md).
 | Multi-server network with routes       | :heavy_check_mark: |
 | Smart tunnels (five methods)           | :heavy_check_mark: |
 | Live or sleeping backup server         | :heavy_check_mark: |
+| Main server and backup change places   | :heavy_check_mark: |
 | Ad blocking and adult filter           | :heavy_check_mark: |
 | Early warning of filtering             | :heavy_check_mark: |
 | Passkeys                               | :heavy_check_mark: |
@@ -599,6 +602,8 @@ shabah setting -resetTwoFactor
 - «همیشه فعال» همراه سرور اصلی کار می‌کند. «خواب» به کسی سرویس نمی‌دهد تا سرور اصلی بمیرد یا آی‌پی‌اش در ایران بسته شود، بعد خودش بیدار می‌شود
 - کاربری که از سرور ایران رد می‌شود لازم نیست کاری بکند. بقیه باید برنامه‌ای داشته باشند که بهترین سرور را خودش انتخاب کند
 - اگر سرور اصلی برای همیشه از دست برود، پشتیبان می‌تواند خودش یک پنل کامل شود
+- آی‌پی سرور اصلی فیلتر شد؟ با یک دکمه همه با همان لینک ساب به پشتیبان می‌روند. رکورد DNS را خودتان عوض می‌کنید یا پنل از راه Cloudflare، و پنل از همه‌جا چک می‌کند که رسیده باشد، از سرورهای ایران هم (۱٫۲۷)
+- اگر قرار نیست برگردید، جای دو سرور عوض می‌شود: پشتیبان با همه‌ی کاربرها، تانل‌ها و تنظیمات پنل اصلی می‌شود و قبلی پشتیبانش. هر چند بار که بخواهید (۱٫۲۷)
 
 **شبکه‌ی سرورها**
 - اضافه کردن سرور با کد یک‌بارمصرف و تأیید با اثر انگشت سرور
@@ -663,7 +668,8 @@ shabah setting -resetTwoFactor
 3. Compare the fingerprint on that server with the one in the panel and approve it.
 4. Under **Routes → Add route** choose the entry server and a port, then the exit server and the port of its inbound.
 5. The route shows a tunnel address. Set it as the **Listen IP** of that inbound; links and subscriptions then get the address of the entry server by themselves. For a route of the type *Direct*, add the entry server under **External Proxy** in the inbound.
-6. For a backup, tap a server abroad on the same page and choose **Always on** or **Asleep**.
+6. For a backup, tap a server abroad on the same page and choose **Always on** or **Asleep**. There is nothing to save: the panel copies everything, tries Xray there, checks that your entry servers reach it and opens a website through it. A log shows each step, and what to do if one fails.
+7. When the address of the main server is blocked, press **Serve from the backup** on the Servers page. The subscription link needs a domain for this. Afterwards **Make the backup the main panel** lets the two change places; log in to the panel of that server from then on.
 
 The entry server only passes the bytes on: users, traffic limits and the inbound stay on the exit server. Make sure the route port is open on the entry server's firewall or provider panel.
 

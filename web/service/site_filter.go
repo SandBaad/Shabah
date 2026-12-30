@@ -237,7 +237,7 @@ func (s *SiteFilter) Choose(id int, on bool) error {
 	if on {
 		v = 1
 	}
-	res := database.GetDB().Model(&model.Person{}).Where("id = ?", id).Update(s.column, v)
+	res := database.GetDB().Model(&model.Person{}).Where("id = ?", id).Updates(s.choice(v))
 	if res.Error != nil {
 		return res.Error
 	}
@@ -246,6 +246,14 @@ func (s *SiteFilter) Choose(id int, on bool) error {
 	}
 	s.changed()
 	return nil
+}
+
+func (s *SiteFilter) choice(v int) map[string]any {
+	m := map[string]any{s.column: v}
+	if s == AdFilter {
+		m["ads_at"] = time.Now().UnixMilli()
+	}
+	return m
 }
 
 // ChooseBySub is the same button on the client's own page.
@@ -262,7 +270,10 @@ func (s *SiteFilter) ChooseBySub(subID string, on bool) error {
 		return ErrAdsTooSoon
 	}
 	adsChoice.Store(subID, now)
-	return s.Choose(p.Id, on)
+	if err := s.Choose(p.Id, on); err != nil {
+		return err
+	}
+	return noteForMain(database.GetDB(), noteAds, p.Id, "")
 }
 
 // changed lets the core know soon, several changes at once.
@@ -353,7 +364,8 @@ func (s *SiteFilter) Update() error {
 
 func (s *SiteFilter) fetch(ctx context.Context) error {
 	all := map[string]bool{}
-	for _, src := range s.sources {
+	sources, own := s.from()
+	for _, src := range sources {
 		var got []string
 		var err error
 		for _, u := range src.urls {
@@ -380,7 +392,7 @@ func (s *SiteFilter) fetch(ctx context.Context) error {
 	next := SiteList{Sum: hex.EncodeToString(sum[:]), Domains: len(list), At: time.Now().Unix()}
 	now := s.readList()
 	if now != nil {
-		if len(list) < now.Domains/2 {
+		if len(list) < now.Domains/2 && !own {
 			return fmt.Errorf("the new list has only %d addresses instead of %d; the old one stays", len(list), now.Domains)
 		}
 		if _, err := os.Stat(filepath.Join(s.path(), now.File)); err == nil && now.Sum == next.Sum {

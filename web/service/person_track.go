@@ -70,7 +70,11 @@ func (s *PersonService) CheckDevice(subID string, r DeviceRequest) DeviceVerdict
 	d := describeDevice(r)
 	v := DeviceVerdict{Allowed: true, Limit: p.DeviceLimit}
 	now := time.Now().Unix()
-	err := db.Transaction(func(tx *gorm.DB) error {
+	// one after the other: SQLite takes one writer, and asking it again and
+	// again costs far more than waiting here
+	deviceTurn.Lock()
+	defer deviceTurn.Unlock()
+	err := writeTx(func(tx *gorm.DB) error {
 		var known model.PersonDevice
 		err := tx.Where("person_id = ? AND key = ?", p.Id, d.Key).First(&known).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) && !d.Exact { // recorded when its name was read differently
@@ -111,13 +115,18 @@ func (s *PersonService) CheckDevice(subID string, r DeviceRequest) DeviceVerdict
 		if known.Id != 0 {
 			d.FirstSeen = known.FirstSeen
 		}
-		return tx.Save(&d).Error
+		if err := tx.Save(&d).Error; err != nil || known.Id != 0 {
+			return err
+		}
+		return noteForMain(tx, noteDevice, p.Id, d.Key)
 	})
 	if err != nil {
 		logger.Warning("subscription device record: ", err)
 	}
 	return v
 }
+
+var deviceTurn sync.Mutex
 
 func digest(parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
@@ -398,6 +407,7 @@ func addPersonDays(tx *gorm.DB, rows []*xray.ClientTraffic, traffics []*xray.Cli
 func CleanupPeopleRecords() {
 	db := database.GetDB()
 	old := time.Now().Add(-personKeep)
+	db.Where("at < ?", old.Unix()).Delete(&model.MirrorReceipt{})
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonIP{})
 	db.Where("last_seen < ? AND blocked = ?", old.Unix(), false).Delete(&model.PersonDevice{})
 	db.Model(&model.PersonDevice{}).Where("last_seen < ? AND blocked = ? AND last_ip <> ''", old.Unix(), true).Update("last_ip", "")

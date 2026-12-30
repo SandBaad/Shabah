@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -76,7 +77,12 @@ func runWebServer() {
 		logger.Error("the subscription server did not start:", err)
 	}
 
+	// one at a time: a change that comes while the panel starts again must not
+	// bring the former subscription server back, whose port the new one needs
+	var subTurn sync.Mutex
 	service.OnSlimChange(func() {
+		subTurn.Lock()
+		defer subTurn.Unlock()
 		if s := global.GetSubServer(); s != nil {
 			if err := s.Reload(); err != nil {
 				logger.Warning("the subscription server:", err)
@@ -92,27 +98,37 @@ func runWebServer() {
 
 		switch sig {
 		case syscall.SIGHUP:
-			err := server.Stop()
+			err := server.StopPanel()
 			if err != nil {
 				logger.Warning("stop server err:", err)
 			}
+			subTurn.Lock()
+			global.SetSubServer(nil)
 			err = subServer.Stop()
+			subTurn.Unlock()
 			if err != nil {
 				logger.Warning("stop server err:", err)
 			}
 
-			server = web.NewServer()
+			server = web.NewServerAgain()
 			global.SetWebServer(server)
-			err = server.Start()
-			if err != nil {
-				log.Println(err)
-				return
+			if err = server.Start(); err != nil {
+				// nobody who is connected has to suffer for it, and subscriptions go on
+				logger.Error("the panel did not start again, next try in 5 seconds: ", err)
+				time.AfterFunc(5*time.Second, func() {
+					select {
+					case sigCh <- syscall.SIGHUP:
+					default:
+					}
+				})
 			}
 
+			subTurn.Lock()
 			subServer = sub.NewServer()
 			global.SetSubServer(subServer)
-
-			if err := subServer.Start(); err != nil {
+			err = subServer.Start()
+			subTurn.Unlock()
+			if err != nil {
 				logger.Error("the subscription server did not start:", err)
 			}
 		case sys.SIGUSR1:

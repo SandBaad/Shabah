@@ -54,7 +54,7 @@ var mirrorTables = []struct {
 	{"client_traffics", []string{"up", "down"}},
 	{"outbounds", []string{"up", "down"}},
 	{"routing_rules", nil},
-	{"people", []string{"last_online"}},
+	{"people", []string{"last_online", "backup_at", "entry_at"}},
 	{"person_devices", []string{"last_seen", "last_ip", "fetches"}},
 }
 
@@ -64,7 +64,7 @@ var mirrorSettings = []string{
 	"xrayTemplateConfig", "remarkModel", "timeLocation", "outboundTestUrl", "warp", "ipBlockAfterRemove",
 	"subEnable", "subPort", "subPath", "subDomain", "subCertFile", "subKeyFile", "subUpdates", "subEncrypt", "subShowInfo", "subURI",
 	"subJsonPath", "subJsonURI", "subJsonMux", "subJsonRules", "subPage", "subTitle", "subSupport", "subAnnounce",
-	"adBlock", "adBlockAll", "adultBlock", "adultBlockAll",
+	"adBlock", "adBlockAll", "adultBlock", "adultBlockAll", "listLinks",
 }
 
 // MirrorHosts are the addresses the two servers have in links.
@@ -72,6 +72,9 @@ type MirrorHosts struct {
 	Main       string `json:"main"`
 	Backup     string `json:"backup"`
 	BackupName string `json:"backupName"`
+	Moved      bool   `json:"moved,omitempty"`  // direct links lead to the backup
+	Hidden     bool   `json:"hidden,omitempty"` // its address was given up: no links for it
+	Name       string `json:"name,omitempty"`   // of the subscription, which moves by itself
 }
 
 // mirrorCopy is everything the backup needs.
@@ -92,6 +95,10 @@ type mirrorCount struct {
 	Up   int64 `json:"u,omitempty"`
 	Down int64 `json:"d,omitempty"`
 	Off  bool  `json:"o,omitempty"` // switched off: quota or date
+	// whose it is and since when; a backup before 1.27 sends the name alone
+	Id    int   `json:"i,omitempty"`
+	Term  int64 `json:"t,omitempty"`
+	Since int64 `json:"s,omitempty"` // ms, the backup's clock
 }
 
 type mirrorRequest struct {
@@ -99,6 +106,10 @@ type mirrorRequest struct {
 	Seq    int64                  `json:"seq,omitempty"`
 	Usage  map[string]mirrorCount `json:"usage,omitempty"`
 	Online []string               `json:"online,omitempty"`
+	Notes  []mirrorNote           `json:"notes,omitempty"`
+	Report *MirrorReport          `json:"report,omitempty"`
+	Now    int64                  `json:"now,omitempty"` // ms, its clock
+	IPs    map[string][]string    `json:"ips,omitempty"` // addresses that count for a limit there
 }
 
 type mirrorResponse struct {
@@ -109,6 +120,11 @@ type mirrorResponse struct {
 	Hash   string                 `json:"hash"`
 	Copy   *mirrorCopy            `json:"copy,omitempty"`
 	Totals map[string]mirrorCount `json:"totals"`
+	Notes  []int                  `json:"notes,omitempty"` // taken
+	Check  *mirrorCheck           `json:"check,omitempty"`
+	Grants map[int][]uint32       `json:"grants,omitempty"` // the routes that lead to the backup, by tunnel
+	IPs    map[string][]string    `json:"ips,omitempty"`    // the same here
+	Hand   *handOrder             `json:"hand,omitempty"`   // it is to become the main server
 }
 
 // mirrorNode is the backup, or nil.
@@ -152,6 +168,9 @@ func (s *ClusterService) SetMirror(id int, mode string) error {
 			return ErrMirrorOld
 		}
 	}
+	if mode == "" && n.Mirror != "" {
+		stopMirrorSetup()
+	}
 	if err := db.Model(&n).Updates(map[string]any{"mirror": mode, "mirror_wake": false}).Error; err != nil {
 		return err
 	}
@@ -162,7 +181,15 @@ func (s *ClusterService) SetMirror(id int, mode string) error {
 }
 
 // WakeMirror switches a sleeping backup on by hand, or lets it sleep again.
+// From then on that is what counts, also for a setup that is under way.
 func (s *ClusterService) WakeMirror(id int, on bool) error {
+	if err := (&SettingService{}).setString("mirrorSetupWoke", ""); err != nil {
+		return err
+	}
+	return s.wakeMirror(id, on)
+}
+
+func (s *ClusterService) wakeMirror(id int, on bool) error {
 	return database.GetDB().Model(&model.Node{}).Where("id = ? AND mirror = ?", id, mirrorSleep).Update("mirror_wake", on).Error
 }
 
@@ -276,10 +303,7 @@ func makeCopy(m *model.Node) (*mirrorCopy, string, error) {
 		stream, _ := in["stream_settings"].(string)
 		eachFile(stream, func(p string) string { file(p); return p })
 	}
-	c.Hosts = MirrorHosts{Main: self, Backup: nodeEndpoint(m), BackupName: m.Name}
-	if h := (&ClusterService{}).Host(); self == "" {
-		c.Hosts.Main = h
-	}
+	c.Hosts = hostsOf(m)
 	hash, err := copyHash(c)
 	return c, hash, err
 }
@@ -362,13 +386,33 @@ func (h *clusterHandler) mirror(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	if h.handGave(w, ref, &req) {
+		return
+	}
 	// what was used there counts even if it is no backup any more
 	out := mirrorResponse{Mode: ref.Mirror, Seq: req.Seq}
 	if req.Seq > 0 && len(req.Usage) > 0 {
 		var old errOldReport
-		if err := countMirror(ref.Id, req.Seq, req.Usage); errors.As(err, &old) {
+		late := int64(0)
+		if req.Now > 0 { // the two clocks may differ
+			late = time.Now().UnixMilli() - req.Now
+		}
+		if err := countMirrorAt(ref.Id, req.Seq, req.Usage, late); errors.As(err, &old) {
 			out.Seq, out.Last = 0, int64(old)
 		} else if err != nil {
+			unavailable(w, err)
+			return
+		}
+		seenByUse(req.Usage)
+	}
+	if len(req.Notes) > 0 {
+		var err error
+		if req.Now > 0 { // the two clocks may differ
+			for i := range req.Notes {
+				req.Notes[i].At += time.Now().UnixMilli() - req.Now
+			}
+		}
+		if out.Notes, err = takeNotes(req.Notes); err != nil {
 			unavailable(w, err)
 			return
 		}
@@ -379,32 +423,34 @@ func (h *clusterHandler) mirror(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mirrorOnline.set(req.Online)
+	setAllowedThere(req.IPs)
+	out.IPs = allowedHere()
 	if len(req.Online) > 0 {
 		database.GetDB().Exec("UPDATE people SET last_online = ? WHERE id IN (SELECT person_id FROM client_traffics WHERE email IN ?)", time.Now().Unix(), req.Online)
+		seenOn("backup_at", "email IN ?", req.Online)
 	}
 	copy, hash, err := makeCopy(ref.Node)
 	if err != nil {
 		unavailable(w, err)
 		return
 	}
+	if out.Grants, err = grantsFor(ref.Node); err != nil {
+		unavailable(w, err)
+		return
+	}
 	out.Hash = hash
+	setupRun.heardOf(ref.Id, hash == req.Hash, req.Report)
+	out.Check = setupRun.checkOf(ref.Id)
 	out.Wake = ref.MirrorWake || iranSilent(time.Now())
 	if hash != req.Hash {
 		out.Copy = copy
 	}
-	out.Totals = map[string]mirrorCount{}
-	var ts []xray.ClientTraffic
-	var ins []model.Inbound
-	db := database.GetDB()
-	if err := errors.Join(db.Find(&ts).Error, db.Select("tag", "up", "down", "enable").Find(&ins).Error); err != nil {
+	if out.Totals, err = mirrorTotals(database.GetDB()); err != nil {
 		unavailable(w, err)
 		return
 	}
-	for _, t := range ts {
-		out.Totals["c:"+t.Email] = mirrorCount{Up: t.Up, Down: t.Down, Off: !t.Enable}
-	}
-	for _, i := range ins {
-		out.Totals["i:"+i.Tag] = mirrorCount{Up: i.Up, Down: i.Down, Off: !i.Enable}
+	if h.handStep(w, ref, &req, &out, hash == req.Hash) {
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
@@ -425,20 +471,18 @@ func (e errOldReport) Error() string { return "the report is numbered below the 
 
 // countMirror adds what people used on the backup, each report once.
 func countMirror(node int, seq int64, usage map[string]mirrorCount) error {
-	var ins []*xray.Traffic
-	var cl []*xray.ClientTraffic
-	for k, u := range usage {
-		if u.Up < 0 || u.Down < 0 {
-			continue
-		}
-		if tag, ok := strings.CutPrefix(k, "i:"); ok {
-			ins = append(ins, &xray.Traffic{IsInbound: true, Tag: tag, Up: u.Up, Down: u.Down})
-		} else if email, ok := strings.CutPrefix(k, "c:"); ok {
-			cl = append(cl, &xray.ClientTraffic{Email: email, Up: u.Up, Down: u.Down})
-		}
-	}
+	return countMirrorAt(node, seq, usage, 0)
+}
+
+// countMirrorAt also knows how far the backup's clock is behind, in ms.
+func countMirrorAt(node int, seq int64, usage map[string]mirrorCount, late int64) error {
 	s := &InboundService{}
+	renewed := false
 	err := writeTx(func(tx *gorm.DB) error {
+		var before model.Node
+		if err := tx.Select("mirror_seq").Where("id = ?", node).Limit(1).Find(&before).Error; err != nil {
+			return err
+		}
 		res := tx.Model(&model.Node{}).Where("id = ? AND mirror_seq < ?", node, seq).Update("mirror_seq", seq)
 		if res.Error != nil {
 			return res.Error
@@ -453,6 +497,15 @@ func countMirror(node int, seq int64, usage map[string]mirrorCount) error {
 			}
 			return nil // counted before, the answer got lost
 		}
+		// a term that ended meanwhile ends first: what came after belongs to the next
+		var err error
+		if renewed, _, err = s.autoRenewClients(tx); err != nil {
+			return err
+		}
+		ins, cl, err := ownersOf(tx, before.MirrorSeq+late, usage, late)
+		if err != nil {
+			return err
+		}
 		if err := s.addInboundTraffic(tx, ins); err != nil {
 			return err
 		}
@@ -464,10 +517,87 @@ func countMirror(node int, seq int64, usage map[string]mirrorCount) error {
 	// quotas and dates are looked at as after every report of the own core
 	if err, restart := s.AddTraffic(nil, nil); err != nil {
 		logger.Warning("backup: ", err)
-	} else if restart {
+	} else if restart || renewed {
 		(&XrayService{}).SetToNeedRestart()
 	}
 	return nil
+}
+
+// ownersOf finds whom a report is about. A name is no proof: it may have gone to
+// somebody else since. What belongs to a term that is over counts for that
+// person's days, not for the term that runs now. last is when the report before
+// this one was made: all of this was used after it.
+func ownersOf(tx *gorm.DB, last int64, usage map[string]mirrorCount, late int64) (ins []*xray.Traffic, cl []*xray.ClientTraffic, err error) {
+	for k, u := range usage {
+		if u.Up < 0 || u.Down < 0 || u.Up+u.Down == 0 {
+			continue
+		}
+		if tag, ok := strings.CutPrefix(k, "i:"); ok {
+			if u.Id > 0 {
+				var in model.Inbound
+				if err := tx.Select("id", "tag").Where("id = ?", u.Id).Limit(1).Find(&in).Error; err != nil {
+					return nil, nil, err
+				}
+				if in.Id == 0 {
+					continue
+				}
+				tag = in.Tag
+			}
+			ins = append(ins, &xray.Traffic{IsInbound: true, Tag: tag, Up: u.Up, Down: u.Down})
+			continue
+		}
+		email, ok := strings.CutPrefix(k, "c:")
+		if !ok {
+			continue
+		}
+		var was model.FormerName
+		q := tx.Where("traffic_id = ?", u.Id)
+		if u.Id == 0 {
+			q = tx.Where("email = ?", email)
+		}
+		if err := q.Order("at DESC").Limit(1).Find(&was).Error; err != nil {
+			return nil, nil, err
+		}
+		if u.Id == 0 && was.TrafficId > 0 && last < (was.At+1)*1000 {
+			var now xray.ClientTraffic
+			if err := tx.Select("id").Where("email = ?", email).Limit(1).Find(&now).Error; err != nil {
+				return nil, nil, err
+			}
+			if now.Id != 0 && now.Id != was.TrafficId {
+				// used before or after the name changed hands: nobody can tell, so
+				// nobody pays. The next report is clear again.
+				logger.Warningf("backup: %d bytes under the name %q are nobody's: the backup has an older version and the name went to somebody else", u.Up+u.Down, email)
+				continue
+			}
+			u.Id = was.TrafficId
+		}
+		t := &xray.ClientTraffic{Email: email, Up: u.Up, Down: u.Down}
+		if u.Since > 0 {
+			t.Since = u.Since + late
+		}
+		if u.Id == 0 {
+			cl = append(cl, t)
+			continue
+		}
+		var row xray.ClientTraffic
+		if err := tx.Where("id = ?", u.Id).Limit(1).Find(&row).Error; err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case row.Id > 0 && (u.Term == row.Term || u.Since == 0):
+			t.Email = row.Email
+			cl = append(cl, t)
+		case row.Id > 0:
+			t.Email, t.PersonId = row.Email, row.PersonId
+			err = addPersonDays(tx, []*xray.ClientTraffic{t}, []*xray.ClientTraffic{t})
+		case was.PersonId > 0:
+			err = keepForPerson(tx, was.PersonId, t)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return ins, cl, nil
 }
 
 // iranSilent: every server in Iran stopped reporting although this one is
@@ -538,5 +668,16 @@ func ShareHosts() (h MirrorHosts, mainLost, ok bool) {
 	if m == nil || nodeEndpoint(m) == "" {
 		return h, false, false
 	}
-	return MirrorHosts{Backup: nodeEndpoint(m), BackupName: m.Name}, false, true
+	return hostsOf(m), false, true
+}
+
+func hostsOf(m *model.Node) MirrorHosts {
+	st := loadServe()
+	h := MirrorHosts{Main: mainAddress(), Backup: nodeEndpoint(m), BackupName: m.Name, Moved: st.moved()}
+	if h.Moved {
+		h.Name = st.Name
+	}
+	gone, _ := (&SettingService{}).getString("goneAddress")
+	h.Hidden = gone != "" && gone == h.Backup
+	return h
 }

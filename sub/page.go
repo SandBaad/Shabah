@@ -178,10 +178,11 @@ func linkName(link string) string {
 func (a *SUBController) title(subId string) string {
 	t := a.look.Title
 	if t == "" {
-		if p, err := a.personService.BySub(subId); err == nil && p != nil {
-			t = p.Name
-		} else {
+		if t = a.personService.NameOf(subId); t == "" {
 			t = subId
+			if p, err := a.personService.BySub(subId); err == nil && p != nil { // the API made them, nobody looked yet
+				t = p.Name
+			}
 		}
 	}
 	return headerText(t)

@@ -44,16 +44,24 @@ const (
 
 // MirrorReport is what the backup tells about itself.
 type MirrorReport struct {
-	Mode    string   `json:"mode"`
-	At      int64    `json:"at,omitempty"` // the copy was last found up to date
-	Awake   bool     `json:"awake"`
-	Why     string   `json:"why,omitempty"`   // lost, entry, asked
-	Since   int64    `json:"since,omitempty"` // awake since
-	People  int      `json:"people"`
-	Online  int      `json:"online"`
-	Lost    bool     `json:"lost,omitempty"` // the main server does not answer
-	Left    []string `json:"left,omitempty"` // inbounds it cannot run, with the reason: "443 busy"
-	Problem string   `json:"problem,omitempty"`
+	Mode    string            `json:"mode"`
+	At      int64             `json:"at,omitempty"` // the copy was last found up to date
+	Awake   bool              `json:"awake"`
+	Why     string            `json:"why,omitempty"`   // lost, entry, asked
+	Since   int64             `json:"since,omitempty"` // awake since
+	People  int               `json:"people"`
+	Online  int               `json:"online"`
+	Lost    bool              `json:"lost,omitempty"` // the main server does not answer
+	Left    []string          `json:"left,omitempty"` // inbounds it cannot run, with the reason: "443 busy"
+	Problem string            `json:"problem,omitempty"`
+	Core    *bool             `json:"core,omitempty"` // Xray runs
+	CoreErr string            `json:"coreErr,omitempty"`
+	Busy    map[string]string `json:"busy,omitempty"` // who has the ports in Left
+	Check   []string          `json:"check"`          // inbounds that let the user of the setup in; null from versions that cannot
+	CheckOf string            `json:"checkOf,omitempty"`
+	Serves  bool              `json:"serves,omitempty"` // knows how to serve instead of the main server
+	Hands   bool              `json:"hands,omitempty"`  // and how to become it
+	Hand    *handReport       `json:"hand,omitempty"`
 }
 
 // MirrorMode is "live", "sleep" or "" when this server is no backup.
@@ -71,22 +79,27 @@ func MirrorAsleep() bool {
 }
 
 type mirrorNodeState struct {
-	mu      sync.Mutex
-	client  *http.Client
-	url     string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	lastOK  time.Time // the main panel answered
-	backAt  time.Time // since when it answers without a break
-	atHash  time.Time
-	awake   bool
-	why     string
-	since   time.Time
-	asked   time.Time // an entry wants this server until then
-	order   bool      // the main panel wants it awake
-	left    []string
-	problem string
-	looking sync.Mutex // one decision at a time
+	mu        sync.Mutex
+	client    *http.Client
+	url       string
+	cancel    context.CancelFunc
+	done      chan struct{}
+	lastOK    time.Time // the main panel answered
+	backAt    time.Time // since when it answers without a break
+	atHash    time.Time
+	awake     bool
+	why       string
+	since     time.Time
+	asked     time.Time    // an entry wants this server until then
+	order     bool         // the main panel wants it awake
+	check     *mirrorCheck // a user of the setup, not one of the clients
+	checkGone []*mirrorCheck
+	checkEnd  time.Time
+	checkIn   []string // the inbounds that let it in
+	left      []string
+	busy      map[string]string
+	problem   string
+	looking   sync.Mutex // one decision at a time
 }
 
 var mirrorAgent = &mirrorNodeState{}
@@ -108,7 +121,7 @@ func (m *mirrorNodeState) lost() bool {
 
 func (m *mirrorNodeState) report() *MirrorReport {
 	mode := MirrorMode()
-	r := &MirrorReport{Mode: mode}
+	r := &MirrorReport{Mode: mode, Serves: true, Hands: true, Hand: ownDoor.report()}
 	if mode == "" {
 		return r
 	}
@@ -116,6 +129,14 @@ func (m *mirrorNodeState) report() *MirrorReport {
 	database.GetDB().Model(&xray.ClientTraffic{}).Where("enable = ?", true).Count(&n)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	runs := (&XrayService{}).IsXrayRunning()
+	if r.Core = &runs; !runs {
+		r.CoreErr = truncateRunes((&XrayService{}).GetXrayResult(), 300)
+	}
+	r.Busy, r.Check = m.busy, append([]string{}, m.checkIn...)
+	if m.check != nil {
+		r.CheckOf = m.check.Name
+	}
 	r.People, r.Awake, r.Why, r.Left, r.Problem = int(n), m.awake || mode == mirrorLive, m.why, m.left, m.problem
 	r.Online, r.Lost = len(GetOnlineUsersCache()), !m.lastOK.IsZero() && time.Since(m.lastOK) > mirrorLostIn
 	if !m.atHash.IsZero() {
@@ -161,6 +182,9 @@ func (m *mirrorNodeState) start(client *http.Client, base string) {
 	m.cancel, m.done = cancel, make(chan struct{})
 	if m.lastOK.IsZero() {
 		m.lastOK = time.Now() // silence counts from now on
+		if at := handDrains(); !at.IsZero() && !m.awake {
+			m.awake, m.why, m.since, m.backAt = true, "handover", at, at // those who are here leave by themselves
+		}
 	}
 	go m.run(ctx, m.done)
 }
@@ -183,6 +207,16 @@ func (m *mirrorNodeState) run(ctx context.Context, done chan struct{}) {
 		if ctx.Err() != nil {
 			return
 		}
+		if errors.Is(err, errTook) {
+			go func() { // it waits for this one to end
+				StopNodeAgent()
+				if err := FinishHandover(); err != nil {
+					logger.Error("handover: ", err) // again at the next start
+				}
+				restartPanel()
+			}()
+			return
+		}
 		now := time.Now()
 		m.mu.Lock()
 		if err == nil {
@@ -196,6 +230,9 @@ func (m *mirrorNodeState) run(ctx context.Context, done chan struct{}) {
 		}
 		m.mu.Unlock()
 		m.look(ctx, now)
+		if err != nil {
+			m.checkUsers(nil, false)
+		}
 		if more {
 			continue
 		}
@@ -224,7 +261,11 @@ func (m *mirrorNodeState) look(ctx context.Context, now time.Time) {
 	case now.Before(m.asked):
 		want, why = true, "entry"
 	case m.order:
-		want, why = true, "asked"
+		// a wish to have it awake does not replace the need that woke it: when the
+		// wish ends, its users still get their time
+		if want = true; !m.awake {
+			why = "asked"
+		}
 	case m.awake && !m.backAt.IsZero():
 		// nobody is sent away while the other server has only just come back,
 		// and the last ones get some time to leave by themselves
@@ -288,7 +329,11 @@ func (m *mirrorNodeState) sync(ctx context.Context) (more bool, err error) {
 		return false, err
 	}
 	hash, _ := set.getString("mirrorHash")
-	req := mirrorRequest{Hash: hash, Seq: seq, Usage: usage, Online: []string{}}
+	notes, err := notesForMain(database.GetDB(), noteBatch)
+	if err != nil {
+		return false, err
+	}
+	req := mirrorRequest{Hash: hash, Seq: seq, Usage: usage, Online: []string{}, Notes: notes, Report: m.report(), Now: time.Now().UnixMilli(), IPs: allowedHere()}
 	for _, u := range OnlineNow() {
 		req.Online = append(req.Online, u.Email)
 	}
@@ -320,14 +365,27 @@ func (m *mirrorNodeState) sync(ctx context.Context) (more bool, err error) {
 	m.mu.Lock()
 	m.order = out.Wake
 	m.mu.Unlock()
+	setAllowedThere(out.IPs)
+	// what was withdrawn goes at once; what is new comes with the copy it belongs to
+	if err := withdrawGrants(out.Grants); err != nil {
+		return false, err
+	}
+	if err := notesTaken(notes, out.Notes); err != nil {
+		return false, err
+	}
+	more = more || len(notes) == noteBatch && len(out.Notes) > 0
 	if out.Copy != nil {
-		if err := applyCopy(out.Copy, out.Hash); err != nil {
+		if err := applyCopy(out.Copy, out.Hash, func(tx *gorm.DB) error { return keepGrantsTx(tx, out.Grants, time.Now()) }); err != nil {
 			m.mu.Lock()
 			m.problem = err.Error()
 			m.mu.Unlock()
 			return false, err
 		}
 		logger.Info("backup: the copy is up to date")
+	} else if out.Hash == hash {
+		if err := keepGrants(out.Grants, time.Now()); err != nil {
+			return false, err
+		}
 	}
 	if out.Seq == 0 && out.Last >= seq && seq > 0 {
 		if err := numberAbove(out.Last); err != nil {
@@ -341,6 +399,17 @@ func (m *mirrorNodeState) sync(ctx context.Context) (more bool, err error) {
 	m.mu.Lock()
 	m.atHash = time.Now()
 	m.mu.Unlock()
+	m.checkUsers(out.Check, true)
+	if err := ownDoor.obey(out.Hand); err != nil {
+		return false, err
+	}
+	if out.Hand != nil { // it is waiting: at once, and then every two seconds
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+		more = true
+	}
 	return more, nil
 }
 
@@ -349,18 +418,47 @@ func (m *mirrorNodeState) sync(ctx context.Context) (more bool, err error) {
 // keepUsage notes what the core here counted, in the transaction that adds it
 // to the clients. It stays noted until the main panel has it.
 func keepUsage(tx *gorm.DB, ins []*xray.Traffic, cl []*xray.ClientTraffic) error {
-	if !MirrorOn() {
+	if !notesUse(tx) {
 		return nil
 	}
-	rows := []model.MirrorUsage{}
+	type owner struct {
+		Id   int
+		Name string
+		Term int64
+	}
+	who := map[string]owner{}
+	owners := func(q *gorm.DB) error {
+		var rows []owner
+		err := q.Scan(&rows).Error
+		clear(who)
+		for _, r := range rows {
+			who[r.Name] = r
+		}
+		return err
+	}
+	rows, now := []model.MirrorUsage{}, time.Now().UnixMilli()
+	add := func(kind, name string, up, down int64) {
+		r := model.MirrorUsage{Name: name, Up: up, Down: down, Since: now}
+		if w, ok := who[name]; ok {
+			r.RowId, r.Term = w.Id, w.Term
+		}
+		r.Key = usageKey(kind+name, r.RowId, r.Term)
+		rows = append(rows, r)
+	}
+	if err := owners(tx.Model(&model.Inbound{}).Select("id", "tag AS name", "0 AS term")); err != nil {
+		return err
+	}
 	for _, t := range ins {
 		if t.IsInbound && t.Up+t.Down > 0 {
-			rows = append(rows, model.MirrorUsage{Key: "i:" + t.Tag, Up: t.Up, Down: t.Down})
+			add("i:", t.Tag, t.Up, t.Down)
 		}
+	}
+	if err := owners(tx.Model(&xray.ClientTraffic{}).Select("id", "email AS name", "term")); err != nil {
+		return err
 	}
 	for _, t := range cl {
 		if t.Up+t.Down > 0 {
-			rows = append(rows, model.MirrorUsage{Key: "c:" + t.Email, Up: t.Up, Down: t.Down})
+			add("c:", t.Email, t.Up, t.Down)
 		}
 	}
 	if len(rows) == 0 {
@@ -369,6 +467,14 @@ func keepUsage(tx *gorm.DB, ins []*xray.Traffic, cl []*xray.ClientTraffic) error
 	return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "key"}},
 		DoUpdates: clause.Assignments(map[string]any{"up": gorm.Expr("up + excluded.up"), "down": gorm.Expr("down + excluded.down")})}).
 		CreateInBatches(rows, 200).Error
+}
+
+// usageKey is one owner and one term, whatever the name says.
+func usageKey(name string, id int, term int64) string {
+	if id == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s#%d#%d", name[:1], id, term)
 }
 
 type sentUsage struct {
@@ -393,11 +499,20 @@ func pendingUsage() (int64, map[string]mirrorCount, bool, error) {
 	// always above the last one, also when the clock went back
 	last, _ := set.getInt64("mirrorSeq")
 	s := sentUsage{Seq: max(time.Now().UnixMilli(), last+1), Usage: map[string]mirrorCount{}}
+	more := len(rows) == mirrorBatch
 	for _, r := range rows {
-		s.Usage[r.Key] = mirrorCount{Up: r.Up, Down: r.Down}
+		name := r.Key
+		if r.RowId > 0 {
+			name = r.Key[:1] + ":" + r.Name
+		}
+		if _, ok := s.Usage[name]; ok {
+			more = true // two of one name: the other goes with the next report
+			continue
+		}
+		s.Usage[name] = mirrorCount{Up: r.Up, Down: r.Down, Id: r.RowId, Term: r.Term, Since: r.Since}
 	}
 	b, _ := json.Marshal(s)
-	return s.Seq, s.Usage, len(rows) == mirrorBatch, writeTx(func(tx *gorm.DB) error {
+	return s.Seq, s.Usage, more, writeTx(func(tx *gorm.DB) error {
 		return errors.Join(saveSettingTx(tx, "mirrorSent", string(b)), saveSettingTx(tx, "mirrorSeq", strconv.FormatInt(s.Seq, 10)))
 	})
 }
@@ -422,7 +537,7 @@ func applyTotals(seq int64, totals map[string]mirrorCount) error {
 		}
 		if seq > 0 && sent.Seq == seq {
 			for k, u := range sent.Usage {
-				if err := tx.Model(&model.MirrorUsage{}).Where("key = ?", k).
+				if err := tx.Model(&model.MirrorUsage{}).Where("key = ?", usageKey(k, u.Id, u.Term)).
 					Updates(map[string]any{"up": gorm.Expr("up - ?", u.Up), "down": gorm.Expr("down - ?", u.Down)}).Error; err != nil {
 					return err
 				}
@@ -447,7 +562,10 @@ func applyTotals(seq int64, totals map[string]mirrorCount) error {
 		}
 		for _, t := range ts {
 			c, ok := totals["c:"+t.Email]
-			e := extra["c:"+t.Email]
+			e, ok2 := extra[usageKey("c:", t.Id, t.Term)]
+			if !ok2 {
+				e = extra["c:"+t.Email] // noted before the update
+			}
 			if up, down := c.Up+e.Up, c.Down+e.Down; ok && (up != t.Up || down != t.Down || c.Off == t.Enable) {
 				if err := tx.Model(&xray.ClientTraffic{}).Where("id = ?", t.Id).Updates(map[string]any{"up": up, "down": down, "enable": !c.Off}).Error; err != nil {
 					return err
@@ -456,7 +574,10 @@ func applyTotals(seq int64, totals map[string]mirrorCount) error {
 		}
 		for _, t := range ins {
 			c, ok := totals["i:"+t.Tag]
-			e := extra["i:"+t.Tag]
+			e, ok2 := extra[usageKey("i:", t.Id, 0)]
+			if !ok2 {
+				e = extra["i:"+t.Tag]
+			}
 			if up, down := c.Up+e.Up, c.Down+e.Down; ok && (up != t.Up || down != t.Down) {
 				if err := tx.Model(&model.Inbound{}).Where("id = ?", t.Id).Updates(map[string]any{"up": up, "down": down}).Error; err != nil {
 					return err
@@ -490,7 +611,7 @@ func beginMirror(mode string) error {
 				return err
 			}
 		}
-		if err := errors.Join(set.setString("mirrorHash", ""), set.setString("mirrorSent", ""), database.GetDB().Exec("DELETE FROM mirror_usages").Error); err != nil {
+		if err := errors.Join(set.setString("mirrorHash", ""), set.setString("mirrorSent", ""), database.GetDB().Exec("DELETE FROM mirror_usages").Error, database.GetDB().Exec("DELETE FROM mirror_notes").Error); err != nil {
 			return err
 		}
 		// configs made here since the core started are not in what the core was
@@ -523,12 +644,13 @@ func endMirror(restore bool) error {
 		}
 		_ = os.RemoveAll(mirrorFiles())
 	}
-	for _, k := range []string{"nodeMirror", "mirrorHash", "mirrorSent", "mirrorHosts"} {
+	for _, k := range []string{"nodeMirror", "mirrorHash", "mirrorSent", "mirrorHosts", "mirrorGrants"} {
 		if err := set.setString(k, ""); err != nil {
 			return err
 		}
 	}
 	_ = database.GetDB().Exec("DELETE FROM mirror_usages").Error
+	_ = database.GetDB().Exec("DELETE FROM mirror_notes").Error
 	_ = os.Remove(path)
 	mirrorAgent.reset()
 	logger.Info("backup: this server is no backup any more")
@@ -605,8 +727,9 @@ func bringBack(path string) error {
 	})
 }
 
-// applyCopy puts the main server's data in place of the present one.
-func applyCopy(c *mirrorCopy, hash string) error {
+// applyCopy puts the main server's data in place of the present one,
+// and lets with write more in the same transaction.
+func applyCopy(c *mirrorCopy, hash string, with ...func(tx *gorm.DB) error) error {
 	if len(c.Tables) != len(mirrorTables) {
 		return errors.New("the copy is not complete")
 	}
@@ -648,6 +771,10 @@ func applyCopy(c *mirrorCopy, hash string) error {
 		if err := tx.Find(&extra).Error; err != nil {
 			return err
 		}
+		notes, err := notesForMain(tx, -1)
+		if err != nil {
+			return err
+		}
 		for _, t := range mirrorTables {
 			cols, err := columnsOf(tx, "main", t.Name)
 			if err != nil {
@@ -675,10 +802,17 @@ func applyCopy(c *mirrorCopy, hash string) error {
 				}
 			}
 		}
+		if err := keepNotes(tx, notes); err != nil {
+			return err
+		}
 		for _, u := range extra { // used here, not yet in the numbers that came
 			var err error
 			add := map[string]any{"up": gorm.Expr("up + ?", u.Up), "down": gorm.Expr("down + ?", u.Down)}
-			if email, ok := strings.CutPrefix(u.Key, "c:"); ok {
+			if u.RowId > 0 && u.Key[0] == 'c' {
+				err = tx.Table("client_traffics").Where("id = ? AND COALESCE(term, 0) = ?", u.RowId, u.Term).Updates(add).Error
+			} else if u.RowId > 0 {
+				err = tx.Table("inbounds").Where("id = ?", u.RowId).Updates(add).Error
+			} else if email, ok := strings.CutPrefix(u.Key, "c:"); ok {
 				err = tx.Table("client_traffics").Where("email = ?", email).Updates(add).Error
 			} else {
 				err = tx.Table("inbounds").Where("tag = ?", u.Key[2:]).Updates(add).Error
@@ -713,6 +847,11 @@ func applyCopy(c *mirrorCopy, hash string) error {
 				if err := tx.Create(&model.Setting{Key: k, Value: v}).Error; err != nil {
 					return err
 				}
+			}
+		}
+		for _, f := range with {
+			if err := f(tx); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -893,7 +1032,7 @@ func (s *XrayService) leaveOut(cfg *xray.Config) {
 			held[string(in.Listen)+" "+string(in.Port)] = true
 		}
 	}
-	left := []string{}
+	left, busy := []string{}, map[string]string{}
 	cfg.InboundConfigs = slices.DeleteFunc(cfg.InboundConfigs, func(in xray.InboundConfig) bool {
 		if in.Tag == "api" || held[string(in.Listen)+" "+string(in.Port)] {
 			return false
@@ -906,7 +1045,11 @@ func (s *XrayService) leaveOut(cfg *xray.Config) {
 		} else if ip != nil && !ip.IsUnspecified() && !isLocalIP(ip) {
 			why = "address"
 		} else if n, err := strconv.Atoi(port); err == nil {
-			why = portTaken(listen, n)
+			if why = portTaken(listen, n); why != "" {
+				if who := portHolder(n); who != "" {
+					busy[port] = who
+				}
+			}
 		}
 		if why != "" {
 			left = append(left, port+" "+why)
@@ -916,6 +1059,7 @@ func (s *XrayService) leaveOut(cfg *xray.Config) {
 	slices.Sort(left)
 	mirrorAgent.mu.Lock()
 	defer mirrorAgent.mu.Unlock()
+	mirrorAgent.busy = busy
 	if !slices.Equal(mirrorAgent.left, left) {
 		mirrorAgent.left = left
 		if len(left) > 0 {

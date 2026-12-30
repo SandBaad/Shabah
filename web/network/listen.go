@@ -2,8 +2,12 @@ package network
 
 import (
 	"crypto/tls"
+	"fmt"
 	"net"
+	"os"
 	"strconv"
+	"sync"
+	"time"
 )
 
 // Inside is where a server answers whose certificate cannot be used: HTTPS was
@@ -17,11 +21,63 @@ func ChosenTLS(certFile, keyFile, domain string) (*tls.Config, error) {
 	if certFile == "" && keyFile == "" {
 		return nil, nil
 	}
-	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	f := &certFiles{cert: certFile, key: keyFile}
+	first, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return nil, err
 	}
-	return NewTLSConfig(cert, domain), nil
+	f.now, f.seen, f.at = &first, f.stamp(), time.Now()
+	c := NewTLSConfig(first, domain)
+	allows := c.GetCertificate
+	c.Certificates = nil
+	c.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		if allows != nil {
+			if _, err := allows(hello); err != nil {
+				return nil, err
+			}
+		}
+		return f.get(), nil
+	}
+	return c, nil
+}
+
+// certFiles is a certificate that somebody else renews on the disk, such as
+// acme.sh. The new one is used within a minute, without a restart.
+type certFiles struct {
+	cert, key string
+
+	mu   sync.Mutex
+	now  *tls.Certificate
+	seen string
+	at   time.Time
+}
+
+func (f *certFiles) stamp() string {
+	out := ""
+	for _, p := range []string{f.cert, f.key} {
+		if st, err := os.Stat(p); err == nil {
+			out += fmt.Sprint(st.ModTime().UnixNano(), " ", st.Size(), " ")
+		}
+	}
+	return out
+}
+
+var certLookEvery = time.Minute
+
+func (f *certFiles) get() *tls.Certificate {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if time.Since(f.at) < certLookEvery {
+		return f.now
+	}
+	f.at = time.Now()
+	if s := f.stamp(); s != f.seen {
+		// one of the two may be written already and the other not yet
+		if c, err := tls.LoadX509KeyPair(f.cert, f.key); err == nil {
+			f.now, f.seen = &c, s
+		}
+	}
+	return f.now
 }
 
 // Listen opens the port, for HTTPS when there is a configuration for it.

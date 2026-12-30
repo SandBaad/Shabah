@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -425,7 +426,54 @@ func sortIPsByLastSeen(ips map[string]int64) []string {
 	return result
 }
 
+// allowedThere are the addresses that hold a place of a client's limit on the
+// other server while the main one and its backup both serve. An address counts
+// once, wherever it is.
+var allowedThere struct {
+	mu  sync.Mutex
+	at  time.Time
+	ips map[string][]string
+}
+
+func setAllowedThere(m map[string][]string) {
+	allowedThere.mu.Lock()
+	defer allowedThere.mu.Unlock()
+	allowedThere.ips, allowedThere.at = m, time.Now()
+}
+
+func allowedElsewhere(email string) []string {
+	allowedThere.mu.Lock()
+	defer allowedThere.mu.Unlock()
+	if time.Since(allowedThere.at) > 40*time.Second {
+		return nil
+	}
+	return allowedThere.ips[email]
+}
+
+// allowedHere is what the other server has to know.
+func allowedHere() map[string][]string {
+	out := map[string][]string{}
+	if !ipLimitEnabled() {
+		return out
+	}
+	ipLimitMu.Lock()
+	defer ipLimitMu.Unlock()
+	for email, s := range ipLimitClients {
+		for ip := range s.Allowed {
+			out[email] = append(out[email], ip)
+		}
+	}
+	return out
+}
+
 func updateIpLimitOnlineIPs(onlineUsers []xray.OnlineUserInfo) {
+	updateIpLimitOnlineIPsAs(MirrorOn(), onlineUsers)
+}
+
+// updateIpLimitOnlineIPsAs: where both servers let somebody in at the same
+// moment, the backup yields.
+func updateIpLimitOnlineIPsAs(yields bool, onlineUsers []xray.OnlineUserInfo) {
+
 	onlineMap := make(map[string]xray.OnlineUserInfo, len(onlineUsers))
 	for _, user := range onlineUsers {
 		onlineMap[user.Email] = user
@@ -457,6 +505,29 @@ func updateIpLimitOnlineIPs(onlineUsers []xray.OnlineUserInfo) {
 
 		limit := int(state.IpLimit)
 		ordered := sortIPsByLastSeen(info.IPs)
+		if there := allowedElsewhere(email); len(there) > 0 {
+			taken := 0
+			for _, ip := range there {
+				if _, here := info.IPs[ip]; here {
+					state.Allowed[ip] = struct{}{} // the same phone on both
+				} else {
+					taken++
+				}
+			}
+			slices.SortStableFunc(ordered, func(a, b string) int { // those keep their place first
+				x, y := slices.Contains(there, a), slices.Contains(there, b)
+				switch {
+				case x == y:
+					return 0
+				case x:
+					return -1
+				}
+				return 1
+			})
+			if limit = max(limit-taken, 0); !yields {
+				limit = max(limit, min(len(state.Allowed), int(state.IpLimit))) // who has a place here keeps it
+			}
+		}
 		state.IPs = ordered
 
 		// A carried-over safe set can outgrow a limit that was lowered since;

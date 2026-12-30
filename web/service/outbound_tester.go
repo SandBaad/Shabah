@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -48,12 +50,6 @@ func (s *OutboundService) testSingleOutbound(outbound *model.Outbound, testURL s
 		Tag: outbound.Tag,
 	}
 
-	port, err := getFreePort()
-	if err != nil {
-		result.Message = err.Error()
-		return result
-	}
-
 	outboundConfig := outbound.GenXrayOutboundConfig()
 	outboundConfig.Tag = "proxy"
 	outboundJson, err := json.MarshalIndent(outboundConfig, "    ", "  ")
@@ -62,15 +58,32 @@ func (s *OutboundService) testSingleOutbound(outbound *model.Outbound, testURL s
 		return result
 	}
 
+	delay, err := testOutboundJSON(outboundJson, testURL)
+	if err != nil {
+		result.Message = err.Error()
+		return result
+	}
+	result.Success = true
+	result.Delay = delay
+	logger.Debug("Outbound test succeeded:", outbound.Tag, delay, "ms")
+	return result
+}
+
+// testOutboundJSON opens a website through an outbound with the tag "proxy",
+// in a core of its own.
+func testOutboundJSON(outboundJson []byte, testURL string) (int64, error) {
+	port, err := getFreePort()
+	if err != nil {
+		return 0, err
+	}
 	configContent := config.GetTestXrayTemplate()
 	configContent = strings.Replace(configContent, "__INBOUND_PORT__", strconv.Itoa(port), 1)
 	configContent = strings.Replace(configContent, "__OUTBOUND__", string(outboundJson), 1)
 
 	binFolder := config.GetBinFolderPath()
 	configPath := filepath.Join(binFolder, fmt.Sprintf("test_outbound_%d.json", port))
-	if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
-		result.Message = err.Error()
-		return result
+	if err := os.WriteFile(configPath, []byte(configContent), 0o600); err != nil {
+		return 0, err
 	}
 	defer os.Remove(configPath)
 
@@ -90,33 +103,31 @@ func (s *OutboundService) testSingleOutbound(outbound *model.Outbound, testURL s
 	cmd := exec.Command(binaryPath, "-c", absConfigPath)
 	cmd.Dir = absBinFolder
 	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+absBinFolder)
+	said := &bytes.Buffer{}
+	cmd.Stdout, cmd.Stderr = said, said
 	if err := cmd.Start(); err != nil {
-		result.Message = err.Error()
-		return result
+		return 0, err
 	}
 	defer func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-			_, _ = cmd.Process.Wait()
-		}
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 	}()
 
 	if err := waitForPort(port, 5*time.Second); err != nil {
-		result.Message = "xray failed to start: " + err.Error()
-		return result
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait() // what it said is complete now
+		return 0, fmt.Errorf("%w: %v %s", errTestCore, err, truncateRunes(lastLine(said.Bytes()), 300))
 	}
 
-	delay, err := measureDelay(port, testURL)
-	if err != nil {
-		result.Message = err.Error()
-		return result
-	}
-
-	result.Success = true
-	result.Delay = delay
-	logger.Debug("Outbound test succeeded:", outbound.Tag, delay, "ms")
-	return result
+	return measureDelay(port, testURL)
 }
+
+// errTestCore is a config that a core as a client does not take at all, which
+// says nothing about the server it leads to.
+var errTestCore = errors.New("xray failed to start")
+
+// errTestStatus is a website that answered, but not with the page.
+var errTestStatus = errors.New("unexpected status code")
 
 func getFreePort() (int, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -165,7 +176,7 @@ func measureDelay(port int, testURL string) (int64, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return 0, common.NewErrorf("unexpected status code: %d", resp.StatusCode)
+		return time.Since(start).Milliseconds(), fmt.Errorf("%w: %d", errTestStatus, resp.StatusCode)
 	}
 	return time.Since(start).Milliseconds(), nil
 }

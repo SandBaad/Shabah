@@ -22,11 +22,12 @@ import (
 //
 //	'S' version command status | number (4) | nonce (8) | signature (16)
 const (
-	askEcho = 'E' // are you there
-	askPort = 'T' // does something answer at your port n
-	askBulk = 'B' // send me n bytes
-	askWake = 'W' // the main server is lost: take its users, for n seconds
-	askDoor = 'D' // where do clients' connections come in, and did test note n get there
+	askEcho  = 'E' // are you there
+	askPort  = 'T' // does something answer at your port n
+	askBulk  = 'B' // send me n bytes
+	askWake  = 'W' // the main server is lost: take its users, for n seconds
+	askRoute = 'R' // does the route known by number n still lead to you
+	askDoor  = 'D' // where do clients' connections come in, and did test note n get there
 
 	askLen     = 32
 	askMaxBulk = 4 << 20
@@ -80,6 +81,7 @@ func askExit(c net.Conn, key string, cmd byte, n uint32, limit time.Duration) (u
 
 // echoAnswer answers at one address.
 type echoAnswer struct {
+	pair int
 	addr string
 	key  string
 	stop context.CancelFunc
@@ -89,9 +91,9 @@ type echoAnswer struct {
 // onWake is called when an entry asks this server to take the users over.
 var onWake = func(time.Duration) bool { return false }
 
-func startEchoAnswer(ip string, port int, key string) *echoAnswer {
+func startEchoAnswer(pair int, ip string, port int, key string) *echoAnswer {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &echoAnswer{addr: net.JoinHostPort(ip, strconv.Itoa(port)), key: key, stop: cancel, done: make(chan struct{})}
+	s := &echoAnswer{pair: pair, addr: net.JoinHostPort(ip, strconv.Itoa(port)), key: key, stop: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
 		told := false
@@ -170,6 +172,16 @@ func (s *echoAnswer) one(c net.Conn, ip string) (more bool) {
 		} else {
 			reply(0)
 		}
+	case askRoute:
+		yes, sure := routeAnswer(s.pair, n)
+		if !sure {
+			return // no word is better than a wrong one
+		}
+		if yes {
+			reply(1)
+		} else {
+			reply(0)
+		}
 	case askDoor:
 		reply(doors.ask(ip, uint16(n)))
 	case askBulk:
@@ -223,7 +235,7 @@ func (e *echoSet) apply(cs []CarrySpec) {
 	}
 	for pair, c := range want {
 		if e.run[pair] == nil {
-			e.run[pair] = startEchoAnswer(c.Exit, c.Echo, c.Key)
+			e.run[pair] = startEchoAnswer(pair, c.Exit, c.Echo, c.Key)
 		}
 	}
 }

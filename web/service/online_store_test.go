@@ -617,3 +617,60 @@ func TestNoticeLost(t *testing.T) {
 		t.Fatal("not TCP: ", v)
 	}
 }
+
+// One limit for the main server and its backup, however people are spread.
+func TestIpLimitAcrossBothServers(t *testing.T) {
+	type side struct {
+		clients map[string]*IpLimitClientState
+		blocked map[blockedKey]int64
+	}
+	oldC, oldB := ipLimitClients, blockedIPs
+	defer func() { ipLimitClients, blockedIPs = oldC, oldB; setAllowedThere(nil) }()
+	sides := []*side{{}, {}}
+	for _, s := range sides {
+		s.clients = map[string]*IpLimitClientState{"ann": {IpLimit: 1, Port: 443, Allowed: map[string]struct{}{}}}
+		s.blocked = map[blockedKey]int64{}
+	}
+	allowed := func(i int) (out []string) {
+		for ip := range sides[i].clients["ann"].Allowed {
+			out = append(out, ip)
+		}
+		return out
+	}
+	look := func(i int, there []string, ips ...string) {
+		ipLimitClients, blockedIPs = sides[i].clients, sides[i].blocked
+		setAllowedThere(map[string][]string{"ann": there})
+		on := map[string]int64{}
+		for n, ip := range ips {
+			on[ip] = int64(n + 1)
+		}
+		updateIpLimitOnlineIPsAs(i == 1, []xray.OnlineUserInfo{{Email: "ann", IPs: on}})
+	}
+	is := func(what string, main, backup int) {
+		t.Helper()
+		if a, b := len(allowed(0)), len(allowed(1)); a != main || b != backup {
+			t.Errorf("%s: %d and %d, want %d and %d", what, a, b, main, backup)
+		}
+	}
+	look(1, nil, "192.0.2.1")
+	look(0, allowed(1), "192.0.2.2")
+	is("who was first stays", 0, 1)
+	if len(sides[0].blocked) != 1 {
+		t.Error("the second one was not turned away")
+	}
+	look(0, allowed(1), "192.0.2.1")
+	look(1, allowed(0), "192.0.2.1")
+	look(0, allowed(1), "192.0.2.1")
+	is("the same phone on both", 1, 1)
+	look(0, nil)
+	look(1, nil)
+	look(0, nil, "192.0.2.3") // at the same moment
+	look(1, nil, "192.0.2.4")
+	a, b := allowed(0), allowed(1)
+	look(0, b, "192.0.2.3")
+	look(1, a, "192.0.2.4")
+	is("the backup gives way", 1, 0)
+	look(0, allowed(1))
+	look(1, allowed(0), "192.0.2.4")
+	is("and gets its turn when the other one leaves", 0, 1)
+}

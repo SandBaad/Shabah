@@ -164,7 +164,7 @@ func TestWaysOfPair(t *testing.T) {
 }
 
 func TestAsk(t *testing.T) {
-	s := startEchoAnswer("127.0.0.1", freePort(t), "secret")
+	s := startEchoAnswer(1, "127.0.0.1", freePort(t), "secret")
 	defer s.close()
 	dial := func() net.Conn {
 		for range 50 {

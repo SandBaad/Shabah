@@ -55,11 +55,11 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink := g.Group(a.subPath)
 	gJson := g.Group(a.subJsonPath)
 
-	gLink.GET(":subid", a.subs)
+	gLink.GET(":subid", oneAtATime, a.subs)
 	gLink.GET(":subid/:file", a.pageFile)
 	gLink.POST(":subid/ads", a.setAds)
 
-	gJson.GET(":subid", a.subJsons)
+	gJson.GET(":subid", oneAtATime, a.subJsons)
 }
 
 func (a *SUBController) subs(c *gin.Context) {
@@ -67,6 +67,12 @@ func (a *SUBController) subs(c *gin.Context) {
 	host := c.Request.Host
 	if colonIndex := strings.LastIndex(host, ":"); colonIndex != -1 {
 		host, _, _ = net.SplitHostPort(c.Request.Host)
+	}
+	if c.GetHeader(service.CheckHeader) != "" {
+		if v, ok := service.AnswerServeCheck(c.Request, host); ok {
+			c.JSON(200, v)
+			return
+		}
 	}
 	subs, header, err := a.subService.GetSubs(subId, service.ShareHost(host))
 	if err == nil && a.look.Page && wantsPage(c.Request) && a.page(c, subId, subs) {

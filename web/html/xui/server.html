@@ -62,7 +62,7 @@
             <main class="sb-page sv" style="display: flex" :class="{ 'is-wait': !ready }">
                 <div class="sv-hd">
                     <div><h1 :class="{ 'is-bad-t': head.bad }">[[ head.t ]]</h1><p>[[ head.s ]]</p>
-                        <p v-if="left" class="is-warn-t">[[ left ]]</p></div>
+                        <p v-if="left" class="is-warn-t">[[ left ]]</p><p v-if="untilWhen">[[ untilWhen ]]</p></div>
                     <div class="sb-btns"><button type="button" class="sb-btn" @click="info = true">{{ i18n "pages.nodes.connDetails" }}</button><button type="button" class="sb-btn" style="border-color: var(--sb-text)" :disabled="testing" @click="test"><a-icon v-if="testing" type="loading"></a-icon>{{ i18n "pages.nodes.testConn" }}</button></div>
                 </div>
                 <section class="sv-path" aria-label='{{ i18n "sb.path" }}'>
@@ -172,6 +172,12 @@
                 const l = (this.mirror || {}).left || [];
                 if (this.mirror && this.mirror.problem) return this.mirror.problem;
                 return l.length ? '{{ i18n "sb.svLeft" }}'.replace('{list}', l.map(x => '\u2068' + x.split(' ')[0] + '\u2069').join(', ')) : '';
+            },
+            // the main server is silent: how long this goes on without it
+            untilWhen() {
+                if (this.up || !(this.agent.end > this.now)) return '';
+                const at = t => '\u2068' + new Date(t * 1000).toLocaleString('{{ .lang }}'.startsWith('fa') ? 'fa-IR' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '\u2069';
+                return '{{ i18n "sb.svUntil" }}'.replace('{t}', at(this.agent.end)) + (this.agent.max > this.agent.end ? '. {{ i18n "sb.svMax" }}'.replace('{t}', at(this.agent.max)) : '.');
             },
             head() {
                 const f = t => t.replace('{name}', '\u2068' + this.name + '\u2069'), m = this.mirror;

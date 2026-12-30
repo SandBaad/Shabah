@@ -6,8 +6,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -44,6 +42,8 @@ type RelaySpec struct {
 	// leads to something else than an inbound, such as the subscription: its
 	// connections say nothing about how clients' configs do
 	Aux bool `json:"aux,omitempty"`
+	// leads to the main server itself, the only one whose "no" ends a route
+	Main bool `json:"main,omitempty"`
 	// the server that holds the same users, and whether both are used at once
 	Backup RelayEnd `json:"backup,omitzero"`
 	Spread bool     `json:"spread,omitempty"`
@@ -65,10 +65,11 @@ type RelayStatus struct {
 	Pair        int    `json:"pair,omitempty"`   // private tunnel it uses
 	Target      string `json:"target,omitempty"` // where it sends users
 	// a route with a backup: who answers right now
-	HasBackup bool `json:"hasBackup,omitempty"`
-	MainOK    bool `json:"mainOk,omitempty"`
-	BackupOK  bool `json:"backupOk,omitempty"`
-	BackupUp  bool `json:"backupUp,omitempty"` // it is there, maybe asleep
+	HasBackup bool   `json:"hasBackup,omitempty"`
+	MainOK    bool   `json:"mainOk,omitempty"`
+	BackupOK  bool   `json:"backupOk,omitempty"`
+	BackupUp  bool   `json:"backupUp,omitempty"` // it is there, maybe asleep
+	BackupTo  string `json:"backupTo,omitempty"`
 }
 
 var (
@@ -91,7 +92,6 @@ var (
 const (
 	relayDialTimeout  = 8 * time.Second
 	relayDrainTimeout = 2 * time.Minute // after one side finished
-	relayCacheTTL     = 12 * time.Hour  // routes kept while the main panel is unreachable
 )
 
 type RelayService struct {
@@ -309,7 +309,7 @@ func (s *RelayService) SpecsFor(node int) ([]RelaySpec, error) {
 				continue
 			}
 			out = append(out, withBackup(RelaySpec{ID: r.Id, Listen: r.ListenPort, Target: net.JoinHostPort(xa, strconv.Itoa(r.TargetPort)),
-				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id), Aux: aux}, r, backup))
+				Pair: p.Id, Local: ea, Device: "shb" + strconv.Itoa(p.Id), Aux: aux, Main: r.ExitNode == 0}, r, backup))
 			continue
 		}
 		host, err := s.exitAddress(r)
@@ -487,7 +487,7 @@ func (m *relayManager) Status() []RelayStatus {
 		if sp, ok := r.target.Load().(RelaySpec); ok {
 			st.Pair, st.Target = sp.Pair, sp.Target
 			if sp.Backup.Target != "" {
-				st.HasBackup = true
+				st.HasBackup, st.BackupTo = true, sp.Backup.Target
 				st.MainOK, st.BackupOK = relayEnds.state(sp)
 				if c := carries.of(sp.Backup.Pair); c != nil {
 					st.BackupUp = c.use() != ""
@@ -733,52 +733,6 @@ func (r *relayRunner) serve(ctx context.Context, in net.Conn) {
 		<-done
 		<-done
 	}
-}
-
-// ---------------------------------------------------------------------------
-// keep a node's routes across restarts, so they come up even when the main
-// panel cannot be reached ("never down"), but not forever
-// ---------------------------------------------------------------------------
-
-type relayCache struct {
-	Cluster string       `json:"cluster"`
-	Node    int          `json:"node"`
-	Expires int64        `json:"expires"`
-	Relays  []RelaySpec  `json:"relays"`
-	Tunnels []TunnelSpec `json:"tunnels"`
-	Carries []CarrySpec  `json:"carries"`
-}
-
-func saveNodeRelays(id *NodeIdentity, specs []RelaySpec, tun []TunnelSpec, car []CarrySpec) error {
-	c := relayCache{Relays: specs, Tunnels: tun, Carries: car, Expires: time.Now().Add(relayCacheTTL).Unix()}
-	if id != nil {
-		c.Cluster, c.Node = id.Cluster, id.NodeID
-	}
-	if specs == nil {
-		c.Relays = []RelaySpec{}
-	}
-	b, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	return writeSecret("relays.json", b)
-}
-
-// loadNodeRelays returns the saved plan if it belongs to this node and has
-// not expired, with its absolute deadline (a restart never extends it).
-func loadNodeRelays(id *NodeIdentity) ([]RelaySpec, []TunnelSpec, []CarrySpec, time.Time) {
-	b, err := os.ReadFile(filepath.Join(nodeDir(), "relays.json"))
-	if err != nil {
-		return nil, nil, nil, time.Time{}
-	}
-	var c relayCache
-	if json.Unmarshal(b, &c) != nil {
-		return nil, nil, nil, time.Time{}
-	}
-	if id == nil || c.Cluster != id.Cluster || c.Node != id.NodeID || time.Now().Unix() > c.Expires {
-		return nil, nil, nil, time.Time{}
-	}
-	return c.Relays, c.Tunnels, c.Carries, time.Unix(c.Expires, 0)
 }
 
 func relaysEqual(a, b []RelaySpec) bool {

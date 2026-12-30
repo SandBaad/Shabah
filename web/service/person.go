@@ -1047,7 +1047,7 @@ func (s *InboundService) syncPeople(tx *gorm.DB) (bool, error) {
 		if err := s.adjustTraffics(tx, byInbound); err != nil {
 			return false, err
 		}
-		if err := tx.Model(&xray.ClientTraffic{}).Where("person_id = ? AND expiry_time < 0", p.Id).Update("expiry_time", p.Expiry).Error; err != nil {
+		if err := tx.Model(&xray.ClientTraffic{}).Where("person_id = ? AND expiry_time < 0", p.Id).Updates(map[string]any{"expiry_time": p.Expiry, "started": gorm.Expr("? + expiry_time", p.Expiry)}).Error; err != nil {
 			return false, err
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alireza0/x-ui/config"
@@ -50,6 +51,9 @@ var openAPIFS embed.FS
 var startTime = time.Now()
 
 type Server struct {
+	again   bool // Xray was left running by the server before this one
+	serving sync.Mutex
+
 	httpServer *http.Server
 	listener   net.Listener
 
@@ -67,6 +71,13 @@ type Server struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
+}
+
+// NewServerAgain is a server for a panel that restarts while Xray goes on.
+func NewServerAgain() *Server {
+	s := NewServer()
+	s.again = true
+	return s
 }
 
 func NewServer() *Server {
@@ -282,9 +293,15 @@ func (s *Server) initRouter(inside bool) (*gin.Engine, error) {
 
 func (s *Server) startTask() {
 	service.DropOldPins()
-	err := s.xrayService.RestartXray(true)
-	if err != nil {
-		logger.Warning("start xray failed:", err)
+	if !s.again {
+		service.EndBrokenSetup()
+	}
+	// after a restart of the panel alone the core is still running and stays.
+	// What still waits for a restart of the core is done by the job below.
+	if !s.again || !s.xrayService.IsXrayRunning() || service.Slim() || service.MirrorAsleep() {
+		if err := s.xrayService.RestartXray(true); err != nil {
+			logger.Warning("start xray failed:", err)
+		}
 	}
 	// Check whether xray is running every 30 seconds
 	s.cron.AddJob("@every 30s", job.NewCheckXrayRunningJob())
@@ -294,6 +311,7 @@ func (s *Server) startTask() {
 	s.cron.AddJob("@every 1s", cron.NewChain(cron.SkipIfStillRunning(cron.DiscardLogger)).Then(job.NewIpLimitJob()))
 	s.cron.AddFunc("@every 6h", service.CleanupPeopleRecords)
 	s.cron.AddFunc("@every 6h", service.CleanupReach)
+	s.cron.AddFunc("@every 5h", service.RenewSubCert)
 	s.cron.AddFunc("@every 5m", service.LookForCore)
 	service.StartSiteFilters(s.ctx)
 	service.StartReach(s.ctx)
@@ -361,7 +379,12 @@ func (s *Server) startTask() {
 func (s *Server) Start() (err error) {
 	// This is an anonymous function, no function name
 	defer func() {
-		if err != nil {
+		if err == nil {
+			return
+		}
+		if s.again {
+			s.StopPanel() // users stay connected while the panel is repaired
+		} else {
 			s.Stop()
 		}
 	}()
@@ -376,6 +399,10 @@ func (s *Server) Start() (err error) {
 	// open the ports of existing inbounds if ufw is active
 	(&service.FirewallService{}).SyncAsync()
 
+	service.SplitOldUsage()
+	if err := service.FinishHandover(); err != nil {
+		logger.Warning("handover: ", err)
+	}
 	// server network: accept joins/heartbeats (main panel) and report (node)
 	if err := service.StartClusterServer(); err != nil {
 		logger.Warning("server network: ", err)
@@ -427,25 +454,16 @@ func (s *Server) Start() (err error) {
 		return err
 	}
 	listener, err := network.Listen(listen, port, tlsConfig)
-	if err != nil {
+	if err == nil {
+		s.serve(engine, listener, tlsConfig != nil)
+	} else if !s.again {
 		return err
-	}
-	if tlsConfig != nil {
-		logger.Info("Web server running HTTPS on", listener.Addr())
 	} else {
-		logger.Info("Web server running HTTP on", listener.Addr())
+		// people are connected: quotas, limits and subscriptions go on, and only
+		// the pages wait for the port
+		logger.Error("the pages of the panel cannot be served, next try in 5 seconds: ", err)
+		go s.serveLater(engine, listen, port, tlsConfig)
 	}
-	s.listener = listener
-
-	s.httpServer = &http.Server{
-		Handler:           engine,
-		ReadHeaderTimeout: 20 * time.Second,
-		IdleTimeout:       2 * time.Minute, // mobile networks forget quiet connections
-	}
-
-	go func() {
-		s.httpServer.Serve(listener)
-	}()
 
 	s.startTask()
 	service.StartUpdateWatch(s.ctx, func() bool { return answers(listen, port) })
@@ -458,6 +476,48 @@ func (s *Server) Start() (err error) {
 	}
 
 	return nil
+}
+
+func (s *Server) serve(engine http.Handler, l net.Listener, secure bool) bool {
+	s.serving.Lock()
+	defer s.serving.Unlock()
+	if s.ctx.Err() != nil { // it was stopped meanwhile
+		_ = l.Close()
+		return false
+	}
+	if secure {
+		logger.Info("Web server running HTTPS on", l.Addr())
+	} else {
+		logger.Info("Web server running HTTP on", l.Addr())
+	}
+	h := &http.Server{
+		Handler:           engine,
+		ReadHeaderTimeout: 20 * time.Second,
+		IdleTimeout:       2 * time.Minute, // mobile networks forget quiet connections
+	}
+	s.listener, s.httpServer = l, h
+	go func() { _ = h.Serve(l) }()
+	return true
+}
+
+func (s *Server) serveLater(engine http.Handler, listen string, port int, t *tls.Config) {
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+		// it may have been given another port on the server itself by now
+		if n, err := s.settingService.GetPort(); err == nil && n > 0 {
+			port = n
+		}
+		l, err := network.Listen(listen, port, t)
+		if err == nil {
+			s.serve(engine, l, t != nil)
+			return
+		}
+		logger.Debug("the pages of the panel: ", err)
+	}
 }
 
 // answers reports whether this panel's own web server serves pages.
@@ -476,13 +536,24 @@ func answers(listen string, port int) bool {
 	return resp.StatusCode < 500
 }
 
+// Stop ends the panel and Xray with it.
 func (s *Server) Stop() error {
+	err := s.StopPanel()
+	s.xrayService.StopXray()
+	return err
+}
+
+// StopPanel ends the panel and leaves Xray, the tunnels and the routes running.
+func (s *Server) StopPanel() error {
 	s.cancel() // pages that stay connected leave with this
 	// what an admin is just saving is finished before anything it needs goes away
-	err := network.Drain(s.httpServer, s.listener)
+	s.serving.Lock() // after cancel, so nothing begins to serve behind this
+	h, l := s.httpServer, s.listener
+	s.serving.Unlock()
+	err := network.Drain(h, l)
 	service.StopNodeAgent()
 	service.StopClusterServer()
-	s.xrayService.StopXray()
+	service.StopHandover()
 	if s.ipLimitFw != nil {
 		if err := s.ipLimitFw.Stop(); err != nil {
 			logger.Warning("stop iplimit failed:", err)

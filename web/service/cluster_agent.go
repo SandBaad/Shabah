@@ -23,6 +23,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -542,11 +544,6 @@ func StopNodeAgent() {
 }
 
 func runAgent(ctx context.Context, id *NodeIdentity) {
-	pair, err := tls.LoadX509KeyPair(filepath.Join(nodeDir(), "cert.pem"), filepath.Join(nodeDir(), "key.pem"))
-	if err != nil {
-		logger.Warning("server network: cannot load node certificate: ", err)
-		return
-	}
 	caPEM, err := os.ReadFile(filepath.Join(nodeDir(), "ca.pem"))
 	if err != nil {
 		logger.Warning("server network: cannot load CA: ", err)
@@ -554,11 +551,18 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 	}
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
-	client := clusterClient(pinnedTLS(id.Pin, pool, &pair))
+	pair, err := loadNodePair(pool)
+	if err != nil {
+		logger.Warning("server network: cannot load node certificate: ", err)
+		return
+	}
+	cfg := pinnedTLS(id.Pin, pool, nil)
+	cfg.GetClientCertificate = pair.get
+	client, bare := clusterClient(cfg), clusterClient(pinnedTLS(id.Pin, pool, nil))
 	// while the main panel cannot be reached at its address, every other try
 	// goes over a tunnel that leads to it
 	var through atomic.Bool
-	client.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if through.Load() {
 			if c, err := carries.dialMain(ctx); err == nil {
 				return c, nil
@@ -566,15 +570,34 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 		}
 		return (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
 	}
+	client.Transport.(*http.Transport).DialContext, bare.Transport.(*http.Transport).DialContext = dial, dial
 	url := "https://" + id.Addr + "/v1/heartbeat"
 	// the plan from last time starts right away, even if the main panel is
 	// unreachable, but only until its saved deadline (a restart never extends it)
 	ctl := loadNodeCtl() // the link to the main panel comes first
 	applyNodeCtl(ctl)
-	lastRelays, lastTunnels, lastCarries, deadline := loadNodeRelays(id)
-	tunnels.Apply(lastTunnels)
-	carries.Apply(lastCarries)
-	relays.Apply(lastRelays)
+	plan := loadPlan(id)
+	running := []RelaySpec{}
+	carry := func() { // what may run now, by whoever's word
+		now := time.Now()
+		if plan.keepTunnels(now, MirrorOn()) {
+			tunnels.Apply(plan.Tunnels) // tunnels first, then the routes that use them
+			carries.Apply(plan.Carries)
+		} else {
+			carries.Apply(nil)
+			tunnels.Apply(nil)
+		}
+		if act := plan.active(now); !relaysEqual(act, running) {
+			for _, r := range running {
+				if now.After(plan.until[r.ID]) && slices.ContainsFunc(plan.Relays, func(x RelaySpec) bool { return x.ID == r.ID }) {
+					logger.Warningf("server network: route %d stopped: neither the main panel nor the backup stands by it any more", r.ID)
+				}
+			}
+			relays.Apply(act)
+			running = act
+		}
+	}
+	carry()
 	lastSaved := time.Time{}
 	saveDue := false
 	mirrorAgent.start(client, "https://"+id.Addr)
@@ -604,14 +627,21 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			"ports":    ownPorts(),
 			"slim":     slim,
 			"lists":    lists,
-			"cover":    coverReport(id, lastTunnels),
+			"cover":    coverReport(id, plan.Tunnels),
 			"mirror":   mirrorAgent.report(),
+			"net":      ownMeter(),
+			"serve":    ownLook.get(),
+			"moves":    true,
 		})
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var resp heartbeatResponse
 		seen := reach.report()
 		st, err := postJSON(rctx, client, url, heartbeatRequest{Version: config.GetVersion(), Info: info, Reach: seen}, &resp)
 		cancel()
+		if err == nil && st == http.StatusOK && resp.Moved != nil && followMove(ctx, id, resp.Moved, plan, cfg) {
+			go StartNodeAgent() // it waits for this one to end
+			return
+		}
 		switch {
 		case ctx.Err() != nil:
 			return
@@ -622,30 +652,34 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			}
 			fail = 0
 			confirmPanel()
+			if resp.Cert != "" {
+				if ok, err := pair.take(resp.Cert); err != nil {
+					logger.Warning("server network: the new certificate is not usable: ", err)
+				} else if ok {
+					logger.Info("server network: this server has a new certificate")
+					client.CloseIdleConnections()
+				}
+			}
 			reach.delivered(seen, resp.Reach, resp.Watch)
 			updater.obey(resp.Update, client, "https://"+id.Addr)
 			followOwn(resp.Own)
+			ownLook.obey(resp.Serve)
 			mirrorAgent.follow(resp.Mirror, client, "https://"+id.Addr)
 			if !Slim() {
+				takeLinks(resp.Links)
 				followLists(resp.Lists)
 			}
 			// only a complete plan (routes and tunnels) counts; anything else changes nothing
 			if resp.Relays != nil && resp.Tunnels != nil {
-				if !relaysEqual(*resp.Relays, lastRelays) || !tunnelsEqual(*resp.Tunnels, lastTunnels) || !carriesEqual(resp.Carries, lastCarries) {
-					lastRelays, lastTunnels, lastCarries = *resp.Relays, *resp.Tunnels, resp.Carries
-					tunnels.Apply(lastTunnels) // tunnels first, then the routes that use them
-					carries.Apply(lastCarries)
-					relays.Apply(lastRelays)
+				if !relaysEqual(*resp.Relays, plan.Relays) || !tunnelsEqual(*resp.Tunnels, plan.Tunnels) || !carriesEqual(resp.Carries, plan.Carries) {
 					saveDue = true
-					logger.Infof("server network: %d route(s), %d tunnel(s) from the main panel", len(lastRelays), len(lastTunnels))
-				} else {
-					tunnels.Apply(lastTunnels) // rebuild anything that disappeared
-					carries.Apply(lastCarries)
+					logger.Infof("server network: %d route(s), %d tunnel(s) from the main panel", len(*resp.Relays), len(*resp.Tunnels))
 				}
-				deadline = time.Now().Add(relayCacheTTL)
+				plan.set(*resp.Relays, *resp.Tunnels, resp.Carries, time.Now())
+				carry() // also rebuilds anything that disappeared
 				// save changes at once, and renew the offline allowance now and then
-				if saveDue || time.Since(lastSaved) > 10*time.Minute {
-					if err := saveNodeRelays(id, lastRelays, lastTunnels, lastCarries); err != nil {
+				if saveDue || plan.unsaved || time.Since(lastSaved) > 10*time.Minute {
+					if err := plan.save(id); err != nil {
 						logger.Warning("server network: cannot save routes, will retry: ", err)
 						saveDue = true
 					} else {
@@ -665,7 +699,7 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 				logger.Warning("backup: ", err)
 			}
 			forgetOwn()
-			if err := saveNodeRelays(id, nil, nil, nil); err != nil {
+			if err := (&nodePlan{}).save(id); err != nil {
 				logger.Warning("server network: cannot clear saved routes: ", err)
 			}
 			return
@@ -678,18 +712,38 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			msg := fmt.Sprintf("HTTP %d", st)
 			if err != nil {
 				msg = err.Error()
+				if pair.over() || strings.Contains(msg, "expired certificate") {
+					rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+					again := pair.comeBack(rctx, bare, id)
+					cancel()
+					if again == nil {
+						logger.Info("server network: the certificate had ended, this server has a new one")
+						client.CloseIdleConnections()
+						continue
+					}
+					msg = "the certificate of this server has ended: " + again.Error()
+				}
 			}
 			setAgentStat(false, msg)
 			if fail == 3 {
 				logger.Warningf("server network: cannot reach the main panel (status %d): %v", st, err)
 			}
 		}
-		if (len(lastRelays) > 0 || len(lastTunnels) > 0) && time.Now().After(deadline) {
-			logger.Warning("server network: no plan from the main panel for too long; routes and tunnels stopped until it answers")
-			lastRelays, lastTunnels, lastCarries = nil, nil, nil
-			relays.Apply(nil)
-			carries.Apply(nil)
-			tunnels.Apply(nil)
+		if fail > 0 {
+			if len(plan.Relays) > 0 {
+				plan.ask(ctx)
+			}
+			carry()
+			// a no is saved at once: after a restart nobody may be there to repeat it
+			if plan.unsaved || time.Since(lastSaved) > 10*time.Minute {
+				if err := plan.save(id); err != nil {
+					logger.Warning("server network: cannot save routes, will retry: ", err)
+				} else {
+					lastSaved = time.Now()
+				}
+			}
+			setAgentEnd(plan.end())
+			setAgentMax(plan.limit())
 		}
 		wait := 20 * time.Second
 		if fail > 0 {
@@ -728,6 +782,8 @@ type AgentStat struct {
 	LastOK int64  `json:"lastOk"`
 	Fails  int    `json:"fails"`
 	Error  string `json:"error,omitempty"`
+	End    int64  `json:"end,omitempty"` // the main panel is silent: its routes go on until then
+	Max    int64  `json:"max,omitempty"` // and at most until then, as long as the backup stands by them
 }
 
 var (
@@ -744,6 +800,18 @@ func setAgentStat(ok bool, msg string) {
 	}
 	agentStat.Fails++
 	agentStat.Error = msg
+}
+
+func setAgentEnd(t time.Time) {
+	agentStatMu.Lock()
+	defer agentStatMu.Unlock()
+	agentStat.End = max(unixOr0(t), 0)
+}
+
+func setAgentMax(t time.Time) {
+	agentStatMu.Lock()
+	defer agentStatMu.Unlock()
+	agentStat.Max = max(unixOr0(t), 0)
 }
 
 func GetAgentStat() AgentStat {

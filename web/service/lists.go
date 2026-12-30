@@ -80,14 +80,16 @@ const (
 
 // ListState is one line on the Lists page.
 type ListState struct {
-	Key   string `json:"key"`
-	On    bool   `json:"on"`
-	Sites int    `json:"sites"`
-	IPs   int    `json:"ips"`
-	Parts int    `json:"parts"` // how many lists are inside
-	At    int64  `json:"at"`    // when it was last known to be the newest
-	Busy  bool   `json:"busy"`
-	Error string `json:"error"`
+	Key     string     `json:"key"`
+	On      bool       `json:"on"`
+	Sites   int        `json:"sites"`
+	IPs     int        `json:"ips"`
+	Parts   int        `json:"parts"` // how many lists are inside
+	At      int64      `json:"at"`    // when it was last known to be the newest
+	Busy    bool       `json:"busy"`
+	Error   string     `json:"error"`
+	Links   []ListLink `json:"links"`
+	Default []string   `json:"default"`
 }
 
 // ListsReport is what a server of the network tells the main panel.
@@ -276,9 +278,10 @@ func (l *CoreList) Update() error {
 		listWork <- struct{}{}
 		defer func() { <-listWork }()
 		var errs []error
-		for _, f := range l.files {
+		for i, f := range l.files {
+			urls, own := l.where(i)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-			err := f.update(ctx)
+			err := f.update(ctx, urls, own)
 			cancel()
 			if err != nil {
 				logger.Warningf("%s was not updated: %v", f.name, err)
@@ -303,14 +306,14 @@ func (f *coreFile) urls() []string {
 	}
 }
 
-func (f *coreFile) update(ctx context.Context) error {
+func (f *coreFile) update(ctx context.Context, urls []string, own bool) error {
 	dir := config.GetBinFolderPath()
 	dst := filepath.Join(dir, f.name)
 	have, _, _ := fileSHA256(dst)
 	part := filepath.Join(dir, pinPrefix+f.name+".part")
 	defer os.Remove(part)
 	var last error
-	for _, u := range f.urls() {
+	for _, u := range urls {
 		want := fetchSum(ctx, u+".sha256sum")
 		if want != "" && want == have {
 			return f.checked()
@@ -329,7 +332,7 @@ func (f *coreFile) update(ctx context.Context) error {
 		if got == have {
 			return f.checked()
 		}
-		if last = f.sound(part, dst); last != nil {
+		if last = f.sound(part, dst, own); last != nil {
 			continue
 		}
 		if err := f.install(part, dst, got); err != nil {
@@ -342,7 +345,7 @@ func (f *coreFile) update(ctx context.Context) error {
 }
 
 // sound refuses a file that would leave rules without their list.
-func (f *coreFile) sound(next, now string) error {
+func (f *coreFile) sound(next, now string, own bool) error {
 	b, err := os.ReadFile(next)
 	if err != nil {
 		return err
@@ -352,7 +355,7 @@ func (f *coreFile) sound(next, now string) error {
 		return fmt.Errorf("%s: %w", f.name, err)
 	}
 	for _, m := range f.must {
-		if !slices.ContainsFunc(codes, func(c listCode) bool { return c.Code == m && c.N > 0 }) {
+		if !own && !slices.ContainsFunc(codes, func(c listCode) bool { return c.Code == m && c.N > 0 }) {
 			return fmt.Errorf("the new %s has nothing about %s; the old one stays", f.name, m)
 		}
 	}
@@ -360,7 +363,7 @@ func (f *coreFile) sound(next, now string) error {
 	if err != nil {
 		return nil // anything whole is better
 	}
-	if n, o := countOf(codes), countOf(old); n < o/2 {
+	if n, o := countOf(codes), countOf(old); n < o/2 && !own {
 		return fmt.Errorf("the new %s has only %d entries instead of %d; the old one stays", f.name, n, o)
 	}
 	// a rule that names a list the file no longer has would keep the core from starting
@@ -670,6 +673,9 @@ func listStates() []ListState {
 	}
 	for _, l := range coreLists {
 		out = append(out, l.State())
+	}
+	for i := range out {
+		out[i].Links, out[i].Default = linksOf(out[i].Key), defaultLinks(out[i].Key)
 	}
 	return out
 }

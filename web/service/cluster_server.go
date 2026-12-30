@@ -90,11 +90,25 @@ func unavailable(w http.ResponseWriter, err error) {
 func StartClusterServer() error {
 	clusterSrvMu.Lock()
 	defer clusterSrvMu.Unlock()
+	cs := &ClusterService{}
+	if clusterSrv != nil && clusterCleanup == nil && cs.Enabled() { // showed the way until now
+		_ = clusterSrv.Close()
+		clusterSrv = nil
+	}
 	if clusterSrv != nil {
 		return nil
 	}
-	cs := &ClusterService{}
 	if !cs.Enabled() {
+		srv, err := movedServer()
+		if srv == nil || err != nil {
+			return err
+		}
+		ln, err := net.Listen("tcp", ":"+strconv.Itoa(cs.Port()))
+		if err != nil {
+			return err
+		}
+		clusterSrv = srv
+		go func() { _ = srv.ServeTLS(ln, "", "") }()
 		return nil
 	}
 	pair, _, err := cs.ControllerTLS()
@@ -110,6 +124,7 @@ func StartClusterServer() error {
 	mux.HandleFunc("/v1/join", h.join)
 	mux.HandleFunc("/v1/join/poll", h.poll)
 	mux.HandleFunc("/v1/heartbeat", h.heartbeat)
+	mux.HandleFunc("/v1/renew", h.renew)
 	mux.HandleFunc("/v1/leave", h.leave)
 	mux.HandleFunc("/v1/mirror", h.mirror)
 	mux.HandleFunc("/v1/file/", h.serveFile)
@@ -197,7 +212,8 @@ func StopClusterServer() {
 }
 
 type clusterHandler struct {
-	cs *ClusterService
+	cs   *ClusterService
+	asks renewAsks
 }
 
 func remoteIP(r *http.Request) string {
@@ -319,7 +335,7 @@ type heartbeatRequest struct {
 }
 
 type heartbeatResponse struct {
-	Status  string `json:"status"` // ok | revoked
+	Status  string `json:"status"` // ok | revoked | moved
 	Name    string `json:"name,omitempty"`
 	Role    string `json:"role,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -337,9 +353,17 @@ type heartbeatResponse struct {
 	Own *bool `json:"own,omitempty"`
 	// when the main panel last updated every list
 	Lists int64 `json:"lists,omitempty"`
+	// where it gets them, if not from where they are by default
+	Links *string `json:"links,omitempty"`
 	// whether this server is the main server's backup, "" if not; nil from
 	// older main panels
 	Mirror *string `json:"mirror,omitempty"`
+	// a new certificate for the same key, when the one in use ends soon
+	Cert string `json:"cert,omitempty"`
+	// the subscription moves: look from there where its name leads
+	Serve *serveOrder `json:"serve,omitempty"`
+	// the main panel is somewhere else now, or about to be
+	Moved *movedTo `json:"moved,omitempty"`
 }
 
 // verifiedNode returns the node behind the client certificate, or writes
@@ -377,6 +401,9 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	reach.fromNode(ref.Id, req.Reach)
 	pairReports.take(req.Info)
+	if err := takeMeter(ref.Node, req.Info, time.Now()); err != nil {
+		logger.Debug("server network: traffic of ", ref.Name, ": ", err) // the next one brings it along
+	}
 	specs, err := (&RelayService{}).SpecsFor(ref.Id)
 	if err != nil {
 		unavailable(w, err) // the node keeps its last routes
@@ -398,7 +425,8 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		own = &ref.Own
 	}
 	writeJSON(w, http.StatusOK, heartbeatResponse{Status: "ok", Name: ref.Name, Role: ref.Role, Version: config.GetVersion(), Relays: &specs, Tunnels: &tun, Carries: car,
-		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn(), Own: own, Lists: listsAsked(), Mirror: &ref.Mirror})
+		Update: ros.OrderFor(ref.Id), Watch: ReachOn() && reach.insideOf(ref.Node), Reach: ReachOn(), Own: own, Lists: listsAsked(), Links: listLinksNow(), Mirror: &ref.Mirror,
+		Cert: h.cs.renewalFor(ref.Id, r.TLS.VerifiedChains[0][0]), Serve: eyes.orderFor(ref.Node), Moved: handRun.way(ref.Id)})
 	go ros.Tick()
 }
 

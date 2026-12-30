@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -226,6 +227,7 @@ func (s *XrayService) GetXrayTraffic() ([]*xray.Traffic, []*xray.ClientTraffic, 
 	countersMu.Lock()
 	defer countersMu.Unlock()
 	traffics, clients, err := s.xrayAPI.GetTraffic(true)
+	clients = slices.DeleteFunc(clients, func(t *xray.ClientTraffic) bool { return isCheckUser(t.Email) })
 	if err == nil {
 		settleSpeeds(traffics, clients)
 	}
@@ -240,6 +242,7 @@ func (s *XrayService) readCounters() ([]xray.OnlineUserInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	users = withoutChecks(users)
 	realUsers(users)
 	seen := make(map[string][2]int64, len(users))
 	for i := range users {
@@ -274,6 +277,7 @@ func (s *XrayService) RefreshOnlineUsersCache() error {
 	active := filterOnline(users, seen, time.Now())
 	SetOnlineUsersCache(active)
 	trackOnline(active, time.Now())
+	noteEntryPeople(active)
 	return nil
 }
 

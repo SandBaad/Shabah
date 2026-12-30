@@ -908,6 +908,15 @@ func (s *carrySet) checksAt() map[string]int {
 	return out
 }
 
+// dialExit reaches a port of the server at the other end of one tunnel.
+func (s *carrySet) dialExit(ctx context.Context, pair, port int) (net.Conn, error) {
+	c := s.of(pair)
+	if c == nil || !c.entry() || c.use() == "" {
+		return nil, errors.New("no tunnel leads there")
+	}
+	return c.dial(ctx, c.use(), net.JoinHostPort(c.plan().Exit, strconv.Itoa(port)))
+}
+
 // dialMain reaches the main panel's server network over a tunnel, for when
 // the direct way there is filtered.
 func (s *carrySet) dialMain(ctx context.Context) (net.Conn, error) {

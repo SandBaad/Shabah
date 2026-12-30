@@ -3,6 +3,38 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.27.0
+
+Update every server of your network with this one: the main panel first, then the others from the Servers page.
+
+**The address of your main server got blocked**
+
+- Serve from the backup: with one button on the Servers page people are led to your backup server. It works with the domain of your subscription link. You change its DNS record yourself, or the panel does it through Cloudflare with a token that is used once and not kept. A map shows who serves, and the move counts as done only when the domain leads there from everywhere, your servers in Iran included. Tunnels are not touched, and the way back is the same button.
+- Make the backup the main panel: when you will not go back, the two servers change places. Clients, configs, tunnels, entry servers, the Telegram bot and the settings go along, and the former main server becomes the backup. In our tests nobody was cut off and it took about a minute. It can be repeated with the next server.
+- Links keep their names and their address, so apps do not notice. The address that was given up is left out of them.
+- The new main server renews the certificate of the subscription itself. Port 80 has to be open there for that.
+- A traffic budget for each server in Iran: enter the monthly limit and see how long it lasts at the present rate.
+
+**Backup server**
+
+- Setting one up starts by itself when you choose how it works, and a log shows each step: the copy, Xray, your entry servers, a website opened through it. It says plainly what was not tried.
+- Routes go on for up to 30 days while the main server is silent, as long as the backup stands by them. Before it was 12 hours.
+- What people do on the backup, such as new devices, reaches the main panel when it is back.
+- Usage from the backup is counted for the right client also after a name was given to somebody else, a reset or a renewal, and a term that begins there begins at that moment.
+- An IP limit counts both servers together while both serve.
+- Certificates of joined servers are renewed by themselves. Before, a server would have dropped out of the network after a year.
+
+**Fixed**
+
+- Usage by config, for clients that came from 3x-ui: 3x-ui had one count per client, and all of it was shown at the first config. It is now a line of its own. Totals and quotas do not change.
+- A certificate that was renewed on the server, by acme.sh for instance, is used within a minute. The panel and the subscription kept the old one until the next restart.
+- Subscriptions answer much faster with many clients. In a test 500 at once took 2 seconds instead of 29, and none failed.
+- The subscription server keeps its port when the panel restarts while its settings change.
+
+**New**
+
+- Lists: every list on the Lists page opens to show the links it comes from. Change them, add your own, check them, or go back to the defaults. All servers of the network use the same links.
+
 ## 1.26.1
 
 After this update everybody has to log in to the panel once, with the same username and password. Your clients need to do nothing.

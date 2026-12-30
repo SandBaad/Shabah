@@ -8,6 +8,15 @@ import (
 	"github.com/alireza0/x-ui/database/model"
 )
 
+// NameOf is asked with every refresh of an app, so it looks at one row only.
+func (s *PersonService) NameOf(subID string) string {
+	var p model.Person
+	if subID == "" || database.GetDB().Select("name").Where("sub_id = ?", subID).Limit(1).Find(&p).Error != nil {
+		return ""
+	}
+	return p.Name
+}
+
 // BySub is the person a subscription belongs to, as the panel shows them, or
 // nil when nobody has it.
 func (s *PersonService) BySub(subID string) (*PersonView, error) {

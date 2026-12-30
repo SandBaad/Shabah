@@ -136,12 +136,21 @@
                                             <div><b>[[ l.name ]]</b><small>[[ l.text ]]</small><small v-if="l.error && !l.busy" class="is-bad-t">{{ i18n "sb.adsFailed" }}:<br><span dir="ltr" style="unicode-bidi: isolate">[[ l.error ]]</span></small></div>
                                             <div class="sb-ls-n"><b>[[ l.on || l.count ? l.count : '' ]]</b><small>[[ l.busy ? '{{ i18n "sb.adsUpdating" }}' : !l.on ? '{{ i18n "sb.lsOff" }}' : l.at ? fltDate(l.at) : '{{ i18n "sb.adsNone" }}' ]]</small></div>
                                             <button type="button" class="sb-ib" :disabled="!l.on || l.busy" :aria-label="'{{ i18n "sb.adsUpdate" }}: ' + l.name" @click="updateList(l.key)"><svg class="sb-ic" :class="{ 'is-turning': l.busy }"><use href="#i-re"/></svg></button>
+                                            <button type="button" class="sb-ib" :aria-expanded="String(lk.key === l.key)" :aria-label="'{{ i18n "sb.lsLinks" }}: ' + l.name" @click="linksOpen(l)"><svg class="sb-ic" :style="{ transform: lk.key === l.key ? 'rotate(180deg)' : '' }"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                                            <form v-if="lk.key === l.key" class="sb-lk" @submit.prevent="linksSave">
+                                                <div v-for="(r, i) in lk.rows" :key="r.id" class="sb-lk-i"><label :for="'lk' + r.id">[[ lk.fixed ? ['{{ i18n "sb.lkSites" }}', '{{ i18n "sb.lkIps" }}'][i] : linkName(r.url) || '{{ i18n "sb.lkNew" }}' ]]<small :class="{ 'is-warn-t': r.url && !lk.def.includes(r.url) }">[[ !r.url ? '' : lk.def.includes(r.url) ? '{{ i18n "sb.lkDefault" }}' : '{{ i18n "sb.lkOwn" }}' ]]</small></label>
+                                                    <div><input :id="'lk' + r.id" v-model.trim="r.url" type="url" class="ant-input" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://" @input="r.note = ''"><button v-if="!lk.fixed" type="button" class="sb-ib" aria-label="{{ i18n "delete" }}" @click="lk.rows.splice(i, 1)"><svg class="sb-ic"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+                                                    <small v-if="r.note" :class="r.ok ? 'is-ok-t' : 'is-bad-t'" role="status">[[ r.note ]]</small></div>
+                                                <button v-if="!lk.fixed" type="button" class="sb-lk-add" @click="lk.rows.push({ id: ++lk.n, url: '', note: '' })">+ {{ i18n "sb.lkAdd" }}</button>
+                                                <p>[[ lk.fixed ? '{{ i18n "sb.lkHintDat" }}' : '{{ i18n "sb.lkHintText" }}' ]]</p>
+                                                <div class="sb-btns"><button type="submit" class="sb-btn is-main" :disabled="lk.busy || l.busy">{{ i18n "sb.lkSave" }}</button><button type="button" class="sb-btn" :disabled="lk.busy" @click="linksCheck"><a-icon v-if="lk.busy" type="loading"></a-icon>{{ i18n "sb.mvVerify" }}</button><button type="button" class="sb-btn" :disabled="lk.busy" @click="lk.rows = lk.def.map(url => ({ id: ++lk.n, url, note: '' }))">{{ i18n "sb.lkBack" }}</button></div>
+                                            </form>
                                         </div>
                                         <label class="sb-ls-a"><span><b>{{ i18n "sb.lsAuto" }}</b><small>{{ i18n "sb.lsAutoHint" }}</small></span><a-switch :checked="lists.auto" @change="listsAuto"></a-switch></label>
                                     </section>
                                     <section v-if="lists && lists.servers.length" class="sec-card sb-ls">
                                         <h2 class="sb-h2">{{ i18n "sb.lsServers" }}</h2><p>{{ i18n "sb.lsServersHint" }}</p>
-                                        <div v-for="n in lists.servers" :key="n.name" class="sb-ls-r"><div><b>[[ n.name ]]</b><small v-if="n.error" class="is-bad-t" dir="ltr">[[ n.error ]]</small></div><div class="sb-ls-n"><small :class="{ 'is-bad-t': n.state === 'failed' }">[[ { ok: n.at ? fltDate(n.at) : '—', busy: '{{ i18n "sb.adsUpdating" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}' }[n.state] ]]</small></div></div>
+                                        <div v-for="n in lists.servers" :key="n.name" class="sb-ls-r is-two"><div><b>[[ n.name ]]</b><small v-if="n.error" class="is-bad-t" dir="ltr">[[ n.error ]]</small></div><div class="sb-ls-n"><small :class="{ 'is-bad-t': n.state === 'failed' }">[[ { ok: n.at ? fltDate(n.at) : '—', busy: '{{ i18n "sb.adsUpdating" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}' }[n.state] ]]</small></div></div>
                                     </section>
                                 </div>
                             </a-tab-pane>{{ end }}
@@ -653,7 +662,7 @@
                 guardSaved: { enable: true, maxAttempts: 5, lockMinutes: 15 },
                 guardBusy: false,
                 tab: '1',
-                flt: null, fltWait: '', lists: null, listsFollow: false,
+                flt: null, fltWait: '', lists: null, listsFollow: false, lk: { key: '', rows: [], def: [], fixed: false, busy: false, n: 0 },
                 via: { node: 0, servers: [] }, viaBusy: false, mailBusy: false,
                 events: [
                     { id: 'login', name: '{{ i18n "sb.evLogin" }}', own: true }, { id: 'loginFail', name: '{{ i18n "sb.evLoginFail" }}', own: true },
@@ -746,6 +755,31 @@
                 async updateList(key) {
                     const msg = await HttpUtil.post('/xui/lists/update/' + key);
                     if (msg.success) { this.lists = msg.obj; this.followLists(true); }
+                },
+                linkName(u) { // whose list it is
+                    const p = u.replace(/^https?:\/\//, '').split('/');
+                    return /^(raw\.githubusercontent\.com|github\.com)$/.test(p[0]) && p[1] ? p[1] : p[0] === 'cdn.jsdelivr.net' && p[2] ? p[2] : p[0];
+                },
+                linksOpen(l) {
+                    if (this.lk.key === l.key) { this.lk.key = ''; return; }
+                    Object.assign(this.lk, { key: l.key, def: l.default, fixed: l.key === 'world' || l.key === 'iran', rows: l.links.map(x => ({ id: ++this.lk.n, url: x.url, note: '' })) });
+                },
+                async linksCheck() {
+                    this.lk.busy = true;
+                    const key = this.lk.key;
+                    for (const r of this.lk.rows.filter(r => r.url)) {
+                        const msg = await HttpUtil.post('/xui/lists/check', { key, url: r.url }, { silent: true, timeout: 90000 });
+                        this.$set(r, 'ok', msg.success); r.note = msg.success ? '{{ i18n "sb.lkWorks" }}'.replace('{n}', msg.obj.toLocaleString('en')) : msg.msg === 'listLink' ? '{{ i18n "sb.lkBad" }}' : '{{ i18n "sb.lkFails" }} \u2068' + msg.msg + '\u2069';
+                    }
+                    this.lk.busy = false;
+                },
+                async linksSave() {
+                    this.lk.busy = true;
+                    const msg = await HttpUtil.post('/xui/lists/links', { data: JSON.stringify({ key: this.lk.key, links: this.lk.rows.map(r => r.url).filter(Boolean) }) }, { silent: true });
+                    this.lk.busy = false;
+                    if (!msg.success) { this.$message.error(msg.msg === 'listLink' ? '{{ i18n "sb.lkBad" }}' : msg.msg); return; }
+                    this.lists = msg.obj; this.lk.key = '';
+                    this.followLists(true);
                 },
                 async listsAuto(on) { const msg = await HttpUtil.post('/xui/lists/auto', { on }); if (msg.success) this.lists = msg.obj; },
                 async followLists(tell) {
@@ -999,7 +1033,7 @@
                 listRows() {
                     const T = { ads: ['{{ i18n "sb.lsAds" }}', 'HaGeZi, PersianBlocker'], adult: ['{{ i18n "sb.lsAdult" }}', 'HaGeZi'], world: ['{{ i18n "sb.lsWorld" }}', '{{ i18n "sb.lsWorldText" }}'], iran: ['{{ i18n "sb.lsIran" }}', '{{ i18n "sb.lsIranText" }}'] };
                     const n = (v, t) => v ? t.replace('{n}', v.toLocaleString('en')) : '';
-                    return this.lists.lists.map(l => ({ ...l, name: T[l.key][0], text: T[l.key][1], count: l.key === 'world' ? n(l.parts, '{{ i18n "sb.lsParts" }}') : n(l.sites, '{{ i18n "sb.lsSites" }}') }));
+                    return this.lists.lists.map(l => ({ ...l, name: T[l.key][0], text: l.links.some(x => x.own) ? [...new Set(l.links.map(x => this.linkName(x.url)))].join(', ') : T[l.key][1], count: l.key === 'world' ? n(l.parts, '{{ i18n "sb.lsParts" }}') : n(l.sites, '{{ i18n "sb.lsSites" }}') }));
                 },
                 filters() {
                     return !this.flt ? [] : [

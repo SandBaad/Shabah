@@ -329,9 +329,17 @@ func TestBackupReportsOldNames(t *testing.T) {
 	// a name somebody has now is theirs
 	_, _, err = s.Save(PersonInput{Name: "mina", Enable: true, Inbounds: []int{ids["plain"]}})
 	must(t, err)
-	must(t, countMirror(n.Id, 101, map[string]mirrorCount{"c:mina": {Down: 9}}))
+	at := time.Now().UnixMilli() + 2000
+	must(t, countMirror(n.Id, at, map[string]mirrorCount{"c:mina": {Down: 7}})) // of before or after: nobody can tell
+	if v := byName("mina"); v.Down != 0 {
+		t.Errorf("new mina pays for somebody: %d", v.Down)
+	}
+	must(t, countMirror(n.Id, at+1, map[string]mirrorCount{"c:mina": {Down: 9}}))
 	if v := byName("mina"); v.Down != 9 {
 		t.Errorf("new mina: %d", v.Down)
+	}
+	if v := byName("mina3"); v.Up+v.Down != 705 {
+		t.Errorf("the one who had the name: %d", v.Up+v.Down)
 	}
 }
 

@@ -31,7 +31,17 @@ func NewNodesController(g *gin.RouterGroup) *NodesController {
 	n.POST("/own", a.own)
 	n.POST("/mirror", a.mirror)
 	n.POST("/mirror/wake", a.mirrorWake)
+	n.POST("/mirror/setup", a.mirrorSetup)
+	n.POST("/mirror/state", a.mirrorState)
 	n.POST("/mirror/keep", a.mirrorKeep)
+	n.POST("/serve", a.serve)
+	n.POST("/serve/check", a.serveCheck)
+	n.POST("/serve/start", freshOnly(a.serveStart))
+	n.POST("/serve/back", freshOnly(a.serveBack))
+	n.POST("/serve/dns", freshOnly(a.serveDNS))
+	n.POST("/serve/limit", a.serveLimit)
+	n.POST("/handover", freshOnly(a.handover))
+	n.POST("/handover/cancel", a.handoverCancel)
 	n.POST("/smart", a.smart)
 	n.POST("/try", a.try)
 	n.POST("/way", a.way)
@@ -291,6 +301,27 @@ func (a *NodesController) mirror(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.clusterService.SetMirror(f.ID, f.Mode))
 }
 
+// mirrorSetup makes a server the backup and looks at everything it will need.
+func (a *NodesController) mirrorSetup(c *gin.Context) {
+	var f struct {
+		ID   int    `form:"id"`
+		Mode string `form:"mode"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	if err := a.clusterService.StartMirrorSetup(f.ID, f.Mode); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.mirrorState(c)
+}
+
+func (a *NodesController) mirrorState(c *gin.Context) {
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: a.clusterService.MirrorSetup()})
+}
+
 func (a *NodesController) mirrorWake(c *gin.Context) {
 	var f struct {
 		ID int  `form:"id"`
@@ -306,6 +337,80 @@ func (a *NodesController) mirrorWake(c *gin.Context) {
 // mirrorKeep is called on the backup: the main server is gone for good.
 func (a *NodesController) mirrorKeep(c *gin.Context) {
 	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), service.KeepMirror())
+}
+
+// serve says who serves and how far a move is. The page translates the errors
+// of these, each is one word and maybe a reason.
+func (a *NodesController) serve(c *gin.Context) {
+	v, err := a.clusterService.ServeView()
+	serveAnswer(c, v, err)
+}
+
+func (a *NodesController) serveCheck(c *gin.Context) {
+	v, err := a.clusterService.CheckServe(c.Request.Context())
+	serveAnswer(c, v, err)
+}
+
+func (a *NodesController) serveStart(c *gin.Context) {
+	if err := a.clusterService.StartServe(c.PostForm("name")); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.serve(c)
+}
+
+func (a *NodesController) serveBack(c *gin.Context) {
+	if err := a.clusterService.ServeBack(c.PostForm("address")); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.serve(c)
+}
+
+// handover makes the backup the main server, and this one its backup.
+func (a *NodesController) handover(c *gin.Context) {
+	if err := a.clusterService.StartHandover(); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.serve(c)
+}
+
+func (a *NodesController) handoverCancel(c *gin.Context) {
+	if err := a.clusterService.CancelHandover(); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	a.serve(c)
+}
+
+// serveDNS looks at the record with the token of the owner, or changes it.
+func (a *NodesController) serveDNS(c *gin.Context) {
+	v, err := a.clusterService.MoveName(c.Request.Context(), c.PostForm("token"), c.PostForm("from"), c.PostForm("apply") == "true")
+	serveAnswer(c, v, err)
+}
+
+func (a *NodesController) serveLimit(c *gin.Context) {
+	var f struct {
+		ID    int    `form:"id"`
+		Limit int64  `form:"limit"`
+		Day   int    `form:"day"`
+		Count string `form:"count"`
+		Used  int64  `form:"used"`
+	}
+	if err := c.ShouldBind(&f); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), a.clusterService.SetEntryLimit(f.ID, f.Limit, f.Day, f.Count, f.Used))
+}
+
+func serveAnswer(c *gin.Context, v any, err error) {
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, entity.Msg{Success: true, Obj: v})
 }
 
 func (a *NodesController) smart(c *gin.Context) {

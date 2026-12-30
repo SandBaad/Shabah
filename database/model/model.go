@@ -284,9 +284,60 @@ type TunnelPair struct {
 // MirrorUsage is traffic a backup counted and the main panel does not know of
 // yet. Key is "c:" and a client's email or "i:" and an inbound's tag.
 type MirrorUsage struct {
-	Key  string `gorm:"primaryKey"`
-	Up   int64
-	Down int64
+	Key   string `gorm:"primaryKey"`
+	Up    int64
+	Down  int64
+	Name  string // email or tag it was counted under
+	RowId int    // whose it is: a name can go to somebody else
+	Term  int64
+	Since int64 // the first of it, in ms
+}
+
+// MirrorNote is something a person did on a backup that the main panel does not
+// know of yet: a new device, or their own choice about ads.
+type MirrorNote struct {
+	Id       int    `gorm:"primaryKey;autoIncrement"`
+	Kind     string `gorm:"uniqueIndex:ux_mirror_note"`
+	PersonId int    `gorm:"uniqueIndex:ux_mirror_note"`
+	Key      string `gorm:"uniqueIndex:ux_mirror_note"`
+	At       int64
+	Event    string // this very change; a later one has another
+}
+
+// EntryMeter is the traffic counter of a server in Iran as it was last told,
+// and what the owner knows about its limit.
+type EntryMeter struct {
+	NodeId int `gorm:"primaryKey;autoIncrement:false"`
+	Boot   string
+	Up     int64
+	Down   int64
+	At     int64
+	Rough  bool
+	Limit  int64  // bytes a month
+	Day    int    // the month starts on
+	Count  string // both, up, down
+	Base   int64  // used when the owner looked at the provider's page
+	BaseAt int64
+	// everything counted since the first word, and what of it was before BaseAt
+	SumUp    int64
+	SumDown  int64
+	BaseUp   int64
+	BaseDown int64
+}
+
+// EntryTraffic is what a server in Iran used in ten minutes.
+type EntryTraffic struct {
+	NodeId int   `gorm:"primaryKey;autoIncrement:false"`
+	At     int64 `gorm:"primaryKey;autoIncrement:false"`
+	Up     int64
+	Down   int64
+}
+
+// MirrorReceipt is a note the main panel has dealt with. It is not dealt with
+// twice, even if the answer got lost and the note comes again.
+type MirrorReceipt struct {
+	Event string `gorm:"primaryKey"`
+	At    int64  `gorm:"index"`
 }
 
 // FormerName is what a client was called before, or a deleted one: a backup that
@@ -348,8 +399,12 @@ type Person struct {
 	// ad blocking: 1 wants it, -1 does not, 0 has not chosen and gets what
 	// the panel does for everybody
 	Ads int `json:"ads" gorm:"not null;default:0"`
+	// when that was chosen, in ms: a choice made on the backup before it is late
+	AdsAt int64 `json:"-" gorm:"not null;default:0"`
 	// the same for hiding adult content, which only the admin decides
-	Adult int `json:"adult" gorm:"not null;default:0"`
+	Adult    int   `json:"adult" gorm:"not null;default:0"`
+	BackupAt int64 `json:"-" gorm:"default:0"` // last seen on the backup while it serves
+	EntryAt  int64 `json:"-" gorm:"default:0"` // the same through a server in Iran
 }
 
 // PersonDevice is a device that fetched a person's subscription, as the app on

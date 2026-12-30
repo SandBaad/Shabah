@@ -56,6 +56,14 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 	if cs := (&ClusterService{}); cs.Enabled() && cs.Port() > 0 && cs.ListensPublicly() {
 		want[strconv.Itoa(cs.Port())+"/tcp"] = true // server network (join and heartbeats)
 	}
+	if acmeOpen.Load() {
+		want[strconv.Itoa(acmePort)+"/tcp"] = true // a certificate is being renewed
+	}
+	for _, p := range []int{movedPort(), ownDoor.port()} {
+		if p > 0 {
+			want[strconv.Itoa(p)+"/tcp"] = true // the same around a handover
+		}
+	}
 	if p := (&SettingService{}).publicSubPort(); p > 0 {
 		want[strconv.Itoa(p)+"/tcp"] = true // subscriptions
 	}

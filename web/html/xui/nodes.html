@@ -72,7 +72,7 @@
                         </div>
                         <div class="sb-btns">
                             <button v-if="view.member" type="button" class="sb-btn is-bad" :disabled="leaving" @click="leaveNetwork"><svg class="sb-ic "><use href="#i-x"/></svg>{{ i18n "pages.nodes.disconnect" }}</button>
-                            <template v-else><button v-if="!others.length" type="button" class="sb-btn" @click="openJoin"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.nodes.joinMain" }}</button><button type="button" class="sb-btn is-main" @click="openAdd"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.add" }}</button></template>
+                            <template v-else><button v-if="!others.length" type="button" class="sb-btn" @click="openJoin"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "pages.nodes.joinMain" }}</button><button v-if="mv.v && (mvNode || mv.v.step)" type="button" class="sb-btn" @click="mv.open = true; mvLoad()"><svg class="sb-ic "><use href="#i-link"/></svg>{{ i18n "sb.mvT" }}</button><button type="button" class="sb-btn is-main" @click="openAdd"><svg class="sb-ic "><use href="#i-plus"/></svg>{{ i18n "pages.nodes.add" }}</button></template>
                         </div>
                     </div>
                     <div v-if="stale || lq.warning || (view.member && !agentOnline && lq.agent.error)" class="sb-bar-note" style="display: grid; gap: 8px">
@@ -80,6 +80,8 @@
                         <div v-if="lq.warning" class="sb-alert"><svg><use href="#i-warn"/></svg><span dir="auto">[[ lq.warning ]]</span></div>
                         <div v-if="view.member && !agentOnline && lq.agent.error" class="sb-alert is-bad"><svg><use href="#i-warn"/></svg><span dir="auto" style="overflow-wrap: anywhere; min-width: 0">[[ lq.agent.error ]]</span></div>
                     </div>
+                    <div v-if="mv.v && mv.v.step" class="sb-bar-note np"><div class="sb-alert" :class="{ 'is-ok-t': mv.v.step === 'on' }"><svg><use :href="mv.v.step === 'on' ? '#i-link' : '#i-warn'"/></svg><span>[[ mvHead.big ]]</span></div><button type="button" class="sb-btn" @click="mv.open = true; mvLoad()">{{ i18n "sb.mvOpen" }}</button></div>
+                    <div v-if="bk.st.phase === 'working' || bk.st.phase === 'problem'" class="sb-bar-note np"><div class="sb-alert" :class="{ 'is-bad': bk.st.phase === 'problem' }"><a-icon v-if="bk.st.phase === 'working'" type="loading" style="margin-top: 4px"></a-icon><svg v-else><use href="#i-warn"/></svg><span>[[ (bk.st.phase === 'problem' ? BK.suBarBad : BK.suBar).replace('{name}', '\u2068' + bk.st.name + '\u2069') ]]<br><small>[[ bkHead.big ]]</small></span></div><button type="button" class="sb-btn" @click="bk.open = true">{{ i18n "sb.suSee" }}</button></div>
                     <div v-for="n in pending" :key="'p' + n.id" class="sb-bar-note np">
                         <div><b style="font-weight: 600">[[ n.name ]]</b> {{ i18n "pages.nodes.wantsToJoin" }} <span class="sb-mute">([[ roleName(n.role) ]])</span><br><span class="nd-muted">{{ i18n "pages.nodes.compareFingerprint" }}</span></div>
                         <span class="nd-fp">[[ n.fingerprint ]]</span>
@@ -257,6 +259,38 @@
         </template>
     </a-modal>
 
+    <!-- setting up the backup: a map of the servers and what happens, live -->
+    <a-modal id="bk-modal" v-model="bk.open" title='{{ i18n "sb.suT" }}' :footer="null" :class="themeSwitcher.currentTheme" width="480px">
+        <div v-if="bk.st.phase" class="bk">
+            <div class="bk-top" :class="{ 'is-bad': bk.st.phase === 'problem', 'is-ok': bk.st.phase === 'done' && !bk.st.partial, 'is-part': bk.st.phase === 'done' && bk.st.partial }" role="status">
+                <span>[[ bkHead.small ]]</span>
+                <b>[[ bkHead.big ]]</b>
+                <span v-if="bkHead.text">[[ bkHead.text ]]</span>
+                <i v-if="bk.st.phase === 'working'" class="bk-bar"><i :style="{ width: Math.round((bk.st.step - .4) / bk.st.of * 100) + '%' }"></i></i>
+            </div>
+            <div class="bk-map">
+                <div class="bk-box"><b>{{ i18n "sb.suMain" }}</b><span class="is-ok-t">{{ i18n "sb.suWorks" }}</span></div>
+                <div class="bk-way" :class="bkWay1.cls"><i></i><span>[[ bkWay1.text ]]</span></div>
+                <div class="bk-box" :class="bkBox.box"><b>[[ bk.st.name ]]</b><span :class="bkBox.cls">[[ bkBox.text ]]</span></div>
+                <template v-if="bkIran">
+                    <div class="bk-way" :class="bkIran.cls"><i></i><span>[[ bkIran.text ]]</span></div>
+                    <div class="bk-box is-list"><div v-for="s in bkIran.list" :key="s.id"><b>[[ s.name ]]</b><span :class="s.cls">[[ s.text ]]</span></div></div>
+                </template>
+            </div>
+            <div v-if="bkProblem" class="bk-do"><b>{{ i18n "sb.suDo" }}</b><p>[[ bkProblem.text ]]</p><code v-if="bkProblem.cmd" dir="ltr">[[ bkProblem.cmd ]]</code><code v-if="bkProblem.raw" dir="ltr">[[ bkProblem.raw ]]</code></div>
+            <div class="bk-log" ref="bklog" role="log"><div v-for="(l, i) in bkLines" :key="i" :class="{ ok: 'is-ok-t', warn: 'is-warn-t', bad: 'is-bad-t' }[l.tone]"><time dir="ltr">[[ clockOf(l.at) ]]</time><span>[[ l.text ]]</span></div></div>
+            <div class="bk-foot">
+                <p>[[ bkHead.foot ]]</p>
+                <div class="sb-btns"><button type="button" class="sb-btn is-grow" @click="bk.full = !bk.full">[[ bk.full ? '{{ i18n "sb.suLess" }}' : '{{ i18n "sb.suFull" }}' ]]</button>
+                    <button v-if="bk.full" type="button" class="sb-btn is-grow" @click="copy(bkText)">{{ i18n "sb.suCopy" }}</button>
+                    <button v-if="bk.st.phase === 'problem'" type="button" class="sb-btn is-main is-grow" :disabled="bk.busy" @click="bkGo(bk.st.node, bk.st.mode)">{{ i18n "sb.suAgain" }}</button>
+                    <button v-if="bk.st.phase === 'done'" type="button" class="sb-btn is-main is-grow" @click="bk.open = false">{{ i18n "close" }}</button></div>
+            </div>
+        </div>
+    </a-modal>
+
+    {{ template "serveModal" . }}
+
     <!-- server details -->
     <a-modal v-model="route.visible" :title="route.form.id ? '{{ i18n "pages.nodes.editRoute" }}' : '{{ i18n "pages.nodes.addRoute" }}'" :footer="null" :class="themeSwitcher.currentTheme" width="460px">
         <div class="nd-lbl" style="margin-top:0">{{ i18n "pages.nodes.routeEntry" }}</div>
@@ -338,6 +372,8 @@
                     <div v-if="detail.node.mirror" style="margin-top:8px;font-size:13px" dir="auto">[[ mirrorText(view.nodes.find(n => n.id === detail.node.id) || detail.node) ]]</div>
                     <div v-if="mirrorLeft(view.nodes.find(n => n.id === detail.node.id) || detail.node)" class="is-warn-t" style="font-size:13px">[[ mirrorLeft(view.nodes.find(n => n.id === detail.node.id) || detail.node) ]]</div>
                     <label v-if="detail.node.mirror === 'sleep'" class="nd-own"><b>{{ i18n "sb.mirWake" }}</b><a-switch :checked="detail.node.mirrorWake" @change="wakeMirror"></a-switch></label>
+                    <div class="nd-actions" style="margin-top:12px"><button type="button" class="sb-btn is-main is-grow" :disabled="bk.busy" @click="detail.node.mirror ? bkGo(detail.node.id, detail.node.mirror) : setMirror('sleep')">[[ detail.node.mirror ? '{{ i18n "sb.suCheck" }}' : '{{ i18n "sb.suStart" }}' ]]</button></div>
+                    <div class="nd-muted" style="margin-top:8px">{{ i18n "sb.suAuto" }}</div>
                 </template>
             </template>
             <template v-if="!detail.node.self">
@@ -350,7 +386,7 @@
                 <a-input v-model.trim="detail.host" dir="ltr"></a-input>
             </template>
             <div class="nd-actions">
-                <a-button type="primary" @click="saveNode">{{ i18n "pages.nodes.save" }}</a-button>
+                <a-button type="primary" @click="saveNode">[[ detail.node.self ? '{{ i18n "pages.nodes.save" }}' : '{{ i18n "sb.suSaveName" }}' ]]</a-button>
                 <a-button v-if="!detail.node.self && canReinvite(detail.node)" icon="key" @click="openReinvite(detail.node)">{{ i18n "pages.nodes.newCode" }}</a-button>
                 <a-popconfirm v-if="!detail.node.self" :title='`{{ i18n "pages.nodes.removeAsk" }}`' @confirm="remove(detail.node)"
                               ok-text='{{ i18n "pages.nodes.remove" }}' cancel-text='{{ i18n "cancel" }}'>
@@ -363,12 +399,43 @@
 {{template "js" .}}
 {{template "component/themeSwitcher" .}}
 <script>
+    {{ template "serveScript" . }}
+    const BK = {
+        suT: "{{ i18n "sb.suT" }}", suSee: "{{ i18n "sb.suSee" }}", suStart: "{{ i18n "sb.suStart" }}", suCheck: "{{ i18n "sb.suCheck" }}",
+        suAuto: "{{ i18n "sb.suAuto" }}", suSaveName: "{{ i18n "sb.suSaveName" }}", suStep: "{{ i18n "sb.suStep" }}", suStopped: "{{ i18n "sb.suStopped" }}",
+        suEnded: "{{ i18n "sb.suEnded" }}", suS1: "{{ i18n "sb.suS1" }}", suS2: "{{ i18n "sb.suS2" }}", suS3: "{{ i18n "sb.suS3" }}",
+        suS4: "{{ i18n "sb.suS4" }}", suS5: "{{ i18n "sb.suS5" }}", suS6: "{{ i18n "sb.suS6" }}", suS7: "{{ i18n "sb.suS7" }}",
+        suReady: "{{ i18n "sb.suReady" }}", suReadyS: "{{ i18n "sb.suReadyS" }}", suReadyPart: "{{ i18n "sb.suReadyPart" }}", suSafe: "{{ i18n "sb.suSafe" }}",
+        suMain: "{{ i18n "sb.suMain" }}", suWorks: "{{ i18n "sb.suWorks" }}", suCopying: "{{ i18n "sb.suCopying" }}", suNext: "{{ i18n "sb.suNext" }}",
+        suCopied: "{{ i18n "sb.suCopied" }}", suIranNext: "{{ i18n "sb.suIranNext" }}", suIranGo: "{{ i18n "sb.suIranGo" }}", suIranAll: "{{ i18n "sb.suIranAll" }}",
+        suIranSome: "{{ i18n "sb.suIranSome" }}", suWaiting: "{{ i18n "sb.suWaiting" }}", suGoing: "{{ i18n "sb.suGoing" }}", suStop: "{{ i18n "sb.suStop" }}",
+        suAsleep: "{{ i18n "sb.suAsleep" }}", suAwake: "{{ i18n "sb.suAwake" }}", suOk: "{{ i18n "sb.suOk" }}", suNo: "{{ i18n "sb.suNo" }}",
+        suOff: "{{ i18n "sb.suOff" }}", suDo: "{{ i18n "sb.suDo" }}", suFoot: "{{ i18n "sb.suFoot" }}", suFootBad: "{{ i18n "sb.suFootBad" }}",
+        suFootSleep: "{{ i18n "sb.suFootSleep" }}", suFootLive: "{{ i18n "sb.suFootLive" }}", suFull: "{{ i18n "sb.suFull" }}", suLess: "{{ i18n "sb.suLess" }}",
+        suCopy: "{{ i18n "sb.suCopy" }}", suAgain: "{{ i18n "sb.suAgain" }}", suBar: "{{ i18n "sb.suBar" }}", suBarBad: "{{ i18n "sb.suBarBad" }}",
+        blReaching: "{{ i18n "sb.blReaching" }}", blReached: "{{ i18n "sb.blReached" }}", blReachedGre: "{{ i18n "sb.blReachedGre" }}", blIsBackup: "{{ i18n "sb.blIsBackup" }}",
+        blCopied: "{{ i18n "sb.blCopied" }}", blCerts: "{{ i18n "sb.blCerts" }}", blCoreStart: "{{ i18n "sb.blCoreStart" }}", blCoreRuns: "{{ i18n "sb.blCoreRuns" }}",
+        blPorts: "{{ i18n "sb.blPorts" }}", blLeftOut: "{{ i18n "sb.blLeftOut" }}", blNoIran: "{{ i18n "sb.blNoIran" }}", blIranOk: "{{ i18n "sb.blIranOk" }}",
+        blIranOff: "{{ i18n "sb.blIranOff" }}", blTrying: "{{ i18n "sb.blTrying" }}", blTryOk: "{{ i18n "sb.blTryOk" }}", blTryNo: "{{ i18n "sb.blTryNo" }}",
+        blTryCannot: "{{ i18n "sb.blTryCannot" }}", blTryNone: "{{ i18n "sb.blTryNone" }}", blLive: "{{ i18n "sb.blLive" }}", blStays: "{{ i18n "sb.blStays" }}",
+        blAsleep: "{{ i18n "sb.blAsleep" }}", blReady: "{{ i18n "sb.blReady" }}", bpGone: "{{ i18n "sb.bpGone" }}", bpGoneD: "{{ i18n "sb.bpGoneD" }}",
+        bpNoReach: "{{ i18n "sb.bpNoReach" }}", bpNoReachD: "{{ i18n "sb.bpNoReachD" }}", bpOld: "{{ i18n "sb.bpOld" }}", bpOldD: "{{ i18n "sb.bpOldD" }}",
+        bpNoRole: "{{ i18n "sb.bpNoRole" }}", bpNoRoleD: "{{ i18n "sb.bpNoRoleD" }}", bpSwitchedOff: "{{ i18n "sb.bpSwitchedOff" }}", bpSwitchedOffD: "{{ i18n "sb.bpSwitchedOffD" }}",
+        bpHasNodes: "{{ i18n "sb.bpHasNodes" }}", bpHasNodesD: "{{ i18n "sb.bpHasNodesD" }}", bpNoCopy: "{{ i18n "sb.bpNoCopy" }}", bpNoCopyD: "{{ i18n "sb.bpNoCopyD" }}",
+        bpBusy: "{{ i18n "sb.bpBusy" }}", bpBusyD: "{{ i18n "sb.bpBusyD" }}", bpBusyBy: "{{ i18n "sb.bpBusyBy" }}", bpBusyByD: "{{ i18n "sb.bpBusyByD" }}",
+        bpCoreDown: "{{ i18n "sb.bpCoreDown" }}", bpCoreDownD: "{{ i18n "sb.bpCoreDownD" }}", bpIranNo: "{{ i18n "sb.bpIranNo" }}", bpIranNoD: "{{ i18n "sb.bpIranNoD" }}",
+        bpTryAll: "{{ i18n "sb.bpTryAll" }}", bpTryAllD: "{{ i18n "sb.bpTryAllD" }}", bpRaw: "{{ i18n "sb.bpRaw" }}", blReadyPart: "{{ i18n "sb.blReadyPart" }}",
+        blNoReport: "{{ i18n "sb.blNoReport" }}", blNoTunnel: "{{ i18n "sb.blNoTunnel" }}", blNoService: "{{ i18n "sb.blNoService" }}", blNoMain: "{{ i18n "sb.blNoMain" }}",
+        blTryUser: "{{ i18n "sb.blTryUser" }}", blTryOld: "{{ i18n "sb.blTryOld" }}", blNeeded: "{{ i18n "sb.blNeeded" }}", blSleepLater: "{{ i18n "sb.blSleepLater" }}",
+        suPart: "{{ i18n "sb.suPart" }}", blNoListen: "{{ i18n "sb.blNoListen" }}", blNoBackup: "{{ i18n "sb.blNoBackup" }}", blTryRest: "{{ i18n "sb.blTryRest" }}",
+        suSome: "{{ i18n "sb.suSome" }}", suReadyD: "{{ i18n "sb.suReadyD" }}",
+    };
     const ONLINE_SECONDS = 70;
     const app = new Vue({
         delimiters: ['[[', ']]'],
         el: '#app',
         data: {
-            siderDrawer,
+            siderDrawer, BK,
             themeSwitcher,
             ready: false,
             view: { enabled: false, port: 0, host: '', self: { name: '', role: 'exit' }, nodes: [], relays: [], selfRelays: [], selfTunnels: [], tunnels: [], member: null, join: { phase: 'idle' }, now: 0 },
@@ -376,6 +443,7 @@
             joinErr: { joinErrSelf: '{{ i18n "sb.joinErrSelf" }}', joinErrReach: '{{ i18n "sb.joinErrReach" }}', joinErrBoth: '{{ i18n "sb.joinErrBoth" }}', joinErrWrongIP: '{{ i18n "sb.joinErrWrongIP" }}' },
             add: { visible: false, role: 'entry', name: '', host: '', peerIp: '', busy: false, invite: null },
             joinUi: { visible: false, code: '', busy: false },
+            bk: { open: false, full: false, busy: false, st: { phase: '', name: '', mode: '', step: 0, of: 7, lines: [], iran: [], configs: 0, clients: 0 } },
             lq: { links: [], warning: '', agent: {}, now: 0 },
             lqTest: {},
             roll: null,
@@ -394,6 +462,7 @@
             seq: 0,
             inFlight: false,
         },
+        mixins: [serveMixin],
         computed: {
             // server time now, estimated from the last answer plus time passed on this device
             serverNow() {
@@ -505,6 +574,51 @@
                 }));
                 return out;
             },
+            bkLines() {
+                const l = this.bk.st.lines.map(x => ({ at: x.at, tone: x.tone, text: x.tone === 'bad' ? this.bkWord('bp', x) : this.bkWord('bl', x) }));
+                // short: what happened last, or what could not be checked
+                return this.bk.full ? l : this.bk.st.phase === 'done' && this.bk.st.partial ? l.filter(x => x.tone === 'warn').slice(-5) : l.slice(-4);
+            },
+            bkText() {
+                return this.bk.st.lines.map(x => this.clockOf(x.at) + '  ' + (x.tone === 'bad' ? this.bkWord('bp', x) + (x.key === 'raw' || x.key === 'coreDown' ? ': ' + (x.args || []).join(' ') : '') : this.bkWord('bl', x))).join('\n').replace(/[\u2068\u2069]/g, '');
+            },
+            bkHead() {
+                const s = this.bk.st, nm = t => t.replace('{name}', '\u2068' + s.name + '\u2069'), at = t => t.replace('{n}', s.step).replace('{m}', s.of);
+                if (s.phase === 'problem') return { small: at(BK.suStopped), big: this.bkWord('bp', s.problem), text: BK.suSafe, foot: BK.suFootBad };
+                if (s.phase === 'done') return { small: BK.suEnded.replace('{t}', this.clockOf(s.ended)), big: nm(s.partial ? BK.suPart : BK.suReady), text: s.partial ? BK.suReadyPart : s.iran.length ? BK.suReadyS : BK.suReadyD, foot: s.mode === 'live' ? BK.suFootLive : BK.suFootSleep };
+                return { small: at(BK.suStep), big: nm(BK['suS' + s.step] || ''), text: '', foot: BK.suFoot };
+            },
+            bkWay1() {
+                const s = this.bk.st;
+                if (s.configs || s.step > 3) return { cls: 'is-ok', text: BK.suCopied.replace('{n}', s.configs).replace('{m}', s.clients) };
+                return s.step === 3 ? { cls: s.phase === 'problem' ? 'is-bad' : '', text: s.phase === 'problem' ? this.bkWord('bp', s.problem) : BK.suCopying } : { cls: '', text: BK.suNext };
+            },
+            bkBox() {
+                const s = this.bk.st;
+                if (s.phase === 'done') return { box: 'is-ok', cls: 'is-ok-t', text: s.mode === 'live' || s.lines.some(l => ['stays', 'needed', 'sleepLater'].includes(l.key)) ? BK.suAwake : BK.suAsleep };
+                if (s.phase === 'problem') return s.step === 5 ? { box: '', cls: 'is-ok-t', text: BK.suOk } : { box: 'is-bad', cls: 'is-bad-t', text: BK.suStop };
+                return { box: 'is-now', cls: 'is-warn-t', text: BK.suGoing };
+            },
+            bkIran() {
+                const s = this.bk.st;
+                let list = s.iran;
+                if (!list.length) {
+                    if (s.step >= 5) return null;
+                    const ids = this.view.relays.filter(r => r.exitNode === 0 && r.enable).map(r => r.entryNode);
+                    list = this.view.nodes.filter(n => ids.includes(n.id)).map(n => ({ id: n.id, name: n.name, state: '' }));
+                    if (!list.length) return null;
+                }
+                const all = list.every(x => x.state === 'ok'), bad = list.some(x => x.state === 'bad'), nm = t => t.replace('{name}', '\u2068' + s.name + '\u2069');
+                const say = { ok: ['is-ok-t', BK.suOk], bad: ['is-bad-t', BK.suNo], off: ['is-warn-t', BK.suOff], part: ['is-warn-t', BK.suSome], '': ['', BK.suWaiting] };
+                return { cls: all ? 'is-ok' : bad ? 'is-bad' : '', text: all ? nm(BK.suIranAll) : s.step < 5 ? BK.suIranNext : s.step === 5 && !bad ? nm(BK.suIranGo) : nm(BK.suIranSome), list: list.slice().sort((a, b) => a.id - b.id).map(x => ({ ...x, cls: say[x.state][0], text: say[x.state][1] })) };
+            },
+            bkProblem() {
+                const s = this.bk.st;
+                if (s.phase !== 'problem') return null;
+                const p = s.problem, a = p.args || [], log = 'shabah log';
+                const cmd = { noReach: log, noRole: log, noCopy: log, coreDown: log, busy: 'ss -tulpn | grep :' + a[0], busyBy: 'systemctl stop ' + a[1] }[p.key] || '';
+                return { text: BK['bp' + p.key.charAt(0).toUpperCase() + p.key.slice(1) + 'D'] ? this.bkWord('bp', { ...p, key: p.key + 'D' }) : '', cmd, raw: p.key === 'raw' || p.key === 'coreDown' ? a.join(' ') : '' };
+            },
             summary() {
                 const n = this.others.length + 1;
                 const on = this.others.filter(x => this.isOnline(x)).length + 1;
@@ -549,6 +663,7 @@
             mirrorLeft(n) { const m = this.mirrorInfo(n), l = (m && m.left) || []; return n.mirror && l.length ? '{{ i18n "sb.svLeft" }}'.replace('{list}', l.map(x => '\u2068' + x.split(' ')[0] + '\u2069').join(', ')) : ''; },
             setMirror(mode) {
                 const n = this.detail.node, send = async () => {
+                    if (mode && !n.mirror) return this.bkGo(n.id, mode);
                     const msg = await HttpUtil.post('/xui/nodes/mirror', { id: n.id, mode });
                     if (msg.success) { this.detail.node = { ...n, mirror: mode, mirrorWake: false }; this.load(true); }
                 };
@@ -559,6 +674,31 @@
             async wakeMirror(on) {
                 const n = this.detail.node, msg = await HttpUtil.post('/xui/nodes/mirror/wake', { id: n.id, on });
                 if (msg.success) { this.detail.node = { ...n, mirrorWake: on }; this.load(true); }
+            },
+            // ---------- setting up the backup ----------
+            bkWord(kind, l) {
+                const w = BK[kind + l.key.charAt(0).toUpperCase() + l.key.slice(1)];
+                if (!w) return [l.key].concat(l.args || []).join(' ');
+                return w.replace(/\{name\}/g, '\u2068' + this.bk.st.name + '\u2069').replace(/\{(\d)\}/g, (_, i) => '\u2068' + ((l.args || [])[i] || '') + '\u2069');
+            },
+            clockOf(ms) { return new Date(ms).toLocaleTimeString('en-GB'); },
+            async bkGo(id, mode) {
+                this.bk.busy = true;
+                const msg = await HttpUtil.post('/xui/nodes/mirror/setup', { id, mode });
+                this.bk.busy = false;
+                if (!msg.success) return;
+                this.bkTake(msg.obj); this.detail.visible = false; this.bk.open = true; this.load(true);
+            },
+            async bkLoad() {
+                if (this.view.member) return;
+                const msg = await HttpUtil.post('/xui/nodes/mirror/state', {}, { silent: true });
+                if (msg && msg.success) this.bkTake(msg.obj);
+            },
+            bkTake(st) {
+                const more = st.lines.length !== this.bk.st.lines.length;
+                this.bk.st = st;
+                if (!st.phase) this.bk.open = false;
+                if (more && this.bk.full && this.bk.open) this.$nextTick(() => { const e = this.$refs.bklog; if (e && e.lastElementChild) e.lastElementChild.scrollIntoView({ block: 'nearest' }); });
             },
             ms: v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10,
             stateName(k) { return { ok: '{{ i18n "sb.stOk" }}', waiting: '{{ i18n "sb.stWaiting" }}', preparing: '{{ i18n "sb.stPreparing" }}', downloading: '{{ i18n "sb.upDownloading" }}', installing: '{{ i18n "sb.stInstalling" }}', failed: '{{ i18n "sb.stFailed" }}', offline: '{{ i18n "sb.stOffline" }}', old: '{{ i18n "sb.stOld" }}', manual: '{{ i18n "sb.stManual" }}', behind: '{{ i18n "sb.stBehind" }}' }[k] || k; },
@@ -636,9 +776,9 @@
                 if (msg.success) this.load(true);
             },
             deleteRoute() {
-                const id = this.route.form.id;
+                const id = this.route.form.id, off = this.view.nodes.find(n => n.id === this.route.form.entryNode && !this.isOnline(n));
                 this.$confirm({
-                    title: '{{ i18n "pages.nodes.removeRouteQ" }}',
+                    title: '{{ i18n "pages.nodes.removeRouteQ" }}', content: off ? '{{ i18n "sb.rtOffline" }}'.replace('{name}', '\u2068' + off.name + '\u2069') : '',
                     okText: '{{ i18n "delete" }}', okType: 'danger', cancelText: '{{ i18n "cancel" }}',
                     class: themeSwitcher.currentTheme,
                     onOk: async () => {
@@ -816,7 +956,10 @@
             },
             async approve(n) {
                 const msg = await HttpUtil.post('/xui/nodes/approve', { id: n.id });
-                if (msg.success) this.load(true);
+                if (!msg.success) return;
+                await this.load(true);
+                // it was invited as the backup: go on with that right away
+                if (n.role === 'backup' && !this.view.nodes.some(x => x.mirror)) { this.detail.node = { ...n, mirror: '' }; this.setMirror('sleep'); }
             },
             async remove(n) {
                 const msg = await HttpUtil.post('/xui/nodes/remove', { id: n.id }, { timeout: 60000 });
@@ -827,7 +970,7 @@
             },
         },
         mounted() {
-            firstPaint(this, this.load(), this.loadLinks(), this.loadVersions());
+            firstPaint(this, this.load().then(() => { this.bkLoad(); return this.mvLoad(); }), this.loadLinks(), this.loadVersions());
             this.timer = setInterval(() => {
                 this.clock = Math.floor(Date.now() / 1000);
                 this.tick++;
@@ -835,6 +978,8 @@
                 if ((this.clock % 5 === 0 || (joining && this.clock % 2 === 0)) && !document.hidden) this.load();
                 if (this.clock % 2 === 0 && !document.hidden) this.loadLinks();
                 if (this.clock % 5 === 3 && !document.hidden) this.loadVersions();
+                if (this.clock % (this.mv.open ? 5 : 30) === 2 && !document.hidden) this.mvLoad();
+                if ((this.clock % 5 === 1 || this.bk.st.phase === 'working') && !document.hidden) this.bkLoad();
             }, 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) this.load(); });
         },

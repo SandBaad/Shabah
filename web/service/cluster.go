@@ -53,7 +53,6 @@ const (
 
 	inviteTTL      = 15 * time.Minute
 	joinPendingTTL = 35 * time.Minute
-	nodeCertTTL    = 365 * 24 * time.Hour
 	controllerName = "shabah-controller"
 	joinCodePrefix = "SHJ1."
 	maxNameRunes   = 40
@@ -728,26 +727,13 @@ func (s *ClusterService) Collect(nodeID int, pub ed25519.PublicKey, sig []byte) 
 	if node.CertPEM != "" {
 		return node.CertPEM, caPEM, true, nil
 	}
-	cid, _ := s.settingService.getString(keyClusterID)
-	u, _ := url.Parse(fmt.Sprintf("spiffe://%s/%s/%d", cid, node.Role, node.Id))
-	serial := randomSerial()
-	tpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: fmt.Sprintf("node-%d", node.Id)},
-		URIs:         []*url.URL{u},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(nodeCertTTL),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, ca, pub, caKey)
+	serial, certPEM, err := s.nodeCert(&node, pub, ca, caKey)
 	if err != nil {
 		return "", "", false, err
 	}
-	certPEM = pemEncode("CERTIFICATE", der)
 	// one live certificate per node: only the first issuance wins
 	res := db.Model(&model.Node{}).Where("id = ? AND status = ? AND cert_pem = ?", node.Id, "active", "").
-		Updates(map[string]any{"serial": serial.String(), "cert_pem": certPEM})
+		Updates(map[string]any{"serial": serial, "cert_pem": certPEM})
 	if res.Error != nil {
 		return "", "", false, res.Error
 	}
@@ -837,9 +823,14 @@ func (s *ClusterService) Rename(id int, name, role string) error {
 
 // NodeFromCert maps a verified client certificate to an active node.
 // ErrNodeRevoked means "definitely removed"; any other error is temporary.
+// NodeFromCert finds the server by the key in its certificate: that stays when
+// the certificate is renewed, also for a panel restored from before. One that
+// was removed is not active any more, whatever certificate it shows.
 func (s *ClusterService) NodeFromCert(cert *x509.Certificate) (*model.Node, error) {
+	pub, _ := cert.PublicKey.(ed25519.PublicKey)
 	var node model.Node
-	err := database.GetDB().Where("serial = ? AND status = ?", cert.SerialNumber.String(), "active").First(&node).Error
+	err := database.GetDB().Where("status = ? AND (serial = ? OR public_key = ? AND public_key <> '')", "active",
+		cert.SerialNumber.String(), base64.StdEncoding.EncodeToString(pub)).First(&node).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNodeRevoked
 	}

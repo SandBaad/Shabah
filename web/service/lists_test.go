@@ -51,7 +51,7 @@ func TestOnlySoundListsAreTaken(t *testing.T) {
 		{map[string]int{"CN": 110}, false},                 // a rule would have nothing to go by
 	} {
 		writeSites(t, next, c.codes)
-		if err := f.sound(next, now); (err == nil) != c.ok {
+		if err := f.sound(next, now, false); (err == nil) != c.ok {
 			t.Errorf("%v: %v", c.codes, err)
 		}
 	}

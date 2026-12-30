@@ -123,6 +123,7 @@ func TestLeaveDoesNotWaitForAnUnreachablePanel(t *testing.T) {
 
 // If the main panel answers late, it is still told.
 func TestLeaveTellsThePanelLater(t *testing.T) {
+	newTestDB(t) // also when it runs alone
 	key, der := controllerCert(t)
 	var up, told atomic.Bool
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

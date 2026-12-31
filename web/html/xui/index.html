@@ -96,7 +96,7 @@
                             </div>
                             <svg class="sb-wires" :view-box.camel="'0 0 100 ' + map.h" preserveAspectRatio="none" aria-hidden="true"><path v-for="e in map.entries" :key="e.key" :d="wire(map.h / 2, e.y)" :class="{ 'is-bad': e.bad }"/></svg>
                             <div class="ov-col">
-                                <component :is="e.direct ? 'div' : 'a'" v-for="e in map.entries" :key="e.key" :href="e.direct ? null : '{{ .base_path }}xui/nodes'" class="sb-node" :style="{ top: e.y + 'px' }">
+                                <component :is="e.direct ? 'div' : 'a'" v-for="e in map.entries" :key="e.key" :href="e.direct ? null : nodesPage" class="sb-node" :style="{ top: e.y + 'px' }">
                                     <b><i class="sb-dot" :class="e.dot"></i><span class="sb-cut">[[ e.name ]]</span></b><span class="sb-cut">[[ e.role ]]</span><small v-if="e.meta" class="sb-cut">[[ e.meta ]]</small>
                                 </component>
                             </div>
@@ -399,6 +399,7 @@
         data: {
             siderDrawer,
             themeSwitcher,
+            nodesPage: '{{ .base_path }}xui/nodes',
             ready: false,
             status: new Status(),
             versionModal,
@@ -503,7 +504,7 @@
                 });
                 if (member) (v.selfRelays || []).forEach(r => {
                     const q = this.links.find(l => l.kind === 'route' && l.pair === r.pair), g = r.error ? 'down' : q ? q.grade : r.listening ? 'good' : 'unknown', G = grades[g] || grades.unknown;
-                    rows.push({ key: 'm' + r.id, entry: 0, exit: 'main', from: this.selfName, to: '{{ i18n "pages.nodes.mainPanel" }}', down: g === 'down', grade: G[0], gcls: G[1], wire: g === 'down' ? 'is-bad' : '', ping: q ? Math.round(q.avg) : null, loss: q ? q.loss : null, jitter: q ? q.jitter : null, active: r.active, trace: SbDraw.trace(q ? q.samples : []), lost: 0, count: 0 });
+                    rows.push({ key: 'm' + r.id, entry: 0, exit: 'main', from: this.selfName, to: '{{ i18n "pages.nodes.mainPanel" }}', down: g === 'down', grade: G[0], gcls: G[1], wire: g === 'down' ? 'is-bad' : '', ping: q && q.avg > 0 ? Math.round(q.avg) : null, loss: q ? q.loss : null, jitter: q ? q.jitter : null, active: r.active, trace: SbDraw.trace(q ? q.samples : []), lost: 0, count: 0 });
                 });
                 // routes of one entry stay together, so the lines do not cross
                 const order = {}; let k = 0;

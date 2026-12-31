@@ -24,10 +24,10 @@ knocks on its own inbound every hour and hears it.
 | Isolation Forest | from the counts of the last two weeks, refitted once a day | after three to four days |
 | LightGBM | only offline, from examples that somebody checked | when a model is put in by hand |
 
-"Unusual" means beyond 99 of 100 ordinary minutes of the last day before the
+Until the first fit there is nothing to compare with, and the page says so. "Unusual" means beyond 99 of 100 ordinary minutes of the last day before the
 fit. While something looks wrong, learning waits, so that trouble does not become
-the new normal. One address that keeps knocking for an hour is not trouble: that
-is an old config on a phone.
+the new normal. Strangers who keep knocking for ten minutes while everybody else
+is served are not trouble: those are old configs on phones, or scanners.
 
 Besides the models, fixed rules look at the replies: many connections that end
 early, that are reset without an answer, or answers that suddenly come late.

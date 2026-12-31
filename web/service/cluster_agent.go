@@ -647,6 +647,9 @@ func runAgent(ctx context.Context, id *NodeIdentity) {
 			return
 		case err == nil && st == http.StatusOK && resp.Status == "ok":
 			setAgentStat(true, "")
+			if host, _, err := net.SplitHostPort(id.Addr); err == nil && !through.Load() {
+				ctlHeard.note(host)
+			}
 			if fail >= 3 {
 				logger.Info("server network: main panel reachable again")
 			}

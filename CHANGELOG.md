@@ -3,6 +3,27 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.28.1
+
+Update the main panel first, then the other servers from the Servers page.
+
+**Servers**
+
+- A tunnel no longer counts as down only because ping is dropped on the way. The panel then goes by the tunnel's own checks, or for a control link by the reports that come through it, and says "works, but answers no ping". A tunnel that really is down is still shown as down.
+- "Test connection" answers within about four seconds. It could take most of a minute when ping got no answer.
+- The ways "Call lookalike" and "Inside ping" come back by themselves after the entry server restarts. Until now they stayed dead until the main server was restarted.
+- The boxes of the servers on the Overview page lead to the Servers page again, not to a 404.
+
+**Reach**
+
+- Learning no longer stands still for hours while strangers keep knocking. After ten minutes without trouble for your own clients it goes on, and the page says when a minute is not counted.
+- Correction: the first model is ready after about four hours, but it can call a minute unusual only after the first comparison with earlier days, about three days in. The page now says so.
+
+**The shabah command in the terminal**
+
+- The numbers of the menu run from top to bottom. Several of them have changed, so look before you type a number from memory. Commands such as "shabah restart" are as before.
+- The menu is there at once. Processor, memory, disk, traffic and state stay up to date while it is open, and a light passes over the ghost.
+
 ## 1.28.0
 
 **Reach, the page that notices filtering**

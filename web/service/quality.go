@@ -39,7 +39,10 @@ type LinkQuality struct {
 	Last    float64 `json:"last"`          // ms, -1 = lost
 	Grade   string  `json:"grade"`         // good, fair, poor, down, unknown
 	Way     string  `json:"way,omitempty"` // what carries it now, if that is not the GRE link measured here
-	Error   string  `json:"error,omitempty"`
+	// ping gets no answer although the tunnel works: some networks and servers
+	// drop it. The numbers are then those of the tunnel's own checks
+	Quiet bool   `json:"quiet,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 type probeKey struct {
@@ -296,9 +299,7 @@ func Links() ([]LinkQuality, string) {
 		}
 	}
 	for i := range out {
-		if out[i].Kind == "route" {
-			out[i] = overWay(out[i])
-		}
+		out[i] = truly(out[i])
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, quality.err
@@ -325,31 +326,102 @@ func TestLink(name string) (*LinkQuality, error) {
 		r.Grade, r.Error = "down", "the tunnel interface is not up"
 		return &r, nil
 	}
+	// all twenty are on their way at once, so this takes seconds, not a minute
+	const count = 20
+	ch := make([]chan float64, count)
+	for i := range ch {
+		ch[i] = make(chan float64, 1)
+		if err := quality.send(l.Name, l.Peer, ch[i]); err != nil {
+			ch[i] <- -1
+		}
+		time.Sleep(60 * time.Millisecond)
+	}
 	var samples []int
-	for i := 0; i < 20; i++ {
-		ch := make(chan float64, 1)
-		if err := quality.send(l.Name, l.Peer, ch); err != nil {
-			samples = append(samples, -1)
-		} else {
+	late := time.After(3 * time.Second)
+	for i := range ch {
+		v := -1.0
+		select {
+		case v = <-ch[i]:
+		default:
 			select {
-			case v := <-ch:
-				if v < 0 {
-					samples = append(samples, -1)
-				} else {
-					samples = append(samples, int(math.Round(v*10)))
-				}
-			case <-time.After(2 * time.Second):
-				samples = append(samples, -1)
+			case v = <-ch[i]:
+			case <-late:
+				late = time.After(0)
 			}
 		}
-		time.Sleep(100 * time.Millisecond)
+		if v < 0 {
+			samples = append(samples, -1)
+		} else {
+			samples = append(samples, int(math.Round(v*10)))
+		}
 	}
-	r := summarize(*l, samples)
+	r := truly(summarize(*l, samples))
 	return &r, nil
 }
 
-// overWay replaces the echoes of a GRE link that is not in use with how the
-// way in use does. The entry measures it; the other end goes by its report.
+// truly puts right what ping alone would get wrong about a tunnel.
+func truly(q LinkQuality) LinkQuality {
+	if q.Kind == "route" {
+		return overWay(q)
+	}
+	if q.Kind != "control" || q.Loss < 90 || !q.Up {
+		return q
+	}
+	// what a control link is for are the reports, and they come
+	if ctlHeard.lately(q.Peer) {
+		return LinkQuality{Name: q.Name, Kind: q.Kind, Pair: q.Pair, Side: q.Side, Peer: q.Peer, Remote: q.Remote, Up: true, Samples: []int{}, Last: -1, Grade: "good", Quiet: true}
+	}
+	return q
+}
+
+// ctlHeard keeps when a report last went through between this server and an
+// address of the other end: the entry notes the address it reports to, the main
+// server the one a report came from.
+var ctlHeard = heard{at: map[string]time.Time{}}
+
+type heard struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+func (h *heard) note(addr string) {
+	ip := net.ParseIP(addr)
+	if ip == nil || !ip.IsPrivate() {
+		return // a control link has private addresses
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.at[ip.String()] = time.Now()
+	for k, t := range h.at {
+		if time.Since(t) > time.Hour {
+			delete(h.at, k)
+		}
+	}
+}
+
+func (h *heard) lately(addr string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	t, ok := h.at[addr]
+	return ok && time.Since(t) < 90*time.Second
+}
+
+// checked takes the tunnel's own checks when they do clearly better than ping.
+// They go the way of the clients, and only the far end can answer them.
+func checked(q LinkQuality, trace []int) LinkQuality {
+	if len(trace) < 5 || !q.Up {
+		return q
+	}
+	if c := summarize(q, trace); c.Loss+20 < q.Loss {
+		c.Quiet = true
+		return c
+	}
+	return q
+}
+
+// overWay replaces the echoes of a GRE link that is not in use, or that lets no
+// ping pass, with how the way in use does. The entry measures it; the other end
+// goes by its report.
 func overWay(q LinkQuality) LinkQuality {
 	if q.Side == "entry" {
 		c := carries.of(q.Pair)
@@ -358,21 +430,33 @@ func overWay(q LinkQuality) LinkQuality {
 		}
 		way, samples := c.samples()
 		if way == wayGRE {
-			return q
+			return checked(q, samples)
 		}
 		q = summarize(q, samples)
 		q.Way = way
 		return q
 	}
 	st, ok := pairReports.get(q.Pair)
-	if !ok || st.Way == "" || st.Way == wayGRE {
+	if !ok || st.Way == "" {
 		return q
+	}
+	if st.Way == wayGRE && (len(st.Trace) >= 5 || q.Loss < 50 || !q.Up) {
+		return checked(q, st.Trace)
 	}
 	for _, w := range st.Ways {
 		if w.Kind != st.Way {
 			continue
 		}
+		if len(st.Trace) >= 5 {
+			q = summarize(q, st.Trace)
+			q.Way = st.Way
+			return q
+		}
+		// an entry of an older version says only how each way does
 		n := LinkQuality{Name: q.Name, Kind: q.Kind, Pair: q.Pair, Side: q.Side, Peer: q.Peer, Remote: q.Remote, Up: q.Up, Way: st.Way, Samples: []int{}}
+		if st.Way == wayGRE {
+			n.Way, n.Quiet = "", w.OK
+		}
 		n.Loss, n.Last, n.Avg, n.Min, n.Max = math.Round(w.Loss*1000)/10, float64(w.RTT), float64(w.RTT), float64(w.RTT), float64(w.RTT)
 		n.Grade = "good"
 		switch {
@@ -405,10 +489,15 @@ func (p *pairNews) take(info []byte) {
 		return
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for _, t := range in.Tunnels {
 		if t.Way != "" { // only the entry's side has one
 			p.last[t.Pair], p.at[t.Pair] = t, time.Now()
+		}
+	}
+	p.mu.Unlock()
+	for _, t := range in.Tunnels {
+		if c := carries.of(t.Pair); t.Way != "" && c != nil {
+			go c.entryCore(t.Core, t.Way)
 		}
 	}
 }

@@ -186,6 +186,8 @@ var wayBinary = xray.GetBinaryPath // the core to run; another one in tests
 
 // wayCore runs one tunnel's core and starts it again when it ends.
 type wayCore struct {
+	began  atomic.Int64 // when the program was last started
+	end    atomic.Pointer[context.CancelFunc]
 	cancel context.CancelFunc
 	done   chan struct{}
 	pid    atomic.Int64
@@ -216,7 +218,8 @@ func startWayCore(conf []byte, name string) *wayCore {
 	go func() {
 		defer close(c.done)
 		for wait := time.Second; ; {
-			cmd := exec.CommandContext(ctx, wayBinary(), "run", "-c", "stdin:")
+			run, stop := context.WithCancel(ctx)
+			cmd := exec.CommandContext(run, wayBinary(), "run", "-c", "stdin:")
 			cmd.Stdin = bytes.NewReader(conf) // keys never touch the disk
 			cmd.Env = append(cmd.Environ(), "GOGC=50")
 			dieWithPanel(cmd)
@@ -227,11 +230,18 @@ func startWayCore(conf []byte, name string) *wayCore {
 			err := cmd.Start()
 			if err == nil {
 				c.pid.Store(int64(cmd.Process.Pid))
+				c.began.Store(start.UnixNano())
+				c.end.Store(&stop)
 				err = cmd.Wait()
 				c.pid.Store(0)
 			}
+			asked := run.Err() != nil
+			stop()
 			if ctx.Err() != nil {
 				return
+			}
+			if asked {
+				continue
 			}
 			if time.Since(start) > time.Minute {
 				wait = time.Second
@@ -246,6 +256,13 @@ func startWayCore(conf []byte, name string) *wayCore {
 		}
 	}()
 	return c
+}
+
+// again ends the program; it is started anew at once.
+func (c *wayCore) again() {
+	if end := c.end.Load(); end != nil {
+		(*end)()
+	}
 }
 
 func (c *wayCore) stop() {

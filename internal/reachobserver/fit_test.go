@@ -80,14 +80,14 @@ func TestOrdinaryMinutesAreLearned(t *testing.T) {
 	}
 }
 
-// An old config on one phone knocks day and night. Learning waits an hour, then
-// goes on. Strangers from everywhere, or trouble of the clients, still hold it.
+// An old config on one phone knocks day and night. Learning waits a few
+// minutes, then goes on. Trouble of the clients still holds it.
 func TestOldConfigDoesNotStopLearning(t *testing.T) {
 	for name, tc := range map[string]struct {
 		addresses int
 		trouble   bool
 		learns    bool
-	}{"one phone": {1, false, true}, "many": {9, false, false}, "clients in trouble": {1, true, false}} {
+	}{"one phone": {1, false, true}, "many": {9, false, true}, "clients in trouble": {1, true, false}} {
 		w := openWorker("", "")
 		for m := int64(1); m <= 200; m++ {
 			at := m * 60000

@@ -231,11 +231,12 @@ type ReachLearn struct {
 	Sensor  string `json:"sensor"` // off, none, waiting, starting, running, stale, unavailable
 	Learned int64  `json:"learned"`
 	Need    int64  `json:"need"` // minutes until the short-term model speaks
-	// learning, usual, unusual
+	// learning, ready (but nothing to compare with yet), usual, unusual
 	Short   string             `json:"short"`
 	Long    string             `json:"long"`
 	Boost   bool               `json:"boost"` // a model with examples was put in by hand
 	Fitted  int64              `json:"fitted"`
+	Waits   bool               `json:"waits"`   // something looks wrong, so it does not learn from this
 	Trouble string             `json:"trouble"` // which rule noticed something, empty: none
 	Minutes []ReachLearnMinute `json:"minutes"`
 }
@@ -259,7 +260,11 @@ func reachLearnView() ReachLearn {
 		if x := r.Models; x != nil {
 			m.Learned, m.Unusual = strings.HasPrefix(x.Learning, "updated"), x.HSTUnusual && x.IsolationUnusual
 			if x.HST != nil {
-				if v.Short = "usual"; x.HSTUnusual {
+				// what counts as unusual is known only after the first fit
+				if v.Short = "ready"; s.Fitted > 0 {
+					v.Short = "usual"
+				}
+				if x.HSTUnusual {
 					v.Short = "unusual"
 				}
 			}
@@ -270,6 +275,7 @@ func reachLearnView() ReachLearn {
 			}
 			v.Boost = v.Boost || x.ImpactMargin != nil
 		}
+		v.Waits = m.Complete && !m.Learned
 		v.Trouble = ""
 		if r.Service.Disruption || r.Rule == "repeated rejections" {
 			v.Trouble = observerRules[r.Rule]

@@ -326,6 +326,9 @@ func (m *Model) step(minute int64, raw []float64, hold bool) *Scores {
 	return s
 }
 
+// holdMinutes is how long strangers alone hold learning up.
+const holdMinutes = 10
+
 type worker struct {
 	prior                          []observation
 	sparse                         []sparseMinute
@@ -453,12 +456,12 @@ func (w *worker) process(r *Report, g gaps) {
 		r.Models = &Scores{Learning: "incomplete inputs"}
 		return
 	}
-	// One address that keeps knocking for an hour while everybody else is served
-	// is an old config on some phone. That is how this server's days look then,
-	// and waiting for it to stop would mean never to learn.
-	if w.active == 0 || r.Service.Disruption || w.packetIncident || *r.Rejections >= 5 && r.Pattern.Concentration != oneSource {
+	// Knocks that go on for ten minutes while everybody else is served are old
+	// configs on some phones, or scanners. That is how this server's days look
+	// then, and waiting for it to stop would mean never to learn.
+	if w.active == 0 || r.Service.Disruption || w.packetIncident {
 		w.settled, w.steady = false, 0
-	} else if w.steady++; w.steady >= 60 {
+	} else if w.steady++; w.steady >= holdMinutes {
 		w.settled = true
 	}
 	wHold := (suspect || w.active != 0) && !w.settled || h.Maintenance || r.Service.SparseMinutes > 0

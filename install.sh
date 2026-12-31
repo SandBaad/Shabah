@@ -29,9 +29,11 @@ ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
 ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
 ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
 
-# the ghost, with the name and the given lines beside it
-ui_logo() {
-    local ghost side name='S  H  Λ  B  Λ  H' i wide=0 w=16 # columns; without a UTF-8 locale bash counts bytes
+# the ghost for this terminal: ghost, name and w, which the caller declares.
+# w is in columns; without a UTF-8 locale bash counts bytes
+ui_ghost() {
+    local wide=0
+    name='S  H  Λ  B  Λ  H'; w=16
     [[ $(ui_cols) -ge 74 ]] && wide=1
     if [[ $UI_FINE == 0 ]]; then
         name='S  H  A  B  A  H'
@@ -74,6 +76,12 @@ ui_logo() {
             '⢿⠟⠉⠈⠙⢷⡾⠋ ⠙⠗  '
         )
     fi
+}
+
+# the ghost, with the name and the given lines beside it
+ui_logo() {
+    local ghost side name i w
+    ui_ghost
     local rows=${#ghost[@]}
     side=('' "${bold}${name}${plain}" '' "$@")
     [[ ${#side[@]} -gt $rows ]] && rows=${#side[@]}
@@ -82,7 +90,6 @@ ui_logo() {
     for ((i = 0; i < rows; i++)); do
         [[ -n "${ghost[i]}" ]] || printf -v 'ghost[i]' '%*s' "$w" ''
         printf '   %s%s%s    %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
-        [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
     done
     ui_cursor h
     echo
@@ -526,9 +533,7 @@ fi
 
 UI_LOG=$(mktemp /tmp/shabah-install.XXXXXX)
 trap 'rm -f "$UI_LOG"' EXIT
-UI_SLOW=1
 ui_logo "${dim}Shabah for ${release} ${VERSION_ID}${plain}" "${dim}$(arch)${plain}"
-UI_SLOW=''
 note_other_panels
 if ! ui_run "Preparing this server" install_dependencies; then
     ui_note "Some packages could not be installed. The last lines were:"

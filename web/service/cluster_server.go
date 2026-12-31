@@ -399,6 +399,7 @@ func (h *clusterHandler) heartbeat(w http.ResponseWriter, r *http.Request) {
 		unavailable(w, err)
 		return
 	}
+	ctlHeard.note(remoteIP(r))
 	reach.fromNode(ref.Id, req.Reach)
 	pairReports.take(req.Info)
 	if err := takeMeter(ref.Node, req.Info, time.Now()); err != nil {

@@ -29,9 +29,11 @@ ui_bad() { printf '  %s%s%s %s\n' "$red" "$ui_no" "$plain" "$*"; }
 ui_note() { printf '  %s!%s %s\n' "$yellow" "$plain" "$*"; }
 ui_fact() { printf '  %s%s%s %s%-10s%s %s\n' "$dim" "$ui_edge" "$plain" "$dim" "$1" "$plain" "${bold}$2${plain}"; }
 
-# the ghost, with the name and the given lines beside it
-ui_logo() {
-    local ghost side name='S  H  Λ  B  Λ  H' i wide=0 w=16 # columns; without a UTF-8 locale bash counts bytes
+# the ghost for this terminal: ghost, name and w, which the caller declares.
+# w is in columns; without a UTF-8 locale bash counts bytes
+ui_ghost() {
+    local wide=0
+    name='S  H  Λ  B  Λ  H'; w=16
     [[ $(ui_cols) -ge 74 ]] && wide=1
     if [[ $UI_FINE == 0 ]]; then
         name='S  H  A  B  A  H'
@@ -74,6 +76,12 @@ ui_logo() {
             '⢿⠟⠉⠈⠙⢷⡾⠋ ⠙⠗  '
         )
     fi
+}
+
+# the ghost, with the name and the given lines beside it
+ui_logo() {
+    local ghost side name i w
+    ui_ghost
     local rows=${#ghost[@]}
     side=('' "${bold}${name}${plain}" '' "$@")
     [[ ${#side[@]} -gt $rows ]] && rows=${#side[@]}
@@ -82,7 +90,6 @@ ui_logo() {
     for ((i = 0; i < rows; i++)); do
         [[ -n "${ghost[i]}" ]] || printf -v 'ghost[i]' '%*s' "$w" ''
         printf '   %s%s%s    %s\n' "$bold" "${ghost[i]}" "$plain" "${side[i]}"
-        [[ $UI_TTY == 1 && -n "$UI_SLOW" ]] && sleep 0.04
     done
     ui_cursor h
     echo
@@ -642,20 +649,22 @@ load_bar() {
     for ((i = 0; i < $4; i++)); do if ((i < n)); then full+="$ui_line"; else rest+="$ui_line"; fi; done
     printf '%s%-4s%s  %s%s%s%s%s%s  %s' "$dim" "$1" "$plain" "$color" "$full" "$plain" "$dim" "$rest" "$plain" "$3"
 }
-# load_lines before width: processor, memory, disk, an empty line, traffic
+# load_lines before after width: processor, memory, disk, an empty line, traffic.
+# Without a reading from before, what needs two of them is left open
 load_lines() {
-    local t0 b0 a0 r0 s0 t1 b1 a1 r1 s1 cpu mem disk on down up pad
-    read -r t0 b0 a0 r0 s0 <<<"$1"
-    while t1=$(now_ms); ((t1 - t0 < 500)); do sleep 0.1; done
-    read -r t1 b1 a1 r1 s1 <<<"$(read_load)"
+    local t0=0 b0=0 a0=0 r0=0 s0=0 t1 b1 a1 r1 s1 cpu mem disk on down up pad
+    [[ -n "$1" ]] && read -r t0 b0 a0 r0 s0 <<<"$1"
+    read -r t1 b1 a1 r1 s1 <<<"$2"
+    shift
     cpu=$((a1 > a0 ? (b1 - b0) * 100 / (a1 - a0) : 0))
     mem=($(awk '/^MemTotal/{t = $2} /^MemAvailable/{a = $2} END {u = t - a; m = t < 4194304; printf "%d %s", t ? u * 100 / t : 0, m ? sprintf("%.0f of %.0f MB", u / 1024, t / 1024) : sprintf("%.1f of %.1f GB", u / 1048576, t / 1048576)}' /proc/meminfo))
     disk=($(df -Pk / | awk 'NR == 2 {u = $2 - $4; printf "%d %.0f of %.0f GB", $2 ? u * 100 / $2 : 0, u / 1048576, $2 / 1048576}'))
-    load_bar CPU "$cpu" "${cpu}%" "$2"; echo
+    if [[ $t0 == 0 ]]; then load_bar CPU 0 "…" "$2"; else load_bar CPU "$cpu" "${cpu}%" "$2"; fi; echo
     load_bar RAM "${mem[0]}" "${mem[*]:1}" "$2"; echo
     load_bar Disk "${disk[0]}" "${disk[*]:1}" "$2"; echo
     echo
-    down=$(human_rate $(((r1 - r0) * 1000 / (t1 - t0)))); up=$(human_rate $(((s1 - s0) * 1000 / (t1 - t0))))
+    down='…'; up='…'
+    [[ $t0 == 0 ]] || ((t1 <= t0)) || { down=$(human_rate $(((r1 - r0) * 1000 / (t1 - t0)))); up=$(human_rate $(((s1 - s0) * 1000 / (t1 - t0)))); }
     printf '%s %s  %s %s' "$ui_down" "$down" "$ui_up" "$up"
     pad=$(($2 + 7 - ${#down} - ${#up})) # the online number under the ones above
     on=$(cat /run/shabah/online 2>/dev/null)
@@ -1560,32 +1569,34 @@ menu_cell() {
     local n="${1%%|*}" t="${1#*|}" w="$2"
     if [[ -z "$n" ]]; then printf '     %s%-*s%s' "$bold" "$w" "$t" "$plain"; else printf '  %s%2s%s %-*s' "$green" "$n" "$plain" "$w" "$t"; fi
 }
-show_menu() {
-    local before state lines cols wide=0
-    before=$(read_load)
-    cols=$(ui_cols); [[ $cols -ge 74 ]] && wide=1
-    if [[ $wide == 1 ]]; then
-        state=$(status_line)
-        mapfile -t lines < <(printf '%s\n' "${dim}$(version_line)${plain}" '' "$state" ''; load_lines "$before" 24)
-    else
-        mapfile -t state < <(trouble_lines)
-        lines=("${dim}Shabah $(panel_version)${plain}" "${dim}Xray $(core_version)${plain}" '' "${state[@]}")
-        mapfile -t before < <(load_lines "$before" $((cols < 46 ? 10 : 16)))
-    fi
-    [[ $UI_TTY == 1 ]] && printf '\033[H\033[2J'
-    ui_logo "${lines[@]}"
-    UI_SLOW=''
-    if [[ $wide == 0 ]]; then
-        printf '   %s\n' "${before[@]}"
-        echo
-    fi
-    local rule='' i a b
+# The menu is numbered from top to bottom. What a number does is found by its
+# name, so an entry can be added or moved without touching anything else.
+MENU_PANEL=("install|Install" "update|Update" "version|Another version" "uninstall|Uninstall" "settings|Address, settings" "access|Who can reach it")
+MENU_LOGIN=("login|New login" "path|New secret path" "port|Panel port" "reset|Reset settings")
+MENU_SERVICE=("start|Start" "stop|Stop" "restart|Restart" "restart-xray|Restart Xray" "state|State" "logs|Logs" "autostart-on|Autostart on" "autostart-off|Autostart off")
+MENU_SERVER=("ssl|SSL certificate" "ssl-cf|SSL, Cloudflare" "firewall|Firewall" "bbr|BBR" "geo|Geo files" "speed|Speed test")
+
+# menu_column title entry...: the lines of one group, in the array column
+menu_column() {
+    column=("|$1"); shift
+    local e
+    for e in "$@"; do
+        MENU_DO+=("${e%%|*}")
+        column+=("${#MENU_DO[@]}|${e#*|}")
+    done
+}
+
+# menu_text cols: everything under the logo, up to the question
+menu_text() {
+    local cols=$1 wide=0 rule='' i a b column panel login service server
+    [[ $cols -ge 74 ]] && wide=1
     for ((i = 0; i < (cols > 95 ? 89 : cols - 6); i++)); do rule+="$ui_thin"; done
     printf '   %s%s%s\n\n' "$dim" "$rule" "$plain"
-    local panel=("|Panel" "1|Install" "2|Update" "3|Another version" "4|Uninstall" "9|Address, settings" "24|Who can reach it")
-    local login=("|Login" "5|New login" "6|New secret path" "8|Panel port" "7|Reset settings")
-    local service=("|Service" "10|Start" "11|Stop" "12|Restart" "13|Restart Xray" "14|State" "15|Logs" "16|Autostart on" "17|Autostart off")
-    local server=("|Server" "18|SSL certificate" "19|SSL, Cloudflare" "20|Firewall" "21|BBR" "22|Geo files" "23|Speed test")
+    MENU_DO=()
+    menu_column Panel "${MENU_PANEL[@]}"; panel=("${column[@]}")
+    menu_column Login "${MENU_LOGIN[@]}"; login=("${column[@]}")
+    menu_column Service "${MENU_SERVICE[@]}"; service=("${column[@]}")
+    menu_column Server "${MENU_SERVER[@]}"; server=("${column[@]}")
     if [[ $cols -ge 92 ]]; then
         for ((i = 0; i < ${#service[@]}; i++)); do
             menu_cell "${panel[i]:-|}" 19; menu_cell "${login[i]:-|}" 18; menu_cell "${service[i]:-|}" 17; menu_cell "${server[i]:-|}" 1; echo
@@ -1598,92 +1609,164 @@ show_menu() {
     fi
     menu_cell "|" 1; echo
     menu_cell "0|Exit" 1; echo; echo
-    read -rp "  ${ui_ask} Your choice: " num
+}
+
+# ---------- the live part of the menu ----------
+# put row column text: adds to out what writes there, if that line is still on the screen
+put() { ((($1 - MENU_OFF) >= 1)) && { local s; printf -v s '\033[%d;%dH%s' $(($1 - MENU_OFF)) "$2" "$3"; out+="$s"; }; }
+
+# shine step: a light passes over the ghost from the left. Without a step the
+# ghost stands there in grey. The light has the color of the text, so this works
+# on dark and on light screens.
+shine() {
+    local i line out='' at a b grey=$'\033[2m'
+    [[ -n "$bold" ]] || return 0 # no colors wanted
+    [[ "$TERM" == *256* || -n "$COLORTERM" ]] && grey=$'\033[38;5;245m'
+    for ((i = 0; i < ${#ghost[@]}; i++)); do
+        line="${ghost[i]}"; a=0; b=0
+        if [[ -n "$1" ]]; then
+            at=$(($1 - i / 2)); a=$((at - 2)); b=$((at + 3))
+            ((a < 0)) && a=0; ((b < 0)) && b=0; ((a > ${#line})) && a=${#line}; ((b > ${#line})) && b=${#line}
+        fi
+        put $((2 + i)) 4 "$grey${line:0:a}$plain$bold${line:a:b-a}$plain$grey${line:b}$plain"
+    done
+    printf '\0337%s\0338' "$out"
+}
+
+# menu_facts wide cols: what stands beside the logo, and under it on a narrow screen
+menu_facts() {
+    local now lines i out='' row col=$((8 + w))
+    now=$(read_load)
+    if ((MENU_TICK % 5 == 0)); then
+        [[ -n "$MENU_VERSION" ]] || MENU_VERSION=$(if [[ $1 == 1 ]]; then version_line; else printf 'Shabah %s\nXray %s' "$(panel_version)" "$(core_version)"; fi)
+        if [[ $1 == 1 ]]; then MENU_STATE=$(status_line); else MENU_STATE=$(trouble_lines); fi
+        row=5
+        while IFS= read -r i; do put $row $col "$dim$i$plain"$'\033[K'; ((row++)); done <<<"$MENU_VERSION"
+        ((row++))
+        for i in 0 1 2; do
+            [[ $1 == 1 && $i -gt 0 ]] && break
+            put $((row + i)) $col "$(sed -n "$((i + 1))p" <<<"$MENU_STATE")"$'\033[K'
+        done
+    fi
+    mapfile -t lines < <(load_lines "$MENU_LOAD" "$now" $(($1 ? 24 : $2 < 46 ? 10 : 16)))
+    MENU_LOAD="$now"
+    if [[ $1 == 1 ]]; then row=9; else row=$((MENU_ROWS + 3)); col=4; fi
+    for ((i = 0; i < ${#lines[@]}; i++)); do put $((row + i)) $col "${lines[i]}"$'\033[K'; done
+    printf '\0337%s\0338' "$out"
+    ((MENU_TICK++))
+}
+
+# ask_live wide cols: reads the choice while the facts stay fresh, into num.
+# 1: the size of the window has changed
+ask_live() {
+    local key step='' rest=0 wait asked=0 end=$((w + 11)) moved='' tty
+    num=''
+    tty=$(stty -g 2>/dev/null)
+    stty -echo 2>/dev/null
+    trap 'stty "$tty" 2>/dev/null; echo; exit 130' INT TERM
+    trap 'moved=1' WINCH
+    menu_facts "$1" "$2"
+    step=-2
+    [[ -n "$bold" ]] || step=''
+    while :; do
+        wait=1
+        [[ -n "$step" ]] && wait=0.05
+        IFS= read -rsn1 -t "$wait" key; asked=$?
+        [[ -n "$moved" ]] && { ask_end; return 1; }
+        if [[ $asked == 0 ]]; then
+            case "$key" in
+            '') break ;;
+            [0-9]) [[ ${#num} -lt 3 ]] && { num+="$key"; printf '%s' "$key"; } ;;
+            $'\177' | $'\b') [[ -n "$num" ]] && { num="${num%?}"; printf '\b \b'; } ;;
+            $'\033') while IFS= read -rsn1 -t 0.01 key; do :; done ;; # an arrow or the like
+            esac
+            continue
+        fi
+        [[ $asked -gt 128 ]] || { ask_end; echo; exit 0; } # nobody is there any more
+        if [[ -n "$step" ]]; then
+            if ((step > end)); then step=''; shine; else shine "$step"; ((step += 1)); fi
+            ((step % 20 == 0)) && [[ -n "$step" ]] && menu_facts "$1" "$2"
+        else
+            menu_facts "$1" "$2"
+            ((++rest % 3 == 0)) && [[ -n "$bold" ]] && step=-2
+        fi
+    done
+    ask_end
+    echo
+}
+
+ask_end() {
+    trap - WINCH INT TERM
+    stty "$tty" 2>/dev/null
+}
+
+show_menu() {
+    local LC_ALL cols rows wide i num text ghost name w
+    locale -a 2>/dev/null | grep -qix 'c.utf-\?8' && LC_ALL=C.UTF-8 || unset LC_ALL
+    while :; do
+        cols=$(ui_cols); wide=0; [[ $cols -ge 74 ]] && wide=1
+        text=$(menu_text "$cols"; printf .); text="${text%.}"
+        menu_text "$cols" >/dev/null # for MENU_DO, which a subshell keeps to itself
+        ui_ghost
+        MENU_LOAD=''; MENU_TICK=0; MENU_OFF=0
+        MENU_ROWS=$((wide ? 12 : 9))
+        if [[ $UI_TTY == 0 ]]; then
+            if [[ $wide == 1 ]]; then ui_logo "$dim$(version_line)$plain" '' "$(status_line)"; else ui_logo; fi
+            printf '%s' "$text"
+            read -rp "  ${ui_ask} Your choice: " num || exit 0
+            break
+        fi
+        # the whole menu stands at once; the facts follow a moment later
+        printf '\033[H\033[2J\n'
+        for ((i = 0; i < MENU_ROWS; i++)); do
+            printf '   %s' "${ghost[i]}"
+            [[ $i == 1 ]] && printf '    %s%s%s' "$bold" "$name" "$plain"
+            echo
+        done
+        echo
+        [[ $wide == 1 ]] || printf '\n\n\n\n\n\n'
+        printf '%s  %s Your choice: ' "$text" "$ui_ask"
+        # on a low window the top has already moved out
+        rows=$(stty size 2>/dev/null </dev/tty | awk '{print $1}'); [[ "$rows" =~ ^[1-9][0-9]*$ ]] || rows=24
+        i=$(printf '%s' "$text" | wc -l)
+        i=$((i + MENU_ROWS + 3 + (wide ? 0 : 6)))
+        MENU_OFF=$((i > rows ? i - rows : 0))
+        shine
+        ask_live "$wide" "$cols" && break
+    done
+    unset LC_ALL
     echo
 
-    case "${num}" in
-    0)
-        exit 0
-        ;;
-    1)
-        check_uninstall && install
-        ;;
-    2)
-        check_install && update
-        ;;
-    3)
-        check_install && legacy_version
-        ;;
-    4)
-        check_install && uninstall
-        ;;
-    5)
-        check_install && reset_user
-        ;;
-    6)
-        check_install && reset_webbasepath
-        ;;
-    7)
-        check_install && reset_config
-        ;;
-    8)
-        check_install && set_port
-        ;;
-    9)
-        check_install && check_config && get_uri
-        ;;
-    10)
-        check_install && start
-        ;;
-    11)
-        check_install && ask_first stop "Stop Shabah and Xray? All clients are cut off until you start it again."
-        ;;
-    12)
-        check_install && ask_first restart "Restart Shabah and Xray? All clients are cut off for a few seconds."
-        ;;
-    13)
-        check_install && ask_first restart_xray "Restart Xray? All clients are cut off for a few seconds."
-        ;;
-    14)
-        check_install && status
-        ;;
-    15)
-        check_install && show_log
-        ;;
-    16)
-        check_install && enable
-        ;;
-    17)
-        check_install && disable
-        ;;
-    18)
-        ssl_cert_issue_main
-        ;;
-    19)
-        ssl_cert_issue_CF
-        ;;
-    20)
-        firewall_menu
-        ;;
-    21)
-        bbr_menu
-        ;;
-    22)
-        update_geo
-        ;;
-    23)
-        run_speedtest
-        ;;
-    24)
-        check_install && access_menu
-        ;;
-    *)
-        LOGE "Choose a number from 0 to 24"
-        ;;
+    [[ "$num" == 0 ]] && exit 0
+    [[ "$num" =~ ^[0-9]+$ && $num -le ${#MENU_DO[@]} ]] || { LOGE "Choose a number from 0 to ${#MENU_DO[@]}"; return; }
+    case "${MENU_DO[num - 1]}" in
+    install) check_uninstall && install ;;
+    update) check_install && update ;;
+    version) check_install && legacy_version ;;
+    uninstall) check_install && uninstall ;;
+    settings) check_install && check_config && get_uri ;;
+    access) check_install && access_menu ;;
+    login) check_install && reset_user ;;
+    path) check_install && reset_webbasepath ;;
+    port) check_install && set_port ;;
+    reset) check_install && reset_config ;;
+    start) check_install && start ;;
+    stop) check_install && ask_first stop "Stop Shabah and Xray? All clients are cut off until you start it again." ;;
+    restart) check_install && ask_first restart "Restart Shabah and Xray? All clients are cut off for a few seconds." ;;
+    restart-xray) check_install && ask_first restart_xray "Restart Xray? All clients are cut off for a few seconds." ;;
+    state) check_install && status ;;
+    logs) check_install && show_log ;;
+    autostart-on) check_install && enable ;;
+    autostart-off) check_install && disable ;;
+    ssl) ssl_cert_issue_main ;;
+    ssl-cf) ssl_cert_issue_CF ;;
+    firewall) firewall_menu ;;
+    bbr) bbr_menu ;;
+    geo) update_geo ;;
+    speed) run_speedtest ;;
     esac
 }
 
-UI_SLOW=1
 if [[ $# -gt 0 ]]; then
     case $1 in
     "start")

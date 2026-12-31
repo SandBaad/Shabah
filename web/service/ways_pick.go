@@ -96,6 +96,8 @@ type carry struct {
 	mu        sync.Mutex
 	spec      CarrySpec
 	core      *wayCore
+	called    int64     // at the exit: the entry's core that ours has called
+	calledBy  int64     // and which start of ours did
 	tryAt     time.Time // when a port that was taken is looked at again
 	door      int
 	pass      string
@@ -283,6 +285,47 @@ func (c *carry) set(w CarrySpec) bool {
 	}
 	c.core = startWayCore(conf, w.Device)
 	return true
+}
+
+func (c *carry) coreBegan() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.core == nil {
+		return 0
+	}
+	return c.core.began.Load()
+}
+
+// entryCore hears from the entry which core it runs. A core that started anew
+// there knows nothing of the calls ours keeps open. Over mKCP it answers their
+// signs of life all the same, so ours would hold them for good, and the ways
+// "call" and "ping" stay dead. Ours then calls again, unless clients are on one
+// of the ways it carries that did come back.
+func (c *carry) entryCore(id int64, way string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.spec.Side == "entry" || c.core == nil {
+		return
+	}
+	if id == 0 {
+		id = -1 // none yet, or a version that does not say; the next one is new
+	}
+	ours := c.core.began.Load()
+	if c.called == 0 || c.calledBy != ours {
+		c.called, c.calledBy = id, ours // ours has started since, and calls that one
+		return
+	}
+	if id == c.called {
+		return
+	}
+	if way == wayCover || way == wayQuic {
+		return // once the clients are back on GRE
+	}
+	c.called = id
+	if slices.ContainsFunc(c.spec.Ways, func(w WaySpec) bool { return w.Kind == wayCall || w.Kind == wayPing }) {
+		c.core.again()
+		logger.Infof("tunnel %s: the entry server started anew, calling it again", c.spec.Device)
+	}
 }
 
 func (c *carry) missing() bool {

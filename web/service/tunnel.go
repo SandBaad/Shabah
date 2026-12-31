@@ -73,6 +73,10 @@ type TunnelStatus struct {
 	Smart    bool        `json:"smart,omitempty"`
 	Ways     []WayState  `json:"ways,omitempty"`
 	Switches []WaySwitch `json:"switches,omitempty"`
+	// its last checks of that way, 0.1 ms each, -1: no answer
+	Trace []int `json:"trace,omitempty"`
+	// changes whenever the entry's core starts anew
+	Core int64 `json:"core,omitempty"`
 }
 
 type TunnelService struct {
@@ -534,6 +538,8 @@ func (m *tunnelManager) Status() []TunnelStatus {
 		one := *st
 		if c := carries.of(st.Pair); m == tunnels && c != nil && c.entry() {
 			one.Way, one.Ways, one.Switches, one.Smart = c.states()
+			_, one.Trace = c.samples()
+			one.Core = c.coreBegan()
 			if one.Way != wayGRE {
 				one.RTTms, one.Healthy = -1, c.use() != ""
 				for _, w := range one.Ways {

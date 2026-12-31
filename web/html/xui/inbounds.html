@@ -587,7 +587,28 @@
                 const msg = await HttpUtil.postWithModal(url, data, modal);
                 if (msg.success) {
                     await this.getDBInbounds();
+                    const id = /inbound\/(add|update\/|import)/.test(url) && msg.obj && msg.obj.id;
+                    if (id && msg.obj.enable) await this.checkPort(id);
                 }
+            },
+            // a port that the firewall keeps closed makes the inbound useless
+            async checkPort(id) {
+                const show = specs => [...new Set(specs.map(p => p.split(/[/ ]/)[0].replace(':', '-')))].join(', ');
+                const msg = await HttpUtil.post('/xui/inbound/closed/' + id);
+                if (!msg.success || !msg.obj || !msg.obj.length) return;
+                this.$confirm({
+                    title: '{{ i18n "pages.inbounds.fwTitle" }}'.replace('{p}', '\u2066' + show(msg.obj) + '\u2069'),
+                    content: '{{ i18n "pages.inbounds.fwText" }}',
+                    class: themeSwitcher.currentTheme,
+                    okText: '{{ i18n "pages.inbounds.fwOpen" }}',
+                    cancelText: '{{ i18n "pages.inbounds.fwLeave" }}',
+                    onOk: async () => {
+                        const r = await HttpUtil.post('/xui/inbound/open/' + id);
+                        if (!r.success) return;
+                        if (r.obj && r.obj.length) this.$message.error('{{ i18n "pages.inbounds.fwStill" }}', 8);
+                        else this.$message.success('{{ i18n "pages.inbounds.fwDone" }}', 5);
+                    },
+                });
             },
             getInboundClients(dbInbound) {
                 return dbInbound.toInbound().clients;

@@ -132,6 +132,7 @@ var defaultValueMap = map[string]string{
 	"tunnelPool":            "",
 	"tunnelEndpoint":        "",
 	"firewallManaged":       "",
+	"firewallClosed":        "",
 	"clusterHost":           "",
 	"clusterId":             "",
 	"clusterCAKey":          "",
@@ -711,8 +712,9 @@ func (s *SettingService) SubFingerprint() string {
 }
 
 // FirewallManaged reports whether the owner let Shabah manage ufw rules on
-// this server. Older installs that already carry Shabah's own ufw rules are
-// treated as opted in.
+// this server. It does from the start: an inbound whose port stays closed is of
+// no use. Only what is closed at that moment, on a panel that already has
+// inbounds, is left alone until its owner opens it.
 func (s *SettingService) FirewallManaged() bool {
 	v, _ := s.getString("firewallManaged")
 	switch v {
@@ -721,13 +723,28 @@ func (s *SettingService) FirewallManaged() bool {
 	case "false":
 		return false
 	}
-	on := ufwHasShabahRules()
-	_ = s.setString("firewallManaged", strconv.FormatBool(on))
-	return on
+	if ufwActive() && !ufwHasShabahRules() && hasInbounds() {
+		_ = s.setFirewallClosed((&FirewallService{}).closedNow())
+	}
+	_ = s.setString("firewallManaged", "true")
+	return true
+}
+
+// firewallClosed lists what Shabah leaves closed, see FirewallService.leaveClosed.
+func (s *SettingService) firewallClosed() []string {
+	v, _ := s.getString("firewallClosed")
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' })
+}
+
+func (s *SettingService) setFirewallClosed(specs []string) error {
+	return s.setString("firewallClosed", strings.Join(specs, ","))
 }
 
 // SetFirewallManaged turns automatic ufw rule management on or off.
 func (s *SettingService) SetFirewallManaged(on bool) error {
+	if err := s.setFirewallClosed(nil); err != nil {
+		return err
+	}
 	return s.setString("firewallManaged", strconv.FormatBool(on))
 }
 
@@ -746,4 +763,10 @@ func (s *SettingService) XrayAPIPort() int {
 // SetPlain stores a plain string setting (used by the command line).
 func (s *SettingService) SetPlain(key, value string) error {
 	return s.setString(key, value)
+}
+
+// hasInbounds reports whether there is an inbound at all.
+func hasInbounds() bool {
+	var n int64
+	return database.GetDB().Model(&model.Inbound{}).Count(&n).Error == nil && n > 0
 }

@@ -6,17 +6,20 @@ package service
 // comment "shabah-inbound", so rules the admin added by hand are never touched.
 
 import (
+	"encoding/json"
 	"fmt"
 	mrand "math/rand"
 	"net"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/alireza0/x-ui/database/model"
 	"github.com/alireza0/x-ui/logger"
 )
 
@@ -84,40 +87,8 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 		want[strconv.Itoa(p)+" on "+dev] = true
 	}
 	for _, in := range inbounds {
-		if !in.Enable || in.Port <= 0 {
-			continue
-		}
-		// behind a route: open for its tunnel alone, closed for everyone else
-		if dev := mine[strings.TrimSpace(in.Listen)]; dev != "" {
-			want[strconv.Itoa(in.Port)+" on "+dev] = true
-			continue
-		}
-		// only inbounds listening on all addresses or a public one get a public
-		// rule; one bound to a tunnel or other private address stays private
-		if ip := net.ParseIP(strings.TrimSpace(in.Listen)); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-			continue
-		}
-		if strings.HasPrefix(strings.TrimSpace(in.Listen), "/") || strings.HasPrefix(strings.TrimSpace(in.Listen), "@") {
-			continue // unix socket
-		}
-		want[strconv.Itoa(in.Port)] = true // tcp and udp
-		for _, part := range strings.Split(in.ExtraPorts, ",") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			if lo, hi, ok := strings.Cut(part, "-"); ok {
-				a, e1 := strconv.Atoi(strings.TrimSpace(lo))
-				b, e2 := strconv.Atoi(strings.TrimSpace(hi))
-				if e1 == nil && e2 == nil && a > 0 && b >= a && b <= 65535 {
-					want[fmt.Sprintf("%d:%d/udp", a, b)] = true
-					want[fmt.Sprintf("%d:%d/tcp", a, b)] = true
-				}
-				continue
-			}
-			if p, err := strconv.Atoi(part); err == nil && p > 0 && p <= 65535 {
-				want[strconv.Itoa(p)] = true
-			}
+		for _, spec := range fwPorts(in, mine) {
+			want[spec] = true
 		}
 	}
 	// GRE from the other end of every link this server keeps
@@ -127,6 +98,49 @@ func (s *FirewallService) wantedRules() (map[string]bool, error) {
 		}
 	}
 	return want, nil
+}
+
+// fwPorts returns the ports an inbound needs open. mine: the address of a
+// route's tunnel on this server -> its interface.
+func fwPorts(in *model.Inbound, mine map[string]string) (out []string) {
+	if !in.Enable || in.Port <= 0 {
+		return nil
+	}
+	var stream struct {
+		Network string `json:"network"`
+	}
+	if json.Unmarshal([]byte(in.StreamSettings), &stream) == nil && stream.Network == "xdrive" {
+		return nil // nobody connects to it
+	}
+	listen := strings.TrimSpace(in.Listen)
+	// behind a route: open for its tunnel alone, closed for everyone else
+	if dev := mine[listen]; dev != "" {
+		return []string{strconv.Itoa(in.Port) + " on " + dev}
+	}
+	// only inbounds listening on all addresses or a public one get a public
+	// rule; one bound to a tunnel or other private address stays private
+	if ip := net.ParseIP(listen); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+		return nil
+	}
+	if strings.HasPrefix(listen, "/") || strings.HasPrefix(listen, "@") {
+		return nil // unix socket
+	}
+	out = append(out, strconv.Itoa(in.Port)) // tcp and udp
+	for _, part := range strings.Split(in.ExtraPorts, ",") {
+		part = strings.TrimSpace(part)
+		if lo, hi, ok := strings.Cut(part, "-"); ok {
+			a, e1 := strconv.Atoi(strings.TrimSpace(lo))
+			b, e2 := strconv.Atoi(strings.TrimSpace(hi))
+			if e1 == nil && e2 == nil && a > 0 && b >= a && b <= 65535 {
+				out = append(out, fmt.Sprintf("%d:%d/udp", a, b), fmt.Sprintf("%d:%d/tcp", a, b))
+			}
+			continue
+		}
+		if p, err := strconv.Atoi(part); err == nil && p > 0 && p <= 65535 {
+			out = append(out, strconv.Itoa(p))
+		}
+	}
+	return out
 }
 
 // blocks returns port if ufw keeps it closed and Shabah may not open it.
@@ -162,6 +176,7 @@ func (s *FirewallService) Sync() {
 		logger.Warning("firewall sync: ufw status: ", err)
 		return
 	}
+	s.leaveClosed(want)
 	have, stale := parseUfwRules(string(out), want)
 	// delete from the highest number down so numbering stays valid
 	sort.Sort(sort.Reverse(sort.IntSlice(stale)))
@@ -180,6 +195,181 @@ func (s *FirewallService) Sync() {
 			logger.Info("firewall: opened ", spec)
 		}
 	}
+}
+
+// leaveClosed takes out of want what was closed when Shabah began to look after
+// the ports: whoever closed it may have meant it. An inbound that is gone, or
+// has another port now, is forgotten, so its port counts as new the next time.
+func (s *FirewallService) leaveClosed(want map[string]bool) {
+	set := &SettingService{}
+	was := set.firewallClosed()
+	left := []string{}
+	for _, spec := range was {
+		if want[spec] || strings.ContainsAny(spec, "/ ") && !strings.Contains(spec, ":") {
+			left = append(left, spec)
+		}
+		delete(want, spec)
+	}
+	if len(left) != len(was) {
+		_ = set.setFirewallClosed(left)
+	}
+}
+
+// closedNow lists what Shabah needs and ufw keeps closed.
+func (s *FirewallService) closedNow() []string {
+	want, err := s.wantedRules()
+	if err != nil {
+		return nil
+	}
+	out, err := ufwCmd("status", "verbose").CombinedOutput()
+	if err != nil {
+		return nil
+	}
+	closed := []string{}
+	for spec := range want {
+		if !ufwLets(string(out), spec, "") {
+			closed = append(closed, spec)
+		}
+	}
+	sort.Strings(closed)
+	return closed
+}
+
+// Closed returns the ports of an inbound that ufw does not let in. A port that
+// is open for some addresses only is left to whoever arranged that.
+func (s *FirewallService) Closed(id int) ([]string, error) {
+	in, err := s.inboundService.GetInbound(id)
+	if err != nil {
+		return nil, err
+	}
+	closed := []string{}
+	fwMu.Lock()
+	defer fwMu.Unlock()
+	if !ufwActive() {
+		return closed, nil
+	}
+	out, err := ufwCmd("status", "verbose").CombinedOutput()
+	if err != nil {
+		return closed, nil
+	}
+	for _, spec := range fwPorts(in, tunnelDevices()) {
+		if !ufwLets(string(out), spec, fwProto(in)) {
+			closed = append(closed, spec)
+		}
+	}
+	return closed, nil
+}
+
+// Open lets an inbound through ufw, and from now on every one that is added.
+// Everything else that is closed at this moment stays closed.
+func (s *FirewallService) Open(id int) error {
+	in, err := s.inboundService.GetInbound(id)
+	if err != nil {
+		return err
+	}
+	set := &SettingService{}
+	fwMu.Lock()
+	closed := set.firewallClosed()
+	if !set.FirewallManaged() {
+		closed = s.closedNow()
+	}
+	mine := fwPorts(in, tunnelDevices())
+	closed = slices.DeleteFunc(closed, func(spec string) bool { return slices.Contains(mine, spec) })
+	if err = set.setFirewallClosed(closed); err == nil {
+		err = set.setString("firewallManaged", "true")
+	}
+	fwMu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.Sync()
+	return nil
+}
+
+func tunnelDevices() map[string]string {
+	mine := map[string]string{}
+	for _, t := range tunnels.Specs() {
+		mine[t.Addr] = t.Name
+	}
+	return mine
+}
+
+// fwProto is what an inbound listens with: "tcp", "udp", or "" for both.
+func fwProto(in *model.Inbound) string {
+	var stream struct {
+		Network string `json:"network"`
+	}
+	_ = json.Unmarshal([]byte(in.StreamSettings), &stream)
+	switch {
+	case in.Protocol == model.Hysteria || in.Protocol == model.Wireguard || in.Protocol == model.Masque || stream.Network == "kcp" || stream.Network == "hysteria" || stream.Network == "masque":
+		return "udp"
+	case in.Protocol == model.VLESS || in.Protocol == model.VMess || in.Protocol == model.Trojan || in.Protocol == model.Http:
+		return "tcp"
+	}
+	return ""
+}
+
+var ufwVerboseLine = regexp.MustCompile(`^(\S.*?)\s+(ALLOW|LIMIT)\s+IN\s+(\S.*?)\s*(?:#.*)?$`)
+
+// ufwLets reports whether a rule in "ufw status verbose" lets spec in. A rule
+// for one address or network counts too. need narrows a spec without a
+// protocol, which is for both, to the one that matters.
+func ufwLets(out, spec, need string) bool {
+	if ip, ok := strings.CutPrefix(spec, "gre "); ok {
+		return regexp.MustCompile(`(?m)\sALLOW IN\s+` + regexp.QuoteMeta(ip) + `(/gre)?(\s|$)`).MatchString(out)
+	}
+	port, dev, _ := strings.Cut(spec, " on ")
+	port, proto, _ := strings.Cut(port, "/")
+	if proto == "" {
+		proto = need
+	}
+	lo, hi := portRange(port)
+	tcp, udp := false, false
+	if strings.Contains(out, "Default: allow (incoming)") {
+		return true
+	}
+	for _, line := range strings.Split(out, "\n") {
+		m := ufwVerboseLine.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil || strings.Contains(m[1], "(v6)") {
+			continue
+		}
+		to, on, _ := strings.Cut(m[1], " on ")
+		if on = strings.TrimSpace(on); on != "" && on != dev {
+			continue
+		}
+		to, _, _ = strings.Cut(to, " (") // "80,443/tcp (Nginx Full)"
+		if f := strings.Fields(to); len(f) > 1 {
+			to = f[1] // "10.0.0.1 443/tcp"
+		} else if to == "Anywhere" {
+			// a rule for everything from one address is not about this port
+			if m[3] == "Anywhere" {
+				tcp, udp = true, true
+			}
+			continue
+		}
+		ports, pr, _ := strings.Cut(to, "/")
+		for _, p := range strings.Split(ports, ",") {
+			if a, b := portRange(p); a > 0 && a <= lo && hi <= b {
+				tcp, udp = tcp || pr != "udp", udp || pr != "tcp"
+			}
+		}
+	}
+	switch proto {
+	case "tcp":
+		return tcp
+	case "udp":
+		return udp
+	}
+	return tcp && udp
+}
+
+func portRange(s string) (lo, hi int) {
+	a, b, ok := strings.Cut(strings.TrimSpace(s), ":")
+	lo, _ = strconv.Atoi(a)
+	if hi = lo; ok {
+		hi, _ = strconv.Atoi(b)
+	}
+	return
 }
 
 func allowArgs(spec string) []string {

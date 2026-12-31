@@ -681,5 +681,5 @@ The entry server only passes the bytes on: users, traffic limits and the inbound
 
 Shabah installs as its own service (`shabah`) in `/usr/local/shabah`, keeps its data in `/etc/shabah`, and uses its own Xray API and subscription ports, so it can run on a server that already has 3x-ui or x-ui without touching them. Only make sure the two panels do not use the same inbound ports. Installs from version 1.3.0 and older (which used the `x-ui` name) are moved automatically on update. The command is `shabah` (the old `x-ui` shortcut is removed on update).
 
-The smart firewall never resets ufw. If ufw is already active, Shabah only adds its own ports. If the server runs tunnels (GRE, IPIP, WireGuard) or Docker, Shabah will not turn on a block-everything firewall.
+The smart firewall never resets ufw. If ufw is already active, Shabah only adds its own ports. If ufw keeps the port of a new inbound closed, the panel tells you and opens it with one button. If the server runs tunnels (GRE, IPIP, WireGuard) or Docker, Shabah will not turn on a block-everything firewall.
 

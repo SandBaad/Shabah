@@ -3,6 +3,14 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.28.2
+
+**Inbounds**
+
+- The port of a new inbound is no longer left closed in silence. When ufw is on and keeps it closed, the panel says so right after you save and opens it with one button. From then on it opens the ports of inbounds you add and closes them when you delete them. Everything else that was closed before stays closed.
+- On a new installation Shabah opens the ports of its inbounds in ufw from the start. If you told it to leave ufw alone, it still asks first. The firewall of your hosting company is separate: open the port there too if you use one.
+- A new inbound has no client of its own any more. Until now one with a random name was made along with it and appeared on the Clients page. Clients made that way before are not touched: delete those you do not need there.
+
 ## 1.28.1
 
 Update the main panel first, then the other servers from the Servers page.

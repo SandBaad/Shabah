@@ -3392,7 +3392,7 @@ Inbound.ClientBase = class extends XrayCommonClass {
 
 Inbound.VmessSettings = class extends Inbound.Settings {
     constructor(protocol,
-        vmesses = [new Inbound.VmessSettings.Vmess()]) {
+        vmesses = []) {
         super(protocol);
         this.vmesses = vmesses;
     }
@@ -3460,7 +3460,7 @@ Inbound.VmessSettings.Vmess = class extends Inbound.ClientBase {
 Inbound.VLESSSettings = class extends Inbound.Settings {
     constructor(
         protocol,
-        vlesses = [new Inbound.VLESSSettings.VLESS()],
+        vlesses = [],
         decryption = "none",
         encryption = "none",
         fallbacks = [],
@@ -3606,7 +3606,7 @@ Inbound.VLESSSettings.Fallback = class extends XrayCommonClass {
 
 Inbound.TrojanSettings = class extends Inbound.Settings {
     constructor(protocol,
-        trojans = [new Inbound.TrojanSettings.Trojan()],
+        trojans = [],
         fallbacks = [],) {
         super(protocol);
         this.trojans = trojans;
@@ -3704,7 +3704,7 @@ Inbound.ShadowsocksSettings = class extends Inbound.Settings {
         method = SSMethods.BLAKE3_AES_256_GCM,
         password = RandomUtil.randomShadowsocksPassword(),
         network = 'tcp,udp',
-        shadowsockses = [new Inbound.ShadowsocksSettings.Shadowsocks()],
+        shadowsockses = [],
     ) {
         super(protocol);
         this.method = method;
@@ -3797,7 +3797,7 @@ Inbound.ShadowsocksSettings.Shadowsocks = class extends Inbound.ClientBase {
 };
 
 Inbound.HysteriaSettings = class extends Inbound.Settings {
-    constructor(protocol, version = 2, hysterias = [new Inbound.HysteriaSettings.Hysteria()]) {
+    constructor(protocol, version = 2, hysterias = []) {
         super(protocol);
         this.version = version;
         this.hysterias = hysterias;
@@ -3846,7 +3846,7 @@ Inbound.HysteriaSettings.Hysteria = class extends Inbound.ClientBase {
 // Clients log in with HTTP basic auth: the email is the username, so it must
 // not contain ':'. Every tunnel gets one address per family out of "address".
 Inbound.MasqueSettings = class extends Inbound.Settings {
-    constructor(protocol, masques = [new Inbound.MasqueSettings.Masque()], address = ['10.14.0.1/24', 'fd14::1/64'], mtu = 0) {
+    constructor(protocol, masques = [], address = ['10.14.0.1/24', 'fd14::1/64'], mtu = 0) {
         super(protocol);
         this.masques = masques;
         this.address = address;
@@ -4041,7 +4041,7 @@ Inbound.WireguardSettings = class extends Inbound.Settings {
         protocol,
         mtu = 1420,
         secretKey = Wireguard.generateKeypair().privateKey,
-        peers = [new Inbound.WireguardSettings.Peer()],
+        peers = [],
         noKernelTun = false,
         address = '',
     ) {

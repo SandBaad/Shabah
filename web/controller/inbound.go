@@ -41,6 +41,8 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/import", a.importInbound)
 	g.POST("/onlines", a.onlines)
 	g.POST("/tunnels", a.tunnels)
+	g.POST("/closed/:id", a.closedPorts)
+	g.POST("/open/:id", a.openPorts)
 }
 
 func (a *InboundController) getInbounds(c *gin.Context) {
@@ -112,6 +114,32 @@ func (a *InboundController) addInbound(c *gin.Context) {
 	if err == nil && needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
+}
+
+// closedPorts lists the ports of an inbound that the firewall keeps closed.
+func (a *InboundController) closedPorts(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	a.firewallService.Sync() // what may be opened without asking is open then
+	ports, err := a.firewallService.Closed(id)
+	jsonObj(c, ports, err)
+}
+
+// openPorts opens them.
+func (a *InboundController) openPorts(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err == nil {
+		err = a.firewallService.Open(id)
+	}
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.fwOpen"), err)
+		return
+	}
+	ports, err := a.firewallService.Closed(id)
+	jsonObj(c, ports, err)
 }
 
 func (a *InboundController) delInbound(c *gin.Context) {

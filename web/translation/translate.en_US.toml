@@ -138,6 +138,12 @@
 "importDatabase" = "Restore"
 
 [pages.inbounds]
+"fwTitle" = "The firewall keeps port {p} closed"
+"fwText" = "Nobody can connect to this inbound until ufw on this server lets it in. If you open it, Shabah also opens the ports of inbounds you add later, and closes them when you delete them. Everything else that is closed now stays closed."
+"fwOpen" = "Open the port"
+"fwLeave" = "Leave it closed"
+"fwDone" = "The port is open in the firewall of this server. If nobody can connect, open it at your hosting company too."
+"fwStill" = "The port is still closed. A rule of your own in ufw may deny it."
 "selectDate" = "Select date"
 "authentication" = "Authentication"
 "title" = "Inbounds"

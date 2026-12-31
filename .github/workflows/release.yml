@@ -179,6 +179,8 @@ jobs:
           cp x-ui.sh x-ui/
           mv x-ui/xui-release x-ui/x-ui
           mkdir x-ui/bin
+          CGO_ENABLED=0 go build -trimpath -ldflags "-w -s" -o x-ui/bin/reach-capture ./cmd/reach-capture
+          CGO_ENABLED=0 go build -trimpath -ldflags "-w -s" -o x-ui/bin/reach-observer ./cmd/reach-observer
           cd x-ui/bin
           
           # Download dependencies

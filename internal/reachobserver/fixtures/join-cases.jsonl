@@ -1,0 +1,6 @@
+{"case":"unique","flows":[["p1","l1",1,100]],"event":["p1","l1",40],"expected":"full"}
+{"case":"no_listener_one_candidate","flows":[["p1","l1",1,100]],"event":["p1",null,40],"expected":"partial"}
+{"case":"two_listeners","flows":[["p1","l1",1,100],["p1","l2",1,100]],"event":["p1",null,40],"expected":"ambiguous"}
+{"case":"no_peer_port","flows":[["p1","l1",1,100]],"event":[null,"l1",40],"expected":"unmatched"}
+{"case":"reuse_later","flows":[["p1","l1",1,100],["p1","l1",500,600]],"event":["p1","l1",550],"expected":"full","flow_index":1}
+{"case":"log_only","flows":[],"event":["p1","l1",40],"expected":"unmatched"}

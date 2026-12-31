@@ -13,17 +13,24 @@
     .rc-sense > b { font-weight: 600; }
     .rc-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--sb-field); } .rc-dot.l1 { background: var(--sb-ok); } .rc-dot.l2 { background: var(--sb-warn); } .rc-dot.l3 { background: var(--sb-bad); border-radius: 1px; }
     .l3-t { color: var(--sb-bad) !important; } .l2-t { color: var(--sb-warn) !important; } .l1-t { color: var(--sb-ok) !important; }
-    .rc-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 20px; width: 100%; padding: 14px 28px; border: 0; border-bottom: 1px solid var(--sb-line); background: transparent; color: var(--sb-text); font: 400 14px/1.5 var(--tm-font); text-align: start; cursor: pointer; }
-    .rc-row.is-head { padding-block: 12px 10px; font-size: 13px; color: var(--sb-mute); cursor: default; }
-    button.rc-row:hover, .rc-row.is-sel { background: var(--sb-panel); }
-    .rc-row.is-sel { box-shadow: inset 2px 0 0 var(--sb-accent); } html.is-rtl .rc-row.is-sel { box-shadow: inset -2px 0 0 var(--sb-accent); }
-    .rc-who { display: flex; flex-direction: column; min-width: 0; } .rc-who b { font-size: 15px; font-weight: 600; } .rc-who small { font-size: 13px; color: var(--sb-mute); }
-    .rc-lanes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    .rc-lane { display: grid; grid-template-columns: 92px minmax(0, 1fr) 82px; gap: 0 12px; align-items: center; min-height: 26px; } .rc-lane > span:first-child { font-size: 13px; color: var(--sb-mute); } .rc-lane > b { font-weight: 600; text-align: end; white-space: nowrap; }
-    .rc-line { display: flex; align-items: center; gap: 12px; min-width: 0; height: 26px; } .rc-line > strong { flex: 0 1 auto; font-size: 13px; font-weight: 600; } .rc-line > u { flex: 1; min-width: 0; height: 0; border-top: 1px solid var(--sb-line); } .rc-line > u.is-none { border-top: 1px dashed var(--sb-field); }
-    .rc-ticks { height: 14px; flex: none; width: 100%; --c: var(--sb-accent); background: repeating-linear-gradient(90deg, var(--c) 0 2.5px, transparent 2.5px 14px); } html.is-rtl .rc-ticks { background: repeating-linear-gradient(-90deg, var(--c) 0 2.5px, transparent 2.5px 14px); }
-    .rc-ticks.is-bad { --c: var(--sb-bad); } .rc-ticks.is-doubt { --c: var(--sb-warn); }
-    .rc-end { width: 5px; height: 26px; flex: none; margin-inline-start: -12px; background: var(--sb-bad); } .rc-end.is-only { margin: 0; }
+    .rc-map { position: relative; border-bottom: 1px solid var(--sb-line); overflow: hidden; }
+    .rc-map svg { position: absolute; inset: 0; display: block; }
+    .rc-map .m-in { fill: var(--sb-panel); opacity: .5; } .rc-map .m-edge { stroke: var(--sb-field); stroke-dasharray: 3 5; }
+    .rc-map .m-w { fill: none; stroke: var(--sb-text); stroke-width: 1.5; } .rc-map .m-w.is-none { stroke: var(--sb-field); stroke-dasharray: 3 5; stroke-width: 1; } .rc-map .m-w.is-bad { stroke: var(--sb-bad); stroke-width: 2; } .rc-map .m-w.is-doubt { stroke: var(--sb-warn); stroke-width: 2; stroke-dasharray: 8 5; }
+    .rc-map .m-w.is-dim { opacity: .22; }
+    .rc-map .m-run { fill: none; stroke: var(--sb-bg); stroke-width: 3; stroke-dasharray: 3 93; animation: rc-run 3.2s linear infinite; }
+    @keyframes rc-run { to { stroke-dashoffset: -96; } }
+    @media (prefers-reduced-motion: reduce) { .rc-map .m-run { display: none; } }
+    .rc-map .m-stop { fill: var(--sb-bad); }
+    .rc-map > span, .rc-map > button { position: absolute; font: 400 14px/1.4 var(--tm-font); color: var(--sb-text); }
+    .rc-cap { font-size: 13px !important; color: var(--sb-mute) !important; }
+    .rc-net { display: flex; flex-direction: column; justify-content: center; padding: 0; border: 0; background: transparent; text-align: start; cursor: pointer; border-radius: var(--sb-r); } .rc-net b { font-size: 15px; font-weight: 600; } .rc-net small { font-size: 13px; color: var(--sb-mute); } .rc-net:hover b, .rc-net.is-sel b { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+    .rc-box { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border: 1px solid var(--sb-field); border-radius: var(--sb-r); background: var(--sb-bg); font-weight: 600 !important; cursor: pointer; min-width: 0; } .rc-box:hover, .rc-box.is-sel { border-color: var(--sb-text); }
+    .rc-hub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px; background: var(--sb-text); color: var(--sb-on) !important; text-align: center; border-radius: var(--sb-r); } .rc-hub b { font-weight: 600; font-size: 15px; } .rc-hub small { font-size: 13px; opacity: .8; }
+    .rc-why { font-size: 13px !important; font-weight: 600 !important; white-space: nowrap; }
+    .rc-senses.is-low { border-bottom: 0; }
+    .rc-bars { display: block; width: 100%; height: 64px; } .rc-bars rect { fill: var(--sb-text); } .rc-bars rect.is-away { fill: var(--sb-warn); } .rc-bars rect.is-gap { fill: var(--sb-line); } .rc-bars rect.is-odd { fill: var(--sb-bad); }
+    .rc-prog { height: 4px; background: var(--sb-line); border-radius: 2px; overflow: hidden; } .rc-prog i { display: block; height: 100%; background: var(--sb-text); }
     .rc-note { margin: 0; padding: 14px 28px 18px; font-size: 13px; line-height: 1.7; color: var(--sb-mute); }
     .rc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 28px 10px; border-top: 1px solid var(--sb-line); }
     .rc-ev { display: grid; grid-template-columns: 116px 8px minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; padding: 10px 28px; border-top: 1px solid var(--sb-line); } .rc-ev small { color: var(--sb-mute); font-size: 13px; }
@@ -44,10 +51,7 @@
     }
     @media (max-width: 860px) {
         .rc-page .sb-state { padding-inline: 18px; } .rc-sense, .rc-sense:first-child, .rc-sense:nth-child(3) { padding: 12px 18px; } .rc-sense > b { font-size: 13px; }
-        .rc-row { grid-template-columns: minmax(0, 1fr); padding: 12px 18px; } .rc-row.is-head { display: none; }
-        .rc-who { flex-direction: row; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-        .rc-lane { grid-template-columns: 58px minmax(0, 1fr) auto; min-height: 24px; } .rc-lane > b { min-width: 52px; font-size: 13px; }
-        .rc-line { gap: 8px; } .rc-end { margin-inline-start: -8px; } .rc-end.is-only { margin: 0; } .rc-line > u { display: none; } .rc-line > u.is-none { display: block; }
+        .rc-net b, .rc-hub b { font-size: 14px; } .rc-net small, .rc-hub small { font-size: 12px; } .rc-hub { padding: 6px 4px; } .rc-hub b { writing-mode: vertical-rl; } .rc-box { gap: 6px; padding: 0 6px; font-size: 13px !important; } .rc-why { font-size: 12px !important; }
         .rc-note, .rc-h, .rc-on { padding-inline: 18px; } .rc-ev { grid-template-columns: 8px minmax(0, 1fr) auto; padding-inline: 18px; } .rc-ev > :first-child { grid-row: 2; grid-column: 2 / 4; }
         .rc-side { padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); }
     }
@@ -64,32 +68,30 @@
                         <div class="sb-state-t"><h1 class="sb-h1">[[ now.title ]]</h1><p>[[ now.text ]][[ now.since ? ' ' + T.since.replace('{t}', when(now.since)) : '' ]]</p></div>
                         <div class="sb-reads" v-if="reads.length"><div class="sb-read" v-for="r in reads" :key="r.node"><span>[[ T.gets.replace('{name}', r.name) ]]</span><b>[[ num(r.ok) ]]<small dir="auto">[[ r.all === 1 ? T.of1 : T.of.replace('{n}', num(r.all)) ]]</small></b></div></div>
                     </div>
-                    <div class="rc-senses">
-                        <button type="button" v-for="s in now.senses" :key="s.id" class="rc-sense" :class="{ 'is-sel': sel === s.id }" :aria-pressed="sel === s.id ? 'true' : 'false'" @click="pick(s.id)"><span><i class="rc-dot" :class="'l' + s.level"></i>[[ names[s.id] ]]</span><b :class="s.level > 1 ? 'l' + s.level + '-t' : ''">[[ s.title ]]</b></button>
-                    </div>
                     <p v-if="now.member" class="rc-note sb-bar-note">[[ T.member ]]</p>
 
-                    <template v-if="now.nets.length">
-                        <div class="rc-row is-head"><span>[[ T.network ]]</span><span style="display: flex; justify-content: space-between"><span>[[ T.hour ]]</span><span>[[ T.conns ]]</span></span></div>
-                        <button type="button" class="rc-row" v-for="n in now.nets" :key="n.id" :class="{ 'is-sel': sel === 'n' + n.id }" @click="pick('n' + n.id)">
-                            <span class="rc-who"><b class="sb-cut" dir="auto" :title="n.name">[[ n.name ]]</b><small v-if="n.clients">[[ n.clients === 1 ? T.clients1 : T.clients.replace('{n}', num(n.clients)) ]]</small></span>
-                            <span class="rc-lanes">
-                                <span class="rc-lane" v-for="l in n.lanes" :key="l.node"><span class="sb-cut" :title="l.name || T.direct">[[ l.name || T.direct ]]</span>
-                                    <span class="rc-line" v-if="l.state === 'open'"><i class="rc-ticks" role="img" :aria-label="T.arrived"></i></span>
-                                    <span class="rc-line" v-else-if="l.state === 'frozen' && l.packets"><i class="rc-ticks is-bad" aria-hidden="true" :style="{ width: Math.min(l.packets, phone ? 7 : 24) * 14 + 'px' }"></i><i class="rc-end" aria-hidden="true"></i><strong class="l3-t sb-cut">[[ (phone ? T.stopsShort : T.stops).replace('{n}', num(l.packets)) ]]</strong><u></u></span>
-                                    <span class="rc-line" v-else-if="l.state === 'mute' || l.state === 'frozen'"><i class="rc-end is-only" aria-hidden="true"></i><strong class="l3-t sb-cut">[[ T.mute ]]</strong><u></u></span>
-                                    <span class="rc-line" v-else-if="l.state === 'doubt'"><i class="rc-ticks is-doubt" aria-hidden="true" :style="{ width: phone ? '56px' : '140px' }"></i><strong class="l2-t sb-cut">[[ T.doubt ]]</strong><u></u></span>
-                                    <span class="rc-line" v-else><strong class="sb-cut" style="font-weight: 400; color: var(--sb-mute)">[[ T.nobody ]]</strong><u class="is-none"></u></span>
-                                    <b :class="l.state === 'frozen' || l.state === 'mute' ? 'l3-t' : ''">[[ l.bad ? T.ofN.replace('{n}', num(l.state === 'open' ? l.ok : l.bad)).replace('{m}', num(l.ok + l.bad)) : l.ok ? num(l.ok) : '—' ]]</b>
-                                </span>
-                            </span>
-                        </button>
-                    </template>
-                    <div v-else class="sb-empty">[[ T.noNets ]]</div>
+                    <div v-if="map" ref="map" class="rc-map" role="group" aria-label="{{ i18n "sb.rcMapLabel" }}" :style="{ height: map.h + 'px' }">
+                        <svg :viewBox="'0 0 ' + map.w + ' ' + map.h" :width="map.w" :height="map.h" aria-hidden="true">
+                            <rect class="m-in" :x="map.land.x" y="0" :width="map.land.w" :height="map.h"/>
+                            <path class="m-edge" :d="'M' + map.edge + ' 0V' + map.h"/>
+                            <path v-for="l in map.lines" :key="l.key" class="m-w" :class="[l.cls, { 'is-dim': l.dim }]" :d="l.d"/>
+                            <path v-for="l in map.lines" v-if="!l.cls && !l.dim" :key="'r' + l.key" class="m-run" :d="l.d"/>
+                            <rect v-for="s in map.stops" :key="s.key" class="m-stop" :x="s.x" :y="s.y" width="5" height="22"/>
+                        </svg>
+                        <span class="rc-cap" :style="map.capIn">[[ T.inside ]]</span><span class="rc-cap" :style="map.capOut">[[ T.abroad ]]</span>
+                        <button v-for="n in map.nets" :key="'n' + n.id" type="button" class="rc-net" :class="{ 'is-sel': sel === 'n' + n.id }" :style="n.at" @click="pick('n' + n.id)"><b class="sb-cut" :class="n.cls" dir="auto" :title="n.name">[[ n.name ]]</b><small class="sb-cut">[[ n.note ]]</small></button>
+                        <button v-for="b in map.boxes" :key="'b' + b.node" type="button" class="rc-box" :class="{ 'is-sel': sel === 'way' }" :style="b.at" @click="pick('way')"><i class="rc-dot" :class="'l' + b.level"></i><span class="sb-cut" :title="b.name">[[ b.name ]]</span></button>
+                        <span v-for="w in map.whys" :key="w.key" class="rc-why" :class="w.cls" :style="w.at">[[ w.text ]]</span>
+                        <span class="rc-hub" :style="map.hub"><b>[[ now.member ? T.here : T.main ]]</b><small v-if="!phone">[[ map.through ]]</small></span>
+                    </div>
+                    <div v-else class="sb-empty" ref="map">[[ T.noNets ]]</div>
+                    <div class="rc-senses">
+                        <button type="button" v-for="s in cells" :key="s.id" class="rc-sense" :class="{ 'is-sel': sel === s.id }" :aria-pressed="sel === s.id ? 'true' : 'false'" @click="pick(s.id)"><span><i class="rc-dot" :class="'l' + s.level"></i>[[ names[s.id] ]]</span><b :class="s.level > 1 ? 'l' + s.level + '-t' : ''">[[ s.title ]]</b></button>
+                    </div>
                     <p class="rc-note">[[ T.note ]]</p>
 
                     <div class="rc-h"><h2 class="sb-h2">[[ T.happened ]]</h2></div>
-                    <div v-for="(e, i) in events.slice(0, shown)" :key="i" class="rc-ev"><small>[[ when(e.at) ]]</small><i class="rc-dot" :class="'l' + e.level"></i><span>[[ e.title ]]</span><small>[[ e.until ? span(e.until - e.at) : T.lasts ]]</small></div>
+                    <div v-for="(e, i) in events.slice(0, shown)" :key="i" class="rc-ev"><small>[[ when(e.at) ]]</small><i class="rc-dot" :class="'l' + e.level"></i><span>[[ e.title ]]</span><small>[[ e.until ? T.lasted.replace('{t}', span(e.until - e.at)) : T.lasts ]]</small></div>
                     <p v-if="!events.length" class="rc-note" style="padding-top: 0">[[ T.nothing ]]</p>
                     <div v-if="events.length > shown" style="padding: 12px 28px 20px"><button type="button" class="sb-btn" style="width: 100%" @click="shown += 20">[[ T.more ]]</button></div>
                     <label class="rc-on"><a-switch checked :loading="busy" :aria-label="T.on" @change="turn"></a-switch><span><b>[[ T.on ]]</b><p>[[ T.onHint ]]</p></span></label>
@@ -119,8 +121,23 @@
                         <p v-if="sense.text" style="margin: -6px 0 0">[[ sense.text ]][[ sense.since ? ' ' + T.since.replace('{t}', when(sense.since)) : '' ]]</p>
                         <p class="sb-mute" style="margin: 0; font-size: 13px; line-height: 1.7">[[ hints[sel] ]]</p>
                         <p v-if="sense.checked" class="l1-t" style="margin: 0; font-size: 13px; line-height: 1.7">[[ T.checked.replace('{t}', when(sense.checked)) ]]</p>
+                        <template v-if="sel === 'learn'">
+                            <label class="rc-on" style="margin: 0; padding: 0; border: 0"><a-switch :checked="now.learn.on" :loading="busy" :aria-label="T.lOn" @change="learn"></a-switch><span><b>[[ T.lOn ]]</b><p>[[ T.lOnHint ]]</p></span></label>
+                            <template v-if="now.learn.on && now.learn.sensor !== 'none'">
+                            <div class="sb-sec is-tight">
+                                <div class="rc-it"><span><b>[[ T.lShort ]]</b><span class="sb-ltr">Half-Space Trees</span></span><span :class="now.learn.short === 'unusual' ? 'l2-t' : 'sb-mute'">[[ now.learn.short === 'learning' ? T.lMin.replace('{n}', num(Math.min(now.learn.learned, now.learn.need))).replace('{m}', num(now.learn.need)) : now.learn.short === 'usual' ? T.lSame : T.lOdd ]]</span></div>
+                                <div v-if="now.learn.short === 'learning'" class="rc-prog" role="presentation"><i :style="{ width: Math.min(100, now.learn.learned / now.learn.need * 100) + '%' }"></i></div>
+                                <div class="rc-it"><span><b>[[ T.lLong ]]</b><span class="sb-ltr">Isolation Forest</span></span><span :class="now.learn.long === 'unusual' ? 'l2-t' : 'sb-mute'">[[ now.learn.long === 'learning' ? T.lDays : now.learn.long === 'usual' ? T.lSame : T.lOdd ]]</span></div>
+                                <div class="rc-it"><span><b>[[ T.lBoost ]]</b><span class="sb-ltr">LightGBM</span></span><span class="sb-mute">[[ now.learn.boost ? T.lSame : T.lNeeds ]]</span></div>
+                            </div>
+                            <div v-if="learnBars.length" class="sb-sec is-tight"><h2 class="sb-h2" style="margin-bottom: 8px">[[ T.lChart ]]</h2>
+                                <svg class="rc-bars" viewBox="0 0 150 64" preserveAspectRatio="none" role="img" :aria-label="T.lChart"><g v-for="b in learnBars" :key="b.x"><rect :class="b.cls" :x="b.x" :y="64 - b.h" width="7" :height="b.h"><title>[[ b.t ]]</title></rect><rect v-if="b.away" class="is-away" :x="b.x" :y="64 - b.away" width="7" :height="b.away"><title>[[ b.t ]]</title></rect></g></svg>
+                                <div class="rc-hrs" style="margin-top: 6px"><span>[[ clock(now.learn.minutes[0].at) ]]</span><span>[[ clock(now.learn.minutes[now.learn.minutes.length - 1].at) ]]</span></div>
+                            </div>
+                            </template>
+                        </template>
                         <div v-if="sel === 'conns'" class="sb-sec is-tight"><div v-for="n in now.nets" :key="n.id" class="rc-it"><span><b dir="auto">[[ n.name ]]</b></span><span><span v-for="l in n.lanes" :key="l.node" style="display: block"><span class="sb-mute">[[ l.name || T.direct ]]</span> <b :class="stateOf(l).cls" style="font-weight: 600">[[ stateOf(l).text ]]</b></span></span></div></div>
-                        <div v-if="sel === 'door'" class="sb-sec is-tight"><div v-for="v in list" :key="v.ip + v.reason" class="rc-it"><span><b class="sb-ltr">[[ v.ip ]]</b><span>[[ [v.net, v.country].filter(Boolean).join(' · ') ]]</span><span :class="v.reason === 'knew' ? (v.country === 'IR' ? 'l3-t' : 'l2-t') : ''">[[ reasons[v.reason] ]]<template v-if="v.asked">: <bdi>[[ v.asked ]]</bdi></template></span></span><span class="sb-mute"><span style="display: block">[[ when(v.last) ]]</span><span v-if="v.count > 1">[[ T.visits.replace('{n}', num(v.count)) ]]</span></span></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.doorEmpty ]]</p></div>
+                        <div v-if="sel === 'door'" class="sb-sec is-tight"><div v-for="v in list" :key="v.ip + v.reason" class="rc-it"><span><b class="sb-ltr">[[ v.ip ]]</b><span>[[ [v.net, v.country].filter(Boolean).join(' · ') ]]</span><span :class="v.reason === 'knew' ? (v.country === 'IR' && !v.home ? 'l3-t' : 'l2-t') : ''">[[ v.reason === 'name' && !v.asked ? T.noName : reasons[v.reason] ]]<template v-if="v.asked">: <bdi>[[ v.asked ]]</bdi></template></span><span v-if="v.home">[[ T.homeNet ]]</span></span><span class="sb-mute"><span style="display: block">[[ when(v.last) ]]</span><span v-if="v.count > 1">[[ T.visits.replace('{n}', num(v.count)) ]]</span></span></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.doorEmpty ]]</p></div>
                         <div v-if="sel === 'routes'" class="sb-sec is-tight"><div v-for="r in list" :key="r.prefix" class="rc-it"><span><b>[[ r.net ]]</b><span class="sb-ltr">[[ r.prefix ]]</span></span><span><b v-if="r.gone" class="l3-t" style="font-weight: 600">[[ T.gone ]]</b><span v-else>[[ T.routers.replace('{n}', num(r.seen)) ]]</span><span class="sb-mute" style="display: block">[[ when(r.gone || r.at) ]]</span></span></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.routesEmpty ]]</p></div>
                         <template v-if="sel === 'way'"><div v-for="w in list" :key="w.server" class="sb-sec is-tight"><h2 v-if="w.server" class="sb-h2" style="display: flex; justify-content: space-between; gap: 12px"><span class="sb-cut">[[ w.server ]]</span><span v-if="w.silent" class="l3-t" style="flex: none; font-size: 13px; font-weight: 400">[[ T.noReport.replace('{t}', when(w.at)) ]]</span></h2><div v-for="t in w.targets" :key="t.name" class="rc-it"><span><b><bdi>[[ t.name ]]</bdi></b><span v-if="t.home">[[ T.home ]]</span></span><span :class="wayState(t).cls">[[ wayState(t).text ]]</span></div></div><p v-if="!list.length" class="sb-mute" style="margin: 0">[[ T.wayEmpty ]]</p></template>
                     </template>
@@ -137,24 +154,103 @@
         el: '#app',
         data: {
             themeSwitcher, siderDrawer,
-            ready: false, failed: false, busy: false, narrow: window.innerWidth <= 1180, phone: window.innerWidth <= 860, now: null, events: [], shown: 8, sel: '', day: { from: 0, step: 600, tracks: [], people: [] }, list: [],
+            ready: false, failed: false, busy: false, narrow: window.innerWidth <= 1180, phone: window.innerWidth <= 860, now: null, events: [], shown: 8, sel: '', width: 0, rtl: document.documentElement.dir === 'rtl' || document.documentElement.classList.contains('is-rtl'), day: { from: 0, step: 600, tracks: [], people: [] }, list: [],
             T: {
                 gets: '{{ i18n "sb.rcGets" }}', direct: '{{ i18n "sb.rcDirect" }}', servers: '{{ i18n "sb.rcServers" }}', noReport: '{{ i18n "sb.rcNoReport" }}', checked: '{{ i18n "sb.rcChecked" }}', of: '{{ i18n "sb.rcOf" }}', network: '{{ i18n "sb.rcNetwork" }}', hour: '{{ i18n "sb.rcHour" }}', arrived: '{{ i18n "sb.rcArrived" }}', conns: '{{ i18n "sb.rcConns" }}',
                 stops: '{{ i18n "sb.rcStops" }}', stopsShort: '{{ i18n "sb.rcStopsShort" }}', mute: '{{ i18n "sb.rcMute" }}', doubt: '{{ i18n "sb.rcDoubt" }}', nobody: '{{ i18n "sb.rcNobody" }}', clients: '{{ i18n "sb.rcClients" }}', clients1: '{{ i18n "sb.rcClients1" }}', of1: '{{ i18n "sb.rcOf1" }}', ofN: '{{ i18n "sb.rcOfN" }}', since: '{{ i18n "sb.rcSince" }}',
                 noNets: '{{ i18n "sb.rcNoNets" }}', note: '{{ i18n "sb.rcNote" }}', day: '{{ i18n "sb.rcDay" }}', now: '{{ i18n "sb.rcNow" }}', stopped: '{{ i18n "sb.rcStopped" }}', stopsAfter: '{{ i18n "sb.rcStopsAfter" }}', packets: '{{ i18n "sb.rcPackets" }}', first: '{{ i18n "sb.rcFirst" }}',
-                who: '{{ i18n "sb.rcWho" }}', times: '{{ i18n "sb.rcTimes" }}', frozen: '{{ i18n "sb.rcFrozen" }}', open: '{{ i18n "sb.rcOpen" }}', unsure: '{{ i18n "sb.rcUnsure" }}', quiet: '{{ i18n "sb.rcQuiet" }}', happened: '{{ i18n "sb.rcHappened" }}', nothing: '{{ i18n "sb.rcNothing" }}', lasts: '{{ i18n "sb.rcLasts" }}',
+                who: '{{ i18n "sb.rcWho" }}', times: '{{ i18n "sb.rcTimes" }}', frozen: '{{ i18n "sb.rcFrozen" }}', open: '{{ i18n "sb.rcOpen" }}', unsure: '{{ i18n "sb.rcUnsure" }}', quiet: '{{ i18n "sb.rcQuiet" }}', happened: '{{ i18n "sb.rcHappened" }}', nothing: '{{ i18n "sb.rcNothing" }}', lasts: '{{ i18n "sb.rcLasts" }}', lasted: '{{ i18n "sb.rcLasted" }}', noName: '{{ i18n "sb.rcNoName" }}', homeNet: '{{ i18n "sb.rcHomeNet" }}',
+                inside: '{{ i18n "sb.rcInside" }}', abroad: '{{ i18n "sb.rcAbroad" }}', main: '{{ i18n "sb.rcMain" }}', here: '{{ i18n "sb.rcHere" }}', through: '{{ i18n "sb.rcThrough" }}', throughNone: '{{ i18n "sb.rcThroughNone" }}', blocked: '{{ i18n "sb.rcBlocked" }}', shaky: '{{ i18n "sb.rcShaky" }}',
+                lOff: '{{ i18n "sb.rcLOff" }}', lNone: '{{ i18n "sb.rcLNone" }}', lWait: '{{ i18n "sb.rcLWait" }}', lFail: '{{ i18n "sb.rcLFail" }}', lWarm: '{{ i18n "sb.rcLWarm" }}', lUsual: '{{ i18n "sb.rcLUsual" }}', lUnusual: '{{ i18n "sb.rcLUnusual" }}', lEarly: '{{ i18n "sb.rcLEarly" }}', lReset: '{{ i18n "sb.rcLReset" }}', lSlow: '{{ i18n "sb.rcLSlow" }}', lRefused: '{{ i18n "sb.rcLRefused" }}', lOn: '{{ i18n "sb.rcLOn" }}', lOnHint: '{{ i18n "sb.rcLOnHint" }}', lShort: '{{ i18n "sb.rcLShort" }}', lLong: '{{ i18n "sb.rcLLong" }}', lBoost: '{{ i18n "sb.rcLBoost" }}', lMin: '{{ i18n "sb.rcLMin" }}', lDays: '{{ i18n "sb.rcLDays" }}', lNeeds: '{{ i18n "sb.rcLNeeds" }}', lSame: '{{ i18n "sb.rcLSame" }}', lOdd: '{{ i18n "sb.rcLOdd" }}', lChart: '{{ i18n "sb.rcLChart" }}', lBegun: '{{ i18n "sb.rcLBegun" }}', lAway: '{{ i18n "sb.rcLAway" }}',
                 min: '{{ i18n "sb.rcMin" }}', hours: '{{ i18n "sb.rcHours" }}', days: '{{ i18n "sb.rcDays" }}', visits: '{{ i18n "sb.rcVisits" }}', doorEmpty: '{{ i18n "sb.rcDoorEmpty" }}', routesEmpty: '{{ i18n "sb.rcRoutesEmpty" }}', routers: '{{ i18n "sb.rcRouters" }}', gone: '{{ i18n "sb.rcGone" }}', wayEmpty: '{{ i18n "sb.rcWayEmpty" }}',
                 answers: '{{ i18n "sb.rcAnswers" }}', noAnswer: '{{ i18n "sb.rcNoAnswer" }}', froze: '{{ i18n "sb.rcFroze" }}', never: '{{ i18n "sb.rcNever" }}', home: '{{ i18n "sb.rcHome" }}', on: '{{ i18n "sb.rcOn" }}', onHint: '{{ i18n "sb.rcOnHint" }}', off: '{{ i18n "sb.rcOff" }}', offHint: '{{ i18n "sb.rcOffHint" }}', member: '{{ i18n "sb.rcMember" }}',
                 close: '{{ i18n "close" }}', more: '{{ i18n "menu.more" }}', loadFailed: '{{ i18n "sb.loadFailed" }}', retry: '{{ i18n "sb.retry" }}',
             },
-            names: { conns: '{{ i18n "sb.rcConnsName" }}', door: '{{ i18n "sb.rcDoorName" }}', routes: '{{ i18n "sb.rcRoutesName" }}', way: '{{ i18n "sb.rcWayName" }}' },
-            hints: { conns: '{{ i18n "sb.rcConnsHint" }}', door: '{{ i18n "sb.rcDoorHint" }}', routes: '{{ i18n "sb.rcRoutesHint" }}', way: '{{ i18n "sb.rcWayHint" }}' },
+            names: { learn: '{{ i18n "sb.rcLearnName" }}', conns: '{{ i18n "sb.rcConnsName" }}', door: '{{ i18n "sb.rcDoorName" }}', routes: '{{ i18n "sb.rcRoutesName" }}', way: '{{ i18n "sb.rcWayName" }}' },
+            hints: { learn: '{{ i18n "sb.rcLHint" }}', conns: '{{ i18n "sb.rcConnsHint" }}', door: '{{ i18n "sb.rcDoorHint" }}', routes: '{{ i18n "sb.rcRoutesHint" }}', way: '{{ i18n "sb.rcWayHint" }}' },
             reasons: { knew: '{{ i18n "sb.rcKnew" }}', name: '{{ i18n "sb.rcName" }}', junk: '{{ i18n "sb.rcJunk" }}' },
         },
         computed: {
             net() { return this.sel[0] === 'n' && this.now.nets.find(n => 'n' + n.id === this.sel) || null; },
-            sense() { return this.now.senses.find(s => s.id === this.sel) || null; },
+            sense() { return this.cells.concat(this.now.senses).find(s => s.id === this.sel) || null; },
             worst() { const w = { frozen: 4, mute: 4, doubt: 3, open: 2, none: 1 }; return this.net && this.net.lanes.slice().sort((a, b) => w[b.state] - w[a.state] || b.bad - a.bad)[0]; },
+            // what the observer has to say, as one more sense
+            cells() {
+                const T = this.T, l = this.now.learn, seen = { early: T.lEarly, reset: T.lReset, slow: T.lSlow, refused: T.lRefused }[l.trouble];
+                const odd = l.short === 'unusual' && l.long !== 'usual' || l.long === 'unusual';
+                const c = !l.on ? [0, T.lOff] : l.sensor === 'none' ? [0, T.lNone] : l.sensor === 'unavailable' ? [2, T.lFail] : seen ? [2, seen] : l.short === 'learning' ? [0, l.minutes.length ? T.lWarm : T.lWait] : odd ? [2, T.lUnusual] : [1, T.lUsual];
+                return this.now.senses.filter(s => s.id !== 'conns').concat({ id: 'learn', level: c[0], title: c[1], text: '' });
+            },
+            learnBars() {
+                const l = this.now.learn.minutes, top = Math.max(4, ...l.map(m => Math.max(m.starts, m.refused)));
+                return l.map((m, i) => ({ x: (15 - l.length + i) * 10 + 1.5, h: m.starts < 0 ? 2 : Math.max(2, m.starts / top * 62), away: m.refused > 0 ? Math.max(3, m.refused / top * 62) : 0, cls: m.starts < 0 ? 'is-gap' : m.unusual || m.trouble ? 'is-odd' : '',
+                    t: this.clock(m.at) + (m.starts < 0 ? '' : ' · ' + this.T.lBegun.replace('{n}', this.num(m.starts))) + (m.refused > 0 ? ' · ' + this.T.lAway.replace('{n}', this.num(m.refused)) : '') }));
+            },
+            // The way of every network to this server, in straight lines. Iran is
+            // where reading begins, so everything is laid out once and turned
+            // around for a language that is read from the right.
+            map() {
+                const now = this.now, T = this.T, P = this.phone, W = this.width, rtl = this.rtl;
+                if (!now.nets.length || !W) return null;
+                const all = now.nets.slice(0, 12), rowH = P ? 58 : 66, top = 46;
+                const targets = [];
+                if (now.nets.some(n => n.lanes.some(l => !l.node))) targets.push({ node: 0, name: T.direct, level: 1 });
+                now.servers.forEach(v => targets.push(v));
+                // the direct way runs in the middle, so that it passes between the servers
+                if (targets.length > 2 && !targets[0].node) targets.splice(Math.floor((targets.length - 1) / 2), 0, targets.shift());
+                const h = Math.max(all.length * rowH, targets.length * (P ? 56 : 70)) + top + 26, inner = h - top - 26;
+                const pad = P ? 18 : 28, nameW = P ? 92 : Math.min(190, W * .2), hubW = P ? 40 : 170, boxW = P ? 78 : 130, boxH = P ? 36 : 44;
+                const hubX = W - pad - hubW, trackX = pad + nameW + (P ? 8 : 26);
+                const bad = l => l.state === 'frozen' || l.state === 'mute', sick = l => bad(l) || l.state === 'doubt';
+                // every target has its own upright line; what is ill gets one of its own
+                const step = P ? 6 : 12, tracks = {};
+                let used = 0;
+                targets.forEach(t => { tracks[t.node] = trackX + used++ * step; });
+                all.forEach(n => n.lanes.forEach(l => { if (sick(l)) tracks[n.id + ' ' + l.node] = trackX + used++ * step; }));
+                const boxX = Math.max(trackX + used * step + (P ? 4 : 30), P ? 0 : (trackX + hubX) / 2 - boxW - 10), edge = Math.min(hubX - (P ? 14 : 60), boxX + boxW + (P ? 14 : Math.max(60, (hubX - boxX - boxW) * .42)));
+                const X = x => rtl ? W - x : x, side = (x, w) => (rtl ? { right: x + 'px' } : { left: x + 'px' });
+                const yT = {}, yN = i => top + inner * (i + .5) / all.length;
+                targets.forEach((t, i) => { yT[t.node] = top + inner * (i + .5) / targets.length; });
+                const lines = [], stops = [], whys = [], picked = this.net && all.includes(this.net) ? this.net.id : '';
+                const path = pts => 'M' + pts.map(p => X(p[0]).toFixed(1) + ' ' + p[1].toFixed(1)).join('L');
+                const alive = {}, ill = {};
+                all.forEach((n, i) => {
+                    n.lanes.forEach((l, k) => {
+                        if (yT[l.node] === undefined) return;
+                        const y = yN(i) + (k - (n.lanes.length - 1) / 2) * (P ? 5 : 7), key = n.id + ' ' + l.node, dim = !!picked && picked !== n.id;
+                        const from = pad + nameW, to = yT[l.node], near = l.node ? boxX : bad(l) ? edge : hubX;
+                        if (sick(l)) {
+                            const x = tracks[key], end = bad(l) ? near - 5 : near;
+                            const nth = ill[l.node] || 0, yy = to + (l.node ? (nth ? (nth % 2 ? 1 : -1) * 8 * Math.ceil(nth / 2) : 0) : (P ? 13 : 20) * (nth % 2 ? -1 : 1) * (1 + Math.floor(nth / 2)));
+                            ill[l.node] = nth + 1;
+                            lines.push({ key, cls: bad(l) ? 'is-bad' : 'is-doubt', dim, d: path([[from, y], [x, y], [x, yy], [end, yy]]) });
+                            if (bad(l)) stops.push({ key, node: l.node, x: X(near - 5) - (rtl ? 5 : 0), y: yy - 11 });
+                            if (bad(l) && !l.node && hubX - edge > 210) whys.push({ key, cls: 'l3-t', text: l.packets ? T.stops.replace('{n}', this.num(l.packets)) : T.mute, at: Object.assign(side(edge + 12), { top: yy - 9 + 'px' }) });
+                            if (!bad(l)) alive[l.node] = true;
+                        } else {
+                            const none = l.state !== 'open';
+                            if (!none) alive[l.node] = true;
+                            lines.push({ key, cls: none ? 'is-none' : '', dim: dim && !none, d: path([[from, y], [tracks[l.node], y], [tracks[l.node], to], l.node ? [boxX, to] : [alive[0] && !none ? hubX : near, to]]) });
+                        }
+                    });
+                });
+                targets.filter(t => t.node).forEach(t => lines.push({ key: 't' + t.node, cls: t.level === 3 ? 'is-bad' : alive[t.node] ? '' : 'is-none', dim: !!picked && !this.net.lanes.some(l => l.node === t.node && l.state !== 'none'), d: path([[boxX + boxW, yT[t.node]], [t.level === 3 ? edge - 5 : hubX, yT[t.node]]]) }));
+                targets.filter(t => t.node && t.level === 3).forEach(t => stops.push({ key: 't' + t.node, node: -1, x: X(edge - 5) - (rtl ? 5 : 0), y: yT[t.node] - 11 }));
+                lines.sort((a, b) => (a.cls === 'is-none' ? 0 : a.cls ? 2 : 1) - (b.cls === 'is-none' ? 0 : b.cls ? 2 : 1));
+                const seen = now.nets.filter(n => n.lanes.some(l => l.state !== 'none')), ok = seen.filter(n => n.lanes.some(l => l.state === 'open'));
+                return {
+                    w: W, h, edge: X(edge), land: rtl ? { x: W - edge, w: edge } : { x: 0, w: edge }, lines, stops, whys,
+                    capIn: Object.assign(side(pad), { top: '14px' }), capOut: Object.assign(side(edge + 12), { top: '14px' }),
+                    hub: Object.assign(side(hubX), { width: hubW + 'px', top: top + 4 + 'px', height: inner - 8 + 'px' }),
+                    through: seen.length ? T.through.replace('{n}', this.num(ok.length)).replace('{m}', this.num(seen.length)) : T.throughNone,
+                    boxes: targets.filter(t => t.node).map(t => ({ node: t.node, name: t.name, level: t.level, at: Object.assign(side(boxX), { width: boxW + 'px', height: boxH + 'px', top: yT[t.node] - boxH / 2 + 'px' }) })),
+                    nets: all.map((n, i) => {
+                        const stuck = n.lanes.filter(bad)[0], weak = n.lanes.filter(l => l.state === 'doubt')[0], w = stuck || weak;
+                        return { id: n.id, name: n.name, cls: stuck ? 'l3-t' : weak ? 'l2-t' : '', at: Object.assign(side(pad), { width: nameW - 10 + 'px', height: rowH - 8 + 'px', top: yN(i) - (rowH - 8) / 2 + 'px' }),
+                            note: w ? (stuck ? T.blocked : T.shaky).replace('{name}', P ? '' : w.name || T.direct).trim() : n.clients ? (n.clients === 1 ? T.clients1 : T.clients.replace('{n}', this.num(n.clients))) : T.nobody };
+                    }),
+                };
+            },
             // how many networks get through, for each way in
             reads() {
                 const count = (id, name, lanes) => { const l = this.now.nets.map(lanes).filter(l => l.length); return { node: id, name, ok: l.filter(x => x.every(y => y.state === 'open')).length, all: l.length }; };
@@ -185,7 +281,7 @@
             pick(id) { if (id === this.sel) id = this.narrow ? id : ''; this.sel = id; this.list = []; this.day = { from: 0, step: 600, tracks: [], people: [] }; document.documentElement.classList.toggle('no-scroll', !!id && this.narrow); this.loadSide(); },
             async loadSide() {
                 const id = this.sel;
-                if (!id || id === 'conns') return;
+                if (!id || id === 'conns' || id === 'learn') return;
                 const msg = await HttpUtil.post(id[0] === 'n' ? '/xui/reach/net/' + id.slice(1) : '/xui/reach/details/' + id, {}, { silent: true });
                 if (!msg.success || this.sel !== id) return;
                 if (id[0] === 'n') this.day = msg.obj; else this.list = msg.obj || [];
@@ -202,10 +298,14 @@
                 this.loadSide();
                 return true;
             },
+            measure() { const m = this.$refs.map; if (m) this.width = Math.round(m.clientWidth); },
+            async learn(on) { this.busy = true; await HttpUtil.post('/xui/reach/learn', { on: on === true }); await this.refresh(); this.busy = false; },
             async turn(on) { this.busy = true; await HttpUtil.post('/xui/reach/enable', { on: on === true }); this.sel = ''; await this.refresh(); this.busy = false; },
         },
         async mounted() {
-            window.addEventListener('resize', debounce(() => { this.narrow = window.innerWidth <= 1180; this.phone = window.innerWidth <= 860; document.documentElement.classList.toggle('no-scroll', !!this.sel && this.narrow); }, 100));
+            window.addEventListener('resize', debounce(() => { this.narrow = window.innerWidth <= 1180; this.phone = window.innerWidth <= 860; this.measure(); document.documentElement.classList.toggle('no-scroll', !!this.sel && this.narrow); }, 100));
+            const eye = new ResizeObserver(() => this.measure());
+            this.$watch(() => this.now && this.now.on && !!this.now.nets.length, () => this.$nextTick(() => { eye.disconnect(); if (this.$refs.map) { eye.observe(this.$refs.map.parentNode); this.measure(); } }), { immediate: true });
             document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.sel && this.narrow) this.pick(''); });
             const started = this.refresh();
             firstPaint(this, started);

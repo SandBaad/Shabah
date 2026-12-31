@@ -102,6 +102,7 @@ var defaultValueMap = map[string]string{
 	"notifyCpu":             "90",
 	"notifyMemory":          "90",
 	"reachEnable":           "true",
+	"reachLearn":            "false",
 	"subTitle":              "",
 	"subSupport":            "",
 	"subAnnounce":           "",

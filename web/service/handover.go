@@ -177,7 +177,7 @@ var handSettings = []string{
 	keyClusterID, keyClusterCAKey, keyClusterCACert, keyClusterTLSKey, keyClusterTLSCrt, "tunnelPool", "smartTunnel", "subViaRelay",
 	"tgBotEnable", "tgBotToken", "tgBotChatId", "tgBotProxy", "tgBotNotifyOnly", "tgRunTime", "tgBotBackup", "tgBotLoginNotify", "tgCpu", "tgLang", "tgEvents",
 	"smtpEnable", "smtpHost", "smtpPort", "smtpUser", "smtpPass", "smtpFrom", "smtpName", "smtpTo", "smtpSecurity", "smtpEvents",
-	"notifyCpu", "notifyMemory", "expireDiff", "trafficDiff", "globalReset", "globalResetLast", "listsAuto", "reachEnable", "updateChannel",
+	"notifyCpu", "notifyMemory", "expireDiff", "trafficDiff", "globalReset", "globalResetLast", "listsAuto", "reachEnable", "reachLearn", "updateChannel",
 }
 
 func asNum(v any) int {

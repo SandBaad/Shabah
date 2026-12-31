@@ -123,6 +123,7 @@
                     </section>
                     <section v-if="ctlQuality.length" class="nr-sec" style="gap: 0; border-top: 1px solid var(--sb-line)">
                         <h2 class="sb-h2" style="min-height: 30px">{{ i18n "pages.nodes.controlLinks" }}</h2>
+                        <p v-if="!view.member" class="sb-mute" style="margin: -4px 0 8px; font-size: 13px; line-height: 1.7">{{ i18n "pages.nodes.controlLinksWhy" }}</p>
                         <template v-for="l in ctlQuality"><div :key="l.name" class="nc"><i class="sb-dot" :class="{ good: 'is-ok', fair: 'is-warn', poor: 'is-bad', down: 'is-bad' }[l.grade]"></i><span class="sb-cut">[[ view.member ? '{{ i18n "pages.nodes.linkToMain" }}' : linkTitle(l) ]]</span><span class="sb-m"><b>[[ l.last < 0 ? '—' : ms(l.last) ]]<small>ms</small></b></span><span class="sb-m"><b>[[ l.loss ]]<small>%</small></b></span><button type="button" class="sb-ib" aria-label='{{ i18n "pages.nodes.testConn" }}' @click="testLink(l)"><a-icon v-if="lqBusy === l.name" type="loading"></a-icon><svg v-else class="sb-ic"><use href="#i-bolt"/></svg></button></div>
                         <div v-if="lqTest[l.name]" :key="'t' + l.name" class="sb-alert" :class="lqTest[l.name].ok ? 'nr-ok' : 'is-bad'" style="padding: 8px 0"><span dir="auto">[[ lqTest[l.name].text ]]</span></div></template>
                     </section>

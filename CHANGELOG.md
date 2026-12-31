@@ -3,6 +3,21 @@
 The section named like config/version becomes the text of the release, and the
 panel shows it before an update.
 
+## 1.28.0
+
+**Reach, the page that notices filtering**
+
+- A new page: a map shows the way of every network to your server, direct and through each of your servers in Iran. A way that is blocked is red and ends where it stops. Click a network for its last 24 hours.
+- Learning, new: small models learn on your own server what an ordinary minute looks like, how many connections begin and how many are turned away, and the page says when it is unlike other days. The first model speaks after about four hours, the second after three to four days, and what they learned survives a restart. A third one works only with checked examples that you put in by hand.
+- Learning is off until you turn it on, under Reach, Learning. It needs a REALITY inbound over TCP. A helper without any other rights then looks at how connections to these inbounds begin. Addresses, names and contents are not kept, nobody is blocked and no notification is sent. In our test it took a quarter of one CPU core at 3.4 Gbit/s.
+- At the door: strangers from a network your own clients use are yellow, not red. That is mostly an old config on somebody's phone. A visitor that gave no name is called that.
+- What happened says how long something lasted.
+- Strangers are also noticed when the log level of Xray is "info" or "debug".
+
+**Servers**
+
+- Control links: a line says why some servers have one and others do not.
+
 ## 1.27.0
 
 Update every server of your network with this one: the main panel first, then the others from the Servers page.

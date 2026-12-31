@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/alireza0/x-ui/logger"
 )
@@ -17,12 +18,25 @@ type LogWriter struct {
 	mu       sync.Mutex
 	lastLine string
 	quiet    bool   // the core tells more than the admin asked for
-	rest     []byte // a line that is not complete yet, only used when quiet
+	observe  bool   // already-verbose stdout also contains the marker
+	rest     []byte // unfinished line
 }
 
 // OnStranger is told about every connection to a REALITY inbound that had no
 // valid key: the address, and why it was turned away.
-var OnStranger func(addr, reason string)
+var OnStranger func(addr, reason string, at int64, precise bool)
+
+// Marker timestamps on stdout use the local clock of the child. Never
+// label receipt times, old lines or coarse clocks as millisecond evidence.
+func markerTime(line []byte, now time.Time) (int64, bool) {
+	if len(line) >= 23 && line[19] == '.' {
+		t, err := time.ParseInLocation("2006/01/02 15:04:05.000", string(line[:23]), time.Local)
+		if err == nil && !t.After(now.Add(2*time.Second)) && !t.Before(now.Add(-30*time.Second)) {
+			return t.UnixMilli(), true
+		}
+	}
+	return now.UnixMilli(), false
+}
 
 const strangerMark = "REALITY: processed invalid connection from "
 
@@ -41,10 +55,11 @@ func (lw *LogWriter) sift(m []byte) []byte {
 	for line := range bytes.Lines(lw.rest[:end+1]) {
 		if i := bytes.Index(line, []byte(strangerMark)); i >= 0 && OnStranger != nil {
 			if addr, reason, ok := strings.Cut(strings.TrimSpace(string(line[i+len(strangerMark):])), ": "); ok {
-				OnStranger(addr, reason)
+				at, precise := markerTime(line, time.Now())
+				OnStranger(addr, reason, at, precise)
 			}
 		}
-		if !bytes.Contains(line[:min(len(line), 40)], []byte("[Info]")) {
+		if lw.quiet && !bytes.Contains(line[:min(len(line), 40)], []byte("[Info]")) {
 			out = append(out, line...)
 		}
 	}
@@ -63,6 +78,9 @@ func (lw *LogWriter) Write(m []byte) (n int, err error) {
 	lw.mu.Lock()
 	defer lw.mu.Unlock()
 	size := len(m)
+	if lw.observe && !lw.quiet {
+		lw.sift(m)
+	}
 	if lw.quiet {
 		if m = lw.sift(m); len(m) == 0 {
 			return size, nil

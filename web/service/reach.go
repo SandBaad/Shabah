@@ -127,7 +127,13 @@ func ReachOn() bool {
 }
 
 func SetReach(on bool) error {
-	return (&SettingService{}).setString("reachEnable", strconv.FormatBool(on))
+	observerControl.mu.Lock()
+	defer observerControl.mu.Unlock()
+	if err := (&SettingService{}).setString("reachEnable", strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	observerControl.update(on)
+	return nil
 }
 
 // prefixOf is the /24 or /48 an address belongs to.
@@ -677,32 +683,40 @@ var (
 	knockers sync.Once
 )
 
-// HearStrangers starts taking note of them.
-func HearStrangers() {
-	xray.OnStranger = func(addr, reason string) {
-		a, err := netip.ParseAddrPort(addr)
-		if err == nil && doorTest.heard(a.Port()) {
-			return
-		}
-		if err == nil {
-			if r, err := netip.ParseAddr(RealAddr(a.Addr().String())); err == nil {
-				a = netip.AddrPortFrom(r, a.Port())
-			}
-		}
-		if err != nil || a.Addr().IsLoopback() {
-			return
-		}
-		k := knock{ip: a.Addr().Unmap().String(), reason: "junk"}
-		if name, ok := strings.CutPrefix(reason, "server name mismatch: "); ok || strings.HasPrefix(reason, "server name mismatch") {
-			k.reason, k.asked = "name", clean(name, 80)
-		} else if strings.HasPrefix(reason, "authentication failed") {
-			k.reason = "knew"
-		}
-		select {
-		case knocks <- k:
-		default: // a flood; the first ones are enough to know
+// Install exactly once, before a core can write its first line. A panel
+// reload can retain that same writer and must not race a callback change.
+func init() { xray.OnStranger = recordStranger }
+
+func recordStranger(addr, reason string, at int64, precise bool) {
+	a, err := netip.ParseAddrPort(addr)
+	if err == nil && doorTest.heard(a.Port()) {
+		return
+	}
+	if err == nil {
+		// The wire peer is meaningful only before stand-in translation.
+		// Reject excludes loopback relays. Keep the existing Reach path intact.
+		observerControl.active.Load().Reject(a, reason, at, precise)
+		if r, err := netip.ParseAddr(RealAddr(a.Addr().String())); err == nil {
+			a = netip.AddrPortFrom(r, a.Port())
 		}
 	}
+	if err != nil || a.Addr().IsLoopback() {
+		return
+	}
+	k := knock{ip: a.Addr().Unmap().String(), reason: "junk"}
+	if name, ok := strings.CutPrefix(reason, "server name mismatch:"); ok {
+		k.reason, k.asked = "name", clean(strings.TrimSpace(name), 80)
+	} else if strings.HasPrefix(reason, "authentication failed") {
+		k.reason = "knew"
+	}
+	select {
+	case knocks <- k:
+	default: // a flood; the first ones are enough to know
+	}
+}
+
+// HearStrangers starts the existing, independent database consumer.
+func HearStrangers() {
 	knockers.Do(func() {
 		go func() {
 			for k := range knocks {

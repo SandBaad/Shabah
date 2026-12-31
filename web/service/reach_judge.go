@@ -244,6 +244,7 @@ func reachPorts() map[uint16]bool {
 // StartReach runs the watching until ctx ends.
 func StartReach(ctx context.Context) {
 	HearStrangers()
+	observerControl.start(ctx, panelObserverOptions())
 	go func() {
 		w := &connWatch{}
 		own := map[string]bool{}
@@ -278,7 +279,8 @@ func StartReach(ctx context.Context) {
 				continue
 			case <-tick.C:
 			}
-			if on = ReachOn(); !on {
+			on = observerControl.refresh(ctx)
+			if !on {
 				w = &connWatch{}
 				continue
 			}
@@ -622,11 +624,20 @@ type ReachNetView struct {
 	Lanes   []ReachLane `json:"lanes"`
 }
 
+// ReachServer is an entry server on the way.
+type ReachServer struct {
+	Node  int    `json:"node"`
+	Name  string `json:"name"`
+	Level int    `json:"level"` // how its own way abroad looks, 0: it does not say
+}
+
 type ReachNow struct {
 	On      bool           `json:"on"`
 	Member  string         `json:"member"` // the network's main panel shows more
 	Level   int            `json:"level"`
 	Learned bool           `json:"learned"` // there is something to judge by
+	Learn   ReachLearn     `json:"learn"`   // the observer and its models
+	Servers []ReachServer  `json:"servers"` // the entry servers, for the map
 	Title   string         `json:"title"`
 	Text    string         `json:"text"`
 	Since   int64          `json:"since"`
@@ -637,7 +648,7 @@ type ReachNow struct {
 
 func ReachView(lang string) *ReachNow {
 	r, now := reach, time.Now()
-	v := &ReachNow{On: ReachOn(), Senses: []ReachSense{}, Nets: []ReachNetView{}, At: now.Unix()}
+	v := &ReachNow{On: ReachOn(), Senses: []ReachSense{}, Nets: []ReachNetView{}, Servers: []ReachServer{}, Learn: reachLearnView(), At: now.Unix()}
 	if id := LoadNodeIdentity(); id != nil {
 		v.Member = id.Cluster
 	}
@@ -654,13 +665,20 @@ func ReachView(lang string) *ReachNow {
 	v.Level = r.level
 	hasWay := wayOut.state() != nil
 	inIran := 0
+	levels := map[int]int{}
 	for id, w := range r.way {
 		if nodes[id] != "" && len(w.targets) > 0 {
 			hasWay = true
 			inIran++
+			levels[id] = LevelOK
 		}
 	}
 	r.mu.Unlock()
+	for _, f := range last {
+		if id, _ := strconv.Atoi(f.Args["node"]); f.Sense == "way" && id > 0 {
+			levels[id] = max(levels[id], f.Level)
+		}
+	}
 
 	hour, recent := r.lanes(now.Add(-time.Hour)), r.recentLanes(now)
 	day := r.lanes(now.Add(-24 * time.Hour))
@@ -708,6 +726,19 @@ func ReachView(lang string) *ReachNow {
 		sort.Slice(n.Lanes, func(i, j int) bool { return n.Lanes[i].Node < n.Lanes[j].Node })
 		v.Nets = append(v.Nets, *n)
 	}
+	for _, n := range v.Nets {
+		for _, l := range n.Lanes {
+			if _, ok := levels[l.Node]; !ok && l.Node > 0 {
+				levels[l.Node] = LevelNone
+			}
+		}
+	}
+	for id, l := range levels {
+		if nodes[id] != "" {
+			v.Servers = append(v.Servers, ReachServer{id, nodes[id], l})
+		}
+	}
+	sort.Slice(v.Servers, func(i, j int) bool { return v.Servers[i].Node < v.Servers[j].Node })
 	sort.Slice(v.Nets, func(i, j int) bool {
 		a, b := weight(&v.Nets[i]), weight(&v.Nets[j])
 		return a > b || a == b && v.Nets[i].ID < v.Nets[j].ID
@@ -817,7 +848,7 @@ func ReachView(lang string) *ReachNow {
 func hearsStrangers() bool {
 	var n int64
 	database.GetDB().Model(&model.Inbound{}).Where("enable = ? AND stream_settings LIKE ?", true, `%"reality"%`).Count(&n)
-	return n > 0 && (&XrayService{}).IsXrayRunning() && p.GetConfig() != nil && p.GetConfig().Quiet
+	return n > 0 && (&XrayService{}).IsXrayRunning() && p.ObservesRejections()
 }
 
 type ReachSpan struct {
@@ -901,6 +932,7 @@ type ReachVisitView struct {
 	model.ReachVisit
 	Net     string `json:"net"`
 	Country string `json:"country"`
+	Home    bool   `json:"home"` // a network clients use too
 }
 
 type ReachWayView struct {
@@ -932,8 +964,11 @@ func ReachDetails(what, lang string) any {
 		var l []model.ReachVisit
 		db.Where("last >= ?", time.Now().Add(-7*24*time.Hour).Unix()).Order("reason = 'knew' DESC, last DESC").Limit(60).Find(&l)
 		out := []ReachVisitView{}
+		reach.mu.Lock()
+		usual := maps.Clone(reach.usual)
+		reach.mu.Unlock()
 		for _, x := range l {
-			out = append(out, ReachVisitView{x, netName(lang, x.ASN, nets), nets[x.ASN].Country})
+			out = append(out, ReachVisitView{x, netName(lang, x.ASN, nets), nets[x.ASN].Country, usual[x.ASN]})
 		}
 		sort.SliceStable(out, func(i, j int) bool {
 			a, b := out[i], out[j]

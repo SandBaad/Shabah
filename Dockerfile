@@ -8,6 +8,8 @@ ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-D_LARGEFILE64_SOURCE"
 RUN go build -ldflags "-w -s" -o build/x-ui main.go
 RUN ./DockerInitFiles.sh "$TARGETARCH$TARGETVARIANT"
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-w -s" -o build/bin/reach-capture ./cmd/reach-capture \
+ && CGO_ENABLED=0 go build -trimpath -ldflags "-w -s" -o build/bin/reach-observer ./cmd/reach-observer
 
 FROM alpine
 LABEL org.opencontainers.image.authors="alireza7@gmail.com"

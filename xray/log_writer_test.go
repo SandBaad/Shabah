@@ -7,7 +7,7 @@ import (
 
 func TestQuietKeepsOnlyWhatWasAskedFor(t *testing.T) {
 	var got []string
-	OnStranger = func(a, r string) { got = append(got, a+"|"+r) }
+	OnStranger = func(a, r string, _ int64, _ bool) { got = append(got, a+"|"+r) }
 	defer func() { OnStranger = nil }()
 	lw := &LogWriter{quiet: true}
 	text := "2026/01/02 10:00:00.000001 [Info] [7] proxy/vless: tunnelling request to tcp:private.example:443\n" +

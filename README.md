@@ -53,6 +53,8 @@ Shabah ("ghost" in Persian) is a free Xray panel for people who run their own se
 
 **Reach: filtering noticed early**
 - The panel sees when connections of one network open and then freeze, when somebody in Iran knocks on a REALITY inbound without a key, and when Iran's networks vanish from the world's routes. It says why it is worried, and can tell you by Telegram or e-mail.
+- A map shows the way of every network to your server, through each of your servers in Iran, and where it stops.
+- It can learn what an ordinary minute on your server looks like, with small models that run on the server itself, and say when one is not. Off until you turn it on. ([how it works](./docs/reach-observer.md)) (1.28)
 - Clients do nothing for it, and what it records stays on your servers for two weeks.
 
 **Security and staying hidden**
@@ -627,6 +629,8 @@ shabah setting -resetTwoFactor
 **نبض شبکه: زود فهمیدن فیلترینگ**
 - پنل می‌بیند که اتصال‌های یک اپراتور باز می‌شوند ولی یخ می‌زنند، کسی از داخل ایران در می‌زند، یا شبکه‌های ایران از نقشه‌ی اینترنت جهان ناپدید می‌شوند، و می‌گوید چرا نگران است
 - کاربرها هیچ کاری نمی‌کنند و همه‌چیز روی سرور خودتان می‌ماند
+- یک نقشه راه هر اپراتور تا سرور شما را، از هر سرور داخل ایران، نشان می‌دهد و اینکه کجا می‌ایستد.
+- می‌تواند یاد بگیرد یک دقیقه‌ی معمولی روی سرور شما چه شکلی است، با مدل‌های سبکی که روی خود سرور اجرا می‌شوند، و وقتی فرق کرد بگوید. تا روشنش نکنید خاموش است. (1.28)
 
 **امنیت و مخفی ماندن**
 - پنل از اول مخفی نصب می‌شود (فقط از طریق تانل SSH). با `shabah access` می‌شود دامنه‌ی HTTPS با مسیر مخفی یا حالت عمومی را انتخاب کرد

@@ -70,11 +70,20 @@ type process struct {
 	startTime time.Time
 }
 
+func (p *Process) ObservesRejections() bool {
+	return p.logWriter.quiet || p.logWriter.observe
+}
+
 func newProcess(config *Config) *process {
+	var sink struct {
+		Error string `json:"error"`
+		Level string `json:"loglevel"`
+	}
+	verbose := json.Unmarshal(config.LogConfig, &sink) == nil && sink.Error == "" && (sink.Level == "info" || sink.Level == "debug")
 	return &process{
 		version:   "Unknown",
 		config:    config,
-		logWriter: &LogWriter{quiet: config.Quiet},
+		logWriter: &LogWriter{quiet: config.Quiet, observe: verbose},
 		startTime: time.Now(),
 	}
 }
@@ -179,7 +188,7 @@ func (p *process) refreshVersion() {
 }
 
 // SetConfig notes what the running core has been changed to.
-func (p *process) SetConfig(c *Config) { p.config = c }
+func (p *process) SetConfig(c *Config) { p.mu.Lock(); defer p.mu.Unlock(); p.config = c }
 
 func (p *process) Start() (err error) {
 	if p.IsRunning() {
